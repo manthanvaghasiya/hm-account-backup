@@ -16,14 +16,21 @@ const ADMIN_ROUTES = [
 export async function proxy(request) {
   const { pathname } = request.nextUrl;
 
-  // Always allow public routes
+  // Always allow public routes and assets
   if (
     pathname === '/login' ||
     pathname.startsWith('/store') ||
     pathname.startsWith('/api/ping') ||
     pathname === '/favicon.ico' ||
     pathname === '/manifest.webmanifest' ||
-    pathname.startsWith('/icons')
+    pathname === '/sw.js' ||
+    pathname.startsWith('/workbox-') ||
+    pathname.startsWith('/icons') ||
+    pathname === '/icon.svg' ||
+    pathname === '/icon-192.png' ||
+    pathname === '/icon-512.png' ||
+    pathname === '/apple-icon.png' ||
+    /\.(?:svg|png|jpg|jpeg|gif|webp|ico|json|woff2?|ttf|css|js|map)$/i.test(pathname)
   ) {
     // If user visits /login, check if they explicitly want to switch accounts or view login
     if (pathname === '/login') {
@@ -100,8 +107,8 @@ export const config = {
      * Match all request paths except:
      * - _next/static (static files)
      * - _next/image (image optimization files)
-     * - static assets
+     * - static assets (.svg, .png, .ico, .webmanifest, .js, .json, etc.)
      */
-    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons).*)',
+    '/((?!_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|sw\\.js|workbox-.*|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|json|woff2?|ttf|css|js|map)$).*)',
   ],
 };

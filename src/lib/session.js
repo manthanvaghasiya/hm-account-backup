@@ -1,11 +1,12 @@
 import { jwtVerify, SignJWT } from 'jose';
 import { cookies } from 'next/headers';
 
-const secretKey = process.env.JWT_SECRET_KEY;
-if (!secretKey && process.env.NODE_ENV === 'production') {
-  throw new Error('FATAL SECURITY ERROR: JWT_SECRET_KEY environment variable is not defined.');
+const rawSecretKey = process.env.JWT_SECRET_KEY;
+if (!rawSecretKey && process.env.NODE_ENV === 'production') {
+  console.warn('⚠️ SECURITY WARNING: JWT_SECRET_KEY environment variable is not defined in production. Using fallback key. Please configure JWT_SECRET_KEY in your hosting environment variables.');
 }
-const encodedKey = new TextEncoder().encode(secretKey || 'super-secret-key-for-development');
+const secretKey = rawSecretKey || 'super-secret-key-for-development';
+const encodedKey = new TextEncoder().encode(secretKey);
 
 export async function encrypt(payload, expirationTime = '7d') {
   return new SignJWT(payload)

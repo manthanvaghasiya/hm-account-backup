@@ -75,10 +75,30 @@ export async function login(prevStateOrFormData, maybeFormData) {
     }
     
   } catch (error) {
-    if (error.message === 'NEXT_REDIRECT') {
+    if (
+      error?.message === 'NEXT_REDIRECT' ||
+      (typeof error?.digest === 'string' && error.digest.startsWith('NEXT_REDIRECT'))
+    ) {
       throw error;
     }
+
     console.error('Login error:', error);
+
+    const errMsg = String(error?.message || '').toLowerCase();
+    if (
+      errMsg.includes('connection terminated unexpectedly') ||
+      errMsg.includes("can't reach database server") ||
+      errMsg.includes('connection timeout') ||
+      errMsg.includes('timed out') ||
+      errMsg.includes('econnrefused') ||
+      errMsg.includes('etimedout')
+    ) {
+      return {
+        success: false,
+        error: 'Database connection failed. If using Render, your PostgreSQL database may be suspended or waking up. Please verify your Render database dashboard.'
+      };
+    }
+
     return { success: false, error: 'An unexpected error occurred. Please try again.' };
   }
 }

@@ -9,7 +9,7 @@ import PendingApprovalsModal from './PendingApprovalsModal';
 import MobileExpenseModal from './MobileExpenseModal';
 import DateSelector from './DateSelector';
 import TransactionActions from './TransactionActions';
-import { Receipt, Building2, Car, Wallet } from 'lucide-react';
+import { Receipt, Building2, Car, Wallet, Clock } from 'lucide-react';
 import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import DiaryPad from '../components/DiaryPad';
@@ -312,7 +312,15 @@ export default async function ExpensesPage({ searchParams }) {
                                 exp.expenseType === 'OFFICE_EXPENSE' ? <Building2 size={14} /> : <Car size={14} />}
                           </div>
                           <div className="flex flex-col">
-                            <span className="text-[13px] font-bold text-slate-900 leading-tight">{exp.description}</span>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[13px] font-bold text-slate-900 leading-tight">{exp.description}</span>
+                              {exp.createdAt && (
+                                <span className="text-[10px] font-bold text-slate-400 shrink-0 flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
+                                  <Clock size={9} className="text-slate-400" />
+                                  {new Date(exp.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
+                                </span>
+                              )}
+                            </div>
                             {exp.vehicle && (
                               <span className="text-[10px] font-medium text-slate-500 mt-0.5">
                                 Linked to: <span className="font-bold text-slate-700">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration ? exp.vehicle.registration.toUpperCase() : 'UNREGISTERED'})</span>
@@ -382,7 +390,15 @@ export default async function ExpensesPage({ searchParams }) {
                                     exp.expenseType === 'OFFICE_EXPENSE' ? <Building2 size={18} /> : <Car size={18} />}
                               </div>
                               <div className="flex flex-col">
-                                <span className="text-[15px] font-bold text-slate-900">{exp.description}</span>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[15px] font-bold text-slate-900">{exp.description}</span>
+                                  {exp.createdAt && (
+                                    <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
+                                      <Clock size={11} className="text-slate-400" />
+                                      {new Date(exp.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
+                                    </span>
+                                  )}
+                                </div>
                                 {exp.vehicle && (
                                   <span className="text-[12px] font-medium text-slate-500">
                                     Linked to: <span className="font-bold text-slate-700">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration ? exp.vehicle.registration.toUpperCase() : 'UNREGISTERED'})</span>

@@ -1,9 +1,33 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Building2, Car, ArrowDownRight, ArrowUpRight, TrendingUp, Receipt, Wallet, BookOpen, Search, X, CheckCircle2, ChevronDown } from 'lucide-react';
+import { Building2, Car, ArrowDownRight, ArrowUpRight, TrendingUp, Receipt, Wallet, BookOpen, Search, X, CheckCircle2, ChevronDown, Clock } from 'lucide-react';
 import TransactionActions from '../expenses/TransactionActions';
 import { updateExpense } from '@/actions/expenses';
+
+const formatDate = (dateVal) => {
+  if (!dateVal) return '';
+  const d = new Date(dateVal);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata'
+  });
+};
+
+const formatTime = (timeVal) => {
+  if (!timeVal) return '';
+  const d = new Date(timeVal);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata'
+  });
+};
 
 import { calculateCashBasisExpense, calculateCashBasisIncome } from '@/lib/cashBasis';
 
@@ -126,14 +150,18 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
 
     // Apply Text Search
     if (searchQuery.trim() !== '') {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.toLowerCase().trim();
       filtered = filtered.filter(item => {
         const descMatch = item.description?.toLowerCase().includes(q);
         const recipientMatch = item.recipient?.toLowerCase().includes(q);
         const amountMatch = item.amount?.toString().includes(q);
         const carMatch = item.vehicle ? `${item.vehicle.make} ${item.vehicle.model} ${item.vehicle.registration}`.toLowerCase().includes(q) : false;
         
-        return descMatch || recipientMatch || amountMatch || carMatch;
+        const dateStr = formatDate(item.date).toLowerCase();
+        const timeStr = formatTime(item.createdAt || item.date).toLowerCase();
+        const dateTimeMatch = dateStr.includes(q) || timeStr.includes(q);
+
+        return descMatch || recipientMatch || amountMatch || carMatch || dateTimeMatch;
       });
     }
 
@@ -376,7 +404,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
               {(() => {
                 if (!filteredIncome || filteredIncome.length === 0) return null;
                 const grouped = paginatedIncome.reduce((acc, inc) => {
-                  const dateStr = new Date(inc.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                  const dateStr = formatDate(inc.date);
                   if (!acc[dateStr]) acc[dateStr] = [];
                   acc[dateStr].push(inc);
                   return acc;
@@ -385,10 +413,20 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                   <div key={dateStr} className="mb-4">
                     <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 ml-2">{dateStr}</h3>
                     <div className="bg-white rounded-xl shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-slate-200 overflow-hidden flex flex-col">
-                      {items.map(inc => (
+                      {items.map(inc => {
+                        const timeStr = formatTime(inc.createdAt || inc.date);
+                        return (
                         <div key={inc.id} className="p-3 border-b border-slate-100 last:border-0 active:bg-slate-50 transition-colors flex justify-between items-start gap-3">
                           <div className="flex flex-col gap-1 flex-1 min-w-0">
-                            <span className="text-[13px] font-bold text-slate-900 leading-tight line-clamp-2">{inc.description || 'Incoming Funds'}</span>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[13px] font-bold text-slate-900 leading-tight line-clamp-2">{inc.description || 'Incoming Funds'}</span>
+                              {timeStr && (
+                                <span className="text-[10px] font-bold text-slate-400 shrink-0 flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
+                                  <Clock size={9} className="text-slate-400" />
+                                  {timeStr}
+                                </span>
+                              )}
+                            </div>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               {inc.transferDetails && (
                                 <span className="text-blue-600 text-[10px] font-bold uppercase tracking-wider">{inc.transferDetails}</span>
@@ -405,7 +443,8 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                             +₹{Number(inc.amount).toLocaleString('en-IN')}
                           </span>
                         </div>
-                      ))}
+                      );
+                    })}
                     </div>
                   </div>
                 ));
@@ -417,7 +456,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200">
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Date</th>
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Date & Time</th>
                     <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Description</th>
                     <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Source</th>
                     <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right">Amount</th>
@@ -425,10 +464,20 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredIncome?.map(inc => (
+                  {filteredIncome?.map(inc => {
+                    const timeStr = formatTime(inc.createdAt || inc.date);
+                    return (
                     <tr key={inc.id} className="hover:bg-slate-50/80 transition-colors group">
-                      <td className="py-4 px-5 text-[12px] font-bold text-slate-600 whitespace-nowrap">
-                        {new Date(inc.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      <td className="py-3.5 px-5 whitespace-nowrap">
+                        <div className="text-[12px] font-bold text-slate-700">
+                          {formatDate(inc.date)}
+                        </div>
+                        {timeStr && (
+                          <div className="text-[10px] font-semibold text-slate-400 flex items-center gap-1 mt-0.5">
+                            <Clock size={11} className="text-slate-400 shrink-0" />
+                            <span>{timeStr}</span>
+                          </div>
+                        )}
                       </td>
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
@@ -462,7 +511,8 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  );
+                })}
                 </tbody>
               </table>
             </div>
@@ -507,7 +557,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
               {(() => {
                 if (!filteredExpenses || filteredExpenses.length === 0) return null;
                 const grouped = paginatedExpenses.reduce((acc, exp) => {
-                  const dateStr = new Date(exp.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                  const dateStr = formatDate(exp.date);
                   if (!acc[dateStr]) acc[dateStr] = [];
                   acc[dateStr].push(exp);
                   return acc;
@@ -516,10 +566,20 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                   <div key={dateStr} className="mb-4">
                     <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 ml-2">{dateStr}</h3>
                     <div className="bg-white rounded-xl shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-slate-200 overflow-hidden flex flex-col">
-                      {items.map(exp => (
+                      {items.map(exp => {
+                        const timeStr = formatTime(exp.createdAt || exp.date);
+                        return (
                         <div key={exp.id} className={`p-3 border-b border-slate-100 last:border-0 active:bg-slate-50 transition-colors flex justify-between items-start gap-3 ${exp.status === 'REJECTED' ? 'bg-red-50/30' : ''}`}>
                           <div className="flex flex-col gap-1 flex-1 min-w-0">
-                            <span className={`text-[13px] font-bold leading-tight line-clamp-2 ${exp.status === 'REJECTED' ? 'line-through text-slate-400' : 'text-slate-900'}`}>{exp.description}</span>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`text-[13px] font-bold leading-tight line-clamp-2 ${exp.status === 'REJECTED' ? 'line-through text-slate-400' : 'text-slate-900'}`}>{exp.description}</span>
+                              {timeStr && (
+                                <span className="text-[10px] font-bold text-slate-400 shrink-0 flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
+                                  <Clock size={9} className="text-slate-400" />
+                                  {timeStr}
+                                </span>
+                              )}
+                            </div>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               {exp.vehicle && (
                                 <span className="text-[10px] font-semibold text-slate-500">Vehicle: <span className="text-slate-700">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration})</span></span>
@@ -538,7 +598,8 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                             </span>
                           </div>
                         </div>
-                      ))}
+                      );
+                    })}
                     </div>
                   </div>
                 ));
@@ -550,7 +611,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200">
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Date</th>
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Date & Time</th>
                     <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Description</th>
                     {/* Paid To column removed */}
                     <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Source</th>
@@ -559,10 +620,20 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredExpenses?.map(exp => (
+                  {filteredExpenses?.map(exp => {
+                    const timeStr = formatTime(exp.createdAt || exp.date);
+                    return (
                     <tr key={exp.id} className={`hover:bg-slate-50/80 transition-colors group ${exp.status === 'REJECTED' ? 'bg-red-50/30' : ''}`}>
-                      <td className="py-4 px-5 text-[12px] font-bold text-slate-600 whitespace-nowrap">
-                        {new Date(exp.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      <td className="py-3.5 px-5 whitespace-nowrap">
+                        <div className="text-[12px] font-bold text-slate-700">
+                          {formatDate(exp.date)}
+                        </div>
+                        {timeStr && (
+                          <div className="text-[10px] font-semibold text-slate-400 flex items-center gap-1 mt-0.5">
+                            <Clock size={11} className="text-slate-400 shrink-0" />
+                            <span>{timeStr}</span>
+                          </div>
+                        )}
                       </td>
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
@@ -598,7 +669,8 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  );
+                })}
                 </tbody>
               </table>
             </div>

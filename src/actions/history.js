@@ -150,6 +150,7 @@ export async function getAllExpenses(year, month) {
           id: tx.id,
           amount: finalAmount,
           date: tx.date,
+          createdAt: tx.createdAt,
           description: tx.description,
           expenseType: (tx.category === 'VEHICLE_PURCHASE' || (tx.category === 'GENERAL' && tx.referenceId)) ? 'CAR_EXPENSE' : (tx.category === 'INTERNAL_TRANSFER' || tx.category === 'UPAD_WITHDRAWAL' || tx.category === 'UPAD_REPAYMENT') ? 'ADVANCE' : 'OFFICE_EXPENSE',
           status: 'APPROVED',

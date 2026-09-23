@@ -55,7 +55,7 @@ export default function Sidebar({ session, initialMonth }) {
     { name: 'Master Capital', path: '/accounts', icon: <Landmark size={20} />, role: 'ADMIN' },
     { name: 'Profit Dashboard', path: '/profit', icon: <LayoutDashboard size={20} />, role: 'ADMIN' },
     { name: 'Users & Staff', path: '/users', icon: <ShieldCheck size={20} />, role: 'ADMIN' },
-    { name: 'Export & Inspect', path: '/export', icon: <Download size={20} />, role: 'ADMIN' },
+    { name: 'Export & Inspect Data', path: '/export', icon: <Download size={20} />, role: 'ADMIN' },
   ];
 
   useEffect(() => {
@@ -218,12 +218,6 @@ export default function Sidebar({ session, initialMonth }) {
               <div className="h-px bg-slate-800 my-3 mx-2"></div>
 
               <GlobalMonthSelector isExpanded={true} currentDate={globalMonth} onChangeMonth={setGlobalMonth} />
-
-              {session?.role === 'ADMIN' && (
-                <div className="mt-2">
-                  <DownloadDataButton isMobile={true} />
-                </div>
-              )}
 
               <form action={logout} className="mt-2">
                 <button type="submit" className="w-full flex items-center gap-4 p-4 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold transition-all active:scale-95 border border-red-500/20">

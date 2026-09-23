@@ -113,16 +113,16 @@ export default async function HistoryPage() {
   }));
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 pt-1 md:p-8 flex flex-col gap-4 md:gap-8 text-slate-900 pb-24 md:pb-8">
-      <div className="flex flex-col md:flex-row md:justify-between items-start md:items-end gap-3 md:gap-4 border-b border-slate-200 pb-3 md:pb-5 mb-1 md:mb-6 sticky top-0 bg-slate-50/90 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-4 px-4 md:mx-0 md:px-0">
+    <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 pt-1 md:p-8 flex flex-col gap-3 md:gap-8 text-slate-900 pb-24 md:pb-8">
+      <div className="flex flex-col md:flex-row md:justify-between items-start md:items-end gap-2 md:gap-4 border-b border-slate-200 pb-2.5 md:pb-5 mb-1 md:mb-6 sticky top-0 bg-slate-50/95 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-3 px-3 sm:-mx-4 sm:px-4 md:mx-0 md:px-0">
         <div>
-          <div className="flex items-center gap-3 mb-1">
-            <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 text-indigo-600 rounded-lg flex items-center justify-center border border-indigo-100 shadow-sm">
-              <BookOpen size={18} className="md:w-5 md:h-5" />
+          <div className="flex items-center gap-2.5 mb-0.5 md:mb-1">
+            <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 text-indigo-600 rounded-lg flex items-center justify-center border border-indigo-100 shadow-2xs">
+              <BookOpen size={16} className="md:w-5 md:h-5" />
             </div>
-            <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 m-0">Ledger History</h1>
+            <h1 className="text-lg md:text-2xl font-black tracking-tight text-slate-900 m-0">Ledger History</h1>
           </div>
-          <p className="text-xs md:text-sm text-slate-500 m-0 font-medium ml-0 md:ml-13 mt-1.5 md:mt-0">Historical record of all money in and money out for this month.</p>
+          <p className="text-[11px] md:text-sm text-slate-500 m-0 font-medium ml-10 md:ml-13">Monthly cash & bank ledger movements</p>
         </div>
       </div>
 

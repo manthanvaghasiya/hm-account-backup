@@ -7,14 +7,35 @@ import toast from 'react-hot-toast';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
 import { parseRequestedMode } from '@/lib/paymentParser';
 
-export default function TransactionActions({ expense, deleteExpenseAction, updateExpenseAction, isRawTx, hideDelete = false, accounts = [], vehicles = [] }) {
+export default function TransactionActions({ 
+  expense, 
+  deleteExpenseAction, 
+  updateExpenseAction, 
+  isRawTx, 
+  hideDelete = false, 
+  accounts = [], 
+  vehicles = [],
+  initialEdit = false,
+  onCloseEdit
+}) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [warningType, setWarningType] = useState(null);
+  const [warningType, setWarningType] = useState(initialEdit ? 'edit' : null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [mounted, setMounted] = useState(false);
   
   useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (initialEdit) {
+      if (isSplitPayment) {
+        toast.error('Transactions with split payment sources cannot be edited directly yet. Please delete and re-create it.');
+        if (onCloseEdit) onCloseEdit();
+      } else {
+        setWarningType('edit');
+      }
+    }
+  }, [initialEdit]);
   
   const getLocalDateString = (dateObj) => {
     if (!dateObj) return '';
@@ -181,6 +202,17 @@ export default function TransactionActions({ expense, deleteExpenseAction, updat
     setWarningType('edit');
   };
 
+  const closeEdit = () => {
+    setIsEditing(false);
+    if (onCloseEdit) onCloseEdit();
+  };
+
+  const cancelWarning = () => {
+    setWarningType(null);
+    setDeleteConfirmText('');
+    if (onCloseEdit && initialEdit) onCloseEdit();
+  };
+
   const handleEdit = async (e) => {
     e.preventDefault();
     if (isSubmittingRef.current) return;
@@ -191,7 +223,7 @@ export default function TransactionActions({ expense, deleteExpenseAction, updat
       const res = await updateExpenseAction(expense.id, editData, isRawTx);
       if (res?.success) {
         toast.success('Successfully updated!');
-        setIsEditing(false);
+        closeEdit();
       } else {
         toast.error(res?.error || 'Failed to update');
       }
@@ -203,26 +235,28 @@ export default function TransactionActions({ expense, deleteExpenseAction, updat
 
   return (
     <>
-      <div className="flex items-center gap-1.5 opacity-100 md:opacity-50 md:group-hover:opacity-100 transition-all duration-300">
-        <button 
-          onClick={handleEditClick}
-          disabled={isDeleting}
-          className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-50 border border-slate-200 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 hover:shadow-sm transition-all focus:ring-2 focus:ring-indigo-100 outline-none"
-          title="Edit Transaction"
-        >
-          <Pencil size={13} className="shrink-0" />
-        </button>
-        {!hideDelete && (
+      {!initialEdit && (
+        <div className="flex items-center gap-1.5 opacity-100 md:opacity-50 md:group-hover:opacity-100 transition-all duration-300">
           <button 
-            onClick={handleDeleteClick}
+            onClick={handleEditClick}
             disabled={isDeleting}
-            className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-50 border border-slate-200 text-slate-500 hover:bg-red-500 hover:text-white hover:border-red-600 hover:shadow-md transition-all focus:ring-2 focus:ring-red-100 outline-none"
-            title="Delete Transaction"
+            className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-50 border border-slate-200 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 hover:shadow-sm transition-all focus:ring-2 focus:ring-indigo-100 outline-none"
+            title="Edit Transaction"
           >
-            <Trash2 size={13} className="shrink-0" />
+            <Pencil size={13} className="shrink-0" />
           </button>
-        )}
-      </div>
+          {!hideDelete && (
+            <button 
+              onClick={handleDeleteClick}
+              disabled={isDeleting}
+              className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-50 border border-slate-200 text-slate-500 hover:bg-red-500 hover:text-white hover:border-red-600 hover:shadow-md transition-all focus:ring-2 focus:ring-red-100 outline-none"
+              title="Delete Transaction"
+            >
+              <Trash2 size={13} className="shrink-0" />
+            </button>
+          )}
+        </div>
+      )}
 
       {warningType && mounted && createPortal(
         <div className="fixed inset-0 bg-slate-900/60 flex flex-col justify-center items-center p-4 z-[9999] backdrop-blur-sm">
@@ -264,7 +298,7 @@ export default function TransactionActions({ expense, deleteExpenseAction, updat
                     I Understand, Edit Anyhow
                   </button>
                   <button 
-                    onClick={() => { setWarningType(null); setDeleteConfirmText(''); }}
+                    onClick={cancelWarning}
                     className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-lg text-sm transition-all active:scale-[0.98]"
                   >
                     Cancel
@@ -288,7 +322,7 @@ export default function TransactionActions({ expense, deleteExpenseAction, updat
                       {isDeleting ? 'Deleting...' : 'PERMANENTLY DELETE'}
                     </button>
                     <button 
-                      onClick={() => { setWarningType(null); setDeleteConfirmText(''); }}
+                      onClick={cancelWarning}
                       className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-lg text-sm transition-all active:scale-[0.98]"
                     >
                       Cancel
@@ -304,7 +338,7 @@ export default function TransactionActions({ expense, deleteExpenseAction, updat
 
       {isEditing && mounted && createPortal(
         <div className="fixed inset-0 bg-slate-900/50 flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 z-[9999] backdrop-blur-sm">
-          <div className="absolute inset-0" onClick={() => setIsEditing(false)}></div>
+          <div className="absolute inset-0" onClick={closeEdit}></div>
           <div className="bg-white rounded-t-3xl md:rounded-2xl w-full max-w-md overflow-hidden shadow-2xl relative z-[10000] animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300">
             {/* Mobile Drag Handle */}
             <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50">
@@ -313,7 +347,7 @@ export default function TransactionActions({ expense, deleteExpenseAction, updat
             
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50 sticky top-0 z-10">
               <h3 className="font-bold text-slate-800 m-0">{title}</h3>
-              <button onClick={() => setIsEditing(false)} className="text-slate-400 hover:text-slate-600 bg-white rounded-full p-1 border shadow-sm">
+              <button onClick={closeEdit} className="text-slate-400 hover:text-slate-600 bg-white rounded-full p-1 border shadow-sm">
                 <X size={18} />
               </button>
             </div>

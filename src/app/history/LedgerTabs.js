@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react';
 import { Building2, Car, ArrowDownRight, ArrowUpRight, TrendingUp, Receipt, Wallet, BookOpen, Search, X, CheckCircle2, ChevronDown, Clock } from 'lucide-react';
 import TransactionActions from '../expenses/TransactionActions';
+import TransactionDetailModal from '@/components/TransactionDetailModal';
 import { updateExpense } from '@/actions/expenses';
 
 const formatDate = (dateVal) => {
@@ -94,6 +95,8 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('ALL');
   const [showCarMarginBreakdown, setShowCarMarginBreakdown] = useState(false);
+  const [selectedTx, setSelectedTx] = useState(null);
+  const [editingTx, setEditingTx] = useState(null);
   const [page, setPage] = useState(1);
   const ITEMS_PER_PAGE = 50;
 
@@ -188,27 +191,27 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
   };
 
   return (
-    <div className="flex flex-col gap-8 mt-2">
+    <div className="flex flex-col gap-4 md:gap-8 mt-1 md:mt-2">
       {/* Summary Cards acting as Toggle Buttons */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-4 md:gap-6">
         {/* Income Card Toggle */}
         <div 
           onClick={() => {
             setActiveTab('INCOME');
             setFilterType('ALL');
           }}
-          className={`rounded-xl p-3 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden cursor-pointer transition-all duration-300 ease-out transform ${
+          className={`rounded-xl p-2.5 sm:p-4 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden cursor-pointer transition-all duration-300 ease-out transform ${
             activeTab === 'INCOME' 
-              ? 'bg-white border-2 border-emerald-400 shadow-[0_8px_30px_rgb(16,185,129,0.15)] scale-[1.02]' 
-              : 'bg-white border border-slate-200 shadow-sm hover:border-emerald-300 hover:shadow-md opacity-70 hover:opacity-100 scale-100'
+              ? 'bg-white border-2 border-emerald-400 shadow-[0_4px_20px_rgb(16,185,129,0.15)] scale-[1.01] md:scale-[1.02]' 
+              : 'bg-white border border-slate-200 shadow-xs hover:border-emerald-300 hover:shadow-md opacity-75 hover:opacity-100 scale-100'
           }`}
         >
-          {activeTab === 'INCOME' && <div className="absolute -right-4 -top-4 w-16 h-16 md:w-24 md:h-24 bg-emerald-50 rounded-full blur-xl md:blur-2xl opacity-100"></div>}
-          <div className="relative z-10 w-full text-center md:text-left">
-            <p className={`text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'INCOME' ? 'text-emerald-600/90' : 'text-slate-500'}`}>Total Income</p>
-            <h2 className={`text-[17px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'INCOME' ? 'text-emerald-600' : 'text-slate-700'}`}>₹{Number(totalIncome).toLocaleString('en-IN')}</h2>
+          {activeTab === 'INCOME' && <div className="absolute -right-4 -top-4 w-14 h-14 md:w-24 md:h-24 bg-emerald-50 rounded-full blur-lg md:blur-2xl opacity-100"></div>}
+          <div className="relative z-10 w-full text-left">
+            <p className={`text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'INCOME' ? 'text-emerald-600' : 'text-slate-500'}`}>Total Income</p>
+            <h2 className={`text-[15px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'INCOME' ? 'text-emerald-600' : 'text-slate-700'}`}>₹{Number(totalIncome).toLocaleString('en-IN')}</h2>
             {soldVehicles && soldVehicles.length > 0 && (
-              <span className="text-[10px] font-semibold text-emerald-600/80 mt-1 block">
+              <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-600/80 mt-0.5 md:mt-1 block truncate">
                 {soldVehicles.length} {soldVehicles.length === 1 ? 'car' : 'cars'} sold • Margin: ₹{soldVehicles.reduce((s, c) => s + c.grossProfit, 0).toLocaleString('en-IN')}
               </span>
             )}
@@ -226,16 +229,16 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
             setActiveTab('EXPENSE');
             setFilterType('ALL');
           }}
-          className={`rounded-xl p-3 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden cursor-pointer transition-all duration-300 ease-out transform ${
+          className={`rounded-xl p-2.5 sm:p-4 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden cursor-pointer transition-all duration-300 ease-out transform ${
             activeTab === 'EXPENSE' 
-              ? 'bg-white border-2 border-red-400 shadow-[0_8px_30px_rgb(239,68,68,0.15)] scale-[1.02]' 
-              : 'bg-white border border-slate-200 shadow-sm hover:border-red-300 hover:shadow-md opacity-70 hover:opacity-100 scale-100'
+              ? 'bg-white border-2 border-red-400 shadow-[0_4px_20px_rgb(239,68,68,0.15)] scale-[1.01] md:scale-[1.02]' 
+              : 'bg-white border border-slate-200 shadow-xs hover:border-red-300 hover:shadow-md opacity-75 hover:opacity-100 scale-100'
           }`}
         >
-          {activeTab === 'EXPENSE' && <div className="absolute -right-4 -top-4 w-16 h-16 md:w-24 md:h-24 bg-red-50 rounded-full blur-xl md:blur-2xl opacity-100"></div>}
-          <div className="relative z-10 w-full text-center md:text-left">
-            <p className={`text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'EXPENSE' ? 'text-red-600/90' : 'text-slate-500'}`}>Total Expenses</p>
-            <h2 className={`text-[17px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'EXPENSE' ? 'text-red-600' : 'text-slate-700'}`}>₹{Number(totalExpenses).toLocaleString('en-IN')}</h2>
+          {activeTab === 'EXPENSE' && <div className="absolute -right-4 -top-4 w-14 h-14 md:w-24 md:h-24 bg-red-50 rounded-full blur-lg md:blur-2xl opacity-100"></div>}
+          <div className="relative z-10 w-full text-left">
+            <p className={`text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'EXPENSE' ? 'text-red-600' : 'text-slate-500'}`}>Total Expenses</p>
+            <h2 className={`text-[15px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'EXPENSE' ? 'text-red-600' : 'text-slate-700'}`}>₹{Number(totalExpenses).toLocaleString('en-IN')}</h2>
           </div>
           <div className={`hidden md:flex w-12 h-12 rounded-full items-center justify-center relative z-10 transition-colors flex-shrink-0 ${
             activeTab === 'EXPENSE' ? 'bg-red-100 text-red-600' : 'bg-slate-100 text-slate-400'
@@ -260,38 +263,38 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
       </div>
 
       {/* Premium Search & Filter Bar */}
-      <div className="bg-white rounded-2xl md:rounded-[1.5rem] p-2 shadow-[0_8px_30px_rgb(0,0,0,0.06)] border border-slate-100 relative z-20 ring-1 ring-slate-900/5">
-        <div className="flex flex-row items-center gap-2">
+      <div className="bg-white rounded-xl md:rounded-[1.5rem] p-1.5 md:p-2 shadow-[0_4px_20px_rgb(0,0,0,0.04)] border border-slate-200/80 relative z-20">
+        <div className="flex flex-row items-center gap-1.5 md:gap-2">
           {/* Search Input (Left side) */}
           <div className="relative group flex-1">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-indigo-500 transition-colors">
-              <Search className="w-5 h-5" />
+            <div className="absolute inset-y-0 left-0 pl-3 md:pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-indigo-500 transition-colors">
+              <Search className="w-4 h-4 md:w-5 md:h-5" />
             </div>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search..."
-              className="w-full pl-11 pr-11 py-3.5 bg-slate-50 border-2 border-slate-200 rounded-xl md:rounded-[1.25rem] focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/20 focus:bg-white text-slate-900 placeholder:text-slate-400 text-[15px] font-semibold transition-all"
+              placeholder="Search history..."
+              className="w-full pl-9 md:pl-11 pr-8 md:pr-11 py-2 md:py-3.5 bg-slate-50 border border-slate-200 md:border-2 rounded-lg md:rounded-[1.25rem] focus:outline-none focus:border-indigo-500 focus:ring-2 md:focus:ring-4 focus:ring-indigo-500/20 focus:bg-white text-slate-900 placeholder:text-slate-400 text-xs md:text-[15px] font-semibold transition-all"
             />
             {searchQuery && (
               <button 
                 onClick={() => setSearchQuery('')}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
+                className="absolute inset-y-0 right-0 pr-2.5 md:pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
               >
-                <div className="bg-slate-200/50 p-1.5 rounded-full hover:bg-slate-200 transition-colors">
-                  <X className="w-4 h-4 text-slate-600" />
+                <div className="bg-slate-200/60 p-1 md:p-1.5 rounded-full hover:bg-slate-200 transition-colors">
+                  <X className="w-3.5 h-3.5 text-slate-600" />
                 </div>
               </button>
             )}
           </div>
           
           {/* Filter Dropdown (Right side) */}
-          <div className="relative shrink-0 w-36 md:w-48">
+          <div className="relative shrink-0 w-28 sm:w-36 md:w-48">
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="w-full appearance-none bg-slate-50 border-2 border-slate-200 rounded-xl md:rounded-[1.25rem] py-3.5 pl-4 pr-10 text-[13px] md:text-[14px] font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/20 focus:bg-white transition-all cursor-pointer truncate"
+              className="w-full appearance-none bg-slate-50 border border-slate-200 md:border-2 rounded-lg md:rounded-[1.25rem] py-2 md:py-3.5 pl-2.5 sm:pl-4 pr-7 sm:pr-10 text-[11px] sm:text-[13px] md:text-[14px] font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 md:focus:ring-4 focus:ring-indigo-500/20 focus:bg-white transition-all cursor-pointer truncate"
             >
               {(activeTab === 'EXPENSE' ? [
                 { id: 'ALL', label: 'All' },
@@ -315,8 +318,8 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                 <option key={chip.id} value={chip.id}>{chip.label}</option>
               ))}
             </select>
-            <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
-              <ChevronDown className="w-5 h-5" />
+            <div className="absolute inset-y-0 right-0 flex items-center pr-2 sm:pr-3 pointer-events-none text-slate-400">
+              <ChevronDown className="w-4 h-4" />
             </div>
           </div>
         </div>
@@ -400,7 +403,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
               </div>
             )}
             {/* Mobile Card Layout */}
-            <div className="flex flex-col gap-3 md:hidden">
+            <div className="flex flex-col gap-2.5 md:hidden">
               {(() => {
                 if (!filteredIncome || filteredIncome.length === 0) return null;
                 const grouped = paginatedIncome.reduce((acc, inc) => {
@@ -410,41 +413,54 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                   return acc;
                 }, {});
                 return Object.entries(grouped).map(([dateStr, items]) => (
-                  <div key={dateStr} className="mb-4">
-                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 ml-2">{dateStr}</h3>
-                    <div className="bg-white rounded-xl shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-slate-200 overflow-hidden flex flex-col">
+                  <div key={dateStr} className="mb-2">
+                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 ml-1">{dateStr}</h3>
+                    <div className="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
                       {items.map(inc => {
                         const timeStr = formatTime(inc.createdAt || inc.date);
                         return (
-                        <div key={inc.id} className="p-3 border-b border-slate-100 last:border-0 active:bg-slate-50 transition-colors flex justify-between items-start gap-3">
-                          <div className="flex flex-col gap-1 flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[13px] font-bold text-slate-900 leading-tight line-clamp-2">{inc.description || 'Incoming Funds'}</span>
-                              {timeStr && (
-                                <span className="text-[10px] font-bold text-slate-400 shrink-0 flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
-                                  <Clock size={9} className="text-slate-400" />
-                                  {timeStr}
+                          <div 
+                            key={inc.id} 
+                            onClick={() => setSelectedTx(inc)}
+                            className="p-3 active:bg-slate-50 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none"
+                          >
+                            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                              <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+                                {inc.isTransfer ? <Wallet size={15} /> : <ArrowDownRight size={15} />}
+                              </div>
+                              <div className="flex flex-col flex-1 min-w-0">
+                                <span className="text-[13px] font-bold text-slate-800 truncate block">
+                                  {inc.description || 'Incoming Funds'}
                                 </span>
-                              )}
+                                <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold truncate mt-0.5">
+                                  <span className="truncate max-w-[120px]">
+                                    <PaymentSource source={inc.paymentSource} accounts={accounts} inline={true} />
+                                  </span>
+                                  {inc.transferDetails && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-blue-600 font-bold uppercase truncate">{inc.transferDetails}</span>
+                                    </>
+                                  )}
+                                  {timeStr && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-slate-400 flex items-center gap-0.5 shrink-0">
+                                        <Clock size={8} /> {timeStr}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              {inc.transferDetails && (
-                                <span className="text-blue-600 text-[10px] font-bold uppercase tracking-wider">{inc.transferDetails}</span>
-                              )}
-                              {inc.paymentSource && (
-                                <span className="text-slate-500 text-[10px] font-semibold flex items-center gap-1">
-                                  Source: <PaymentSource source={inc.paymentSource} accounts={accounts} inline={true} />
-                                  {calculateCashBasisIncome(inc, accounts) > 0 && <CheckCircle2 size={12} className="text-emerald-500" title={`Counted: ₹${calculateCashBasisIncome(inc, accounts).toLocaleString('en-IN')} in Total Income`} />}
-                                </span>
-                              )}
+                            <div className="text-right shrink-0">
+                              <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${inc.isTransfer ? 'text-blue-600' : 'text-emerald-600'}`}>
+                                +₹{Number(inc.amount).toLocaleString('en-IN')}
+                              </span>
                             </div>
                           </div>
-                          <span className={`text-[14px] font-black tracking-tight whitespace-nowrap shrink-0 mt-0.5 ${inc.isTransfer ? 'text-blue-600' : 'text-emerald-600'}`}>
-                            +₹{Number(inc.amount).toLocaleString('en-IN')}
-                          </span>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
                     </div>
                   </div>
                 ));
@@ -553,7 +569,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
         {activeTab === 'EXPENSE' && (
           <div className="flex flex-col gap-3">
             {/* Mobile Card Layout */}
-            <div className="flex flex-col gap-3 md:hidden">
+            <div className="flex flex-col gap-2.5 md:hidden">
               {(() => {
                 if (!filteredExpenses || filteredExpenses.length === 0) return null;
                 const grouped = paginatedExpenses.reduce((acc, exp) => {
@@ -563,43 +579,66 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                   return acc;
                 }, {});
                 return Object.entries(grouped).map(([dateStr, items]) => (
-                  <div key={dateStr} className="mb-4">
-                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 ml-2">{dateStr}</h3>
-                    <div className="bg-white rounded-xl shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-slate-200 overflow-hidden flex flex-col">
+                  <div key={dateStr} className="mb-2">
+                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 ml-1">{dateStr}</h3>
+                    <div className="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
                       {items.map(exp => {
                         const timeStr = formatTime(exp.createdAt || exp.date);
                         return (
-                        <div key={exp.id} className={`p-3 border-b border-slate-100 last:border-0 active:bg-slate-50 transition-colors flex justify-between items-start gap-3 ${exp.status === 'REJECTED' ? 'bg-red-50/30' : ''}`}>
-                          <div className="flex flex-col gap-1 flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className={`text-[13px] font-bold leading-tight line-clamp-2 ${exp.status === 'REJECTED' ? 'line-through text-slate-400' : 'text-slate-900'}`}>{exp.description}</span>
-                              {timeStr && (
-                                <span className="text-[10px] font-bold text-slate-400 shrink-0 flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
-                                  <Clock size={9} className="text-slate-400" />
-                                  {timeStr}
+                          <div 
+                            key={exp.id} 
+                            onClick={() => setSelectedTx(exp)}
+                            className={`p-3 active:bg-slate-50 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none ${exp.status === 'REJECTED' ? 'bg-red-50/30' : ''}`}
+                          >
+                            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                              <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                exp.expenseType === 'ADVANCE' 
+                                  ? 'bg-blue-50 text-blue-600 border border-blue-100' 
+                                  : exp.expenseType === 'OFFICE_EXPENSE' 
+                                    ? 'bg-red-50 text-red-600 border border-red-100' 
+                                    : 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+                              }`}>
+                                {exp.expenseType === 'ADVANCE' ? <Wallet size={14} /> : exp.expenseType === 'OFFICE_EXPENSE' ? <Building2 size={14} /> : <Car size={14} />}
+                              </div>
+                              <div className="flex flex-col flex-1 min-w-0">
+                                <span className={`text-[13px] font-bold truncate block ${exp.status === 'REJECTED' ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                                  {exp.description}
                                 </span>
-                              )}
+                                <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold truncate mt-0.5">
+                                  {exp.vehicle ? (
+                                    <span className="truncate max-w-[130px] text-slate-600 font-bold">
+                                      {exp.vehicle.make} {exp.vehicle.model}
+                                    </span>
+                                  ) : (
+                                    <span className="truncate max-w-[130px]">
+                                      <PaymentSource source={exp.paymentSource} accounts={accounts} inline={true} />
+                                    </span>
+                                  )}
+                                  {exp.transferDetails && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-blue-600 font-bold uppercase truncate">{exp.transferDetails}</span>
+                                    </>
+                                  )}
+                                  {timeStr && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-slate-400 flex items-center gap-0.5 shrink-0">
+                                        <Clock size={8} /> {timeStr}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              {exp.vehicle && (
-                                <span className="text-[10px] font-semibold text-slate-500">Vehicle: <span className="text-slate-700">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration})</span></span>
-                              )}
-                              {/* Recipient removed */}
-                              {exp.paymentSource && (
-                                <span className="text-[10px] font-semibold text-slate-500 flex items-center gap-1">Source: <PaymentSource source={exp.paymentSource} accounts={accounts} inline={true} />
-                                {calculateCashBasisExpense(exp, accounts) > 0 && <CheckCircle2 size={12} className="text-emerald-500" title={`Counted: ₹${calculateCashBasisExpense(exp, accounts).toLocaleString('en-IN')} in Total Expenses`} />}
-                                </span>
-                              )}
+                            <div className="text-right shrink-0">
+                              <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${exp.status === 'REJECTED' ? 'text-slate-400 line-through' : (exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600' : 'text-indigo-600')}`}>
+                                -₹{Number(exp.amount).toLocaleString('en-IN')}
+                              </span>
                             </div>
                           </div>
-                          <div className="flex flex-col items-end shrink-0 mt-0.5 gap-1">
-                            <span className={`text-[14px] font-black tracking-tight whitespace-nowrap ${exp.status === 'REJECTED' ? 'text-slate-400 line-through' : (exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600' : 'text-indigo-600')}`}>
-                              -₹{Number(exp.amount).toLocaleString('en-IN')}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
                     </div>
                   </div>
                 ));
@@ -708,6 +747,32 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
           </div>
         )}
       </div>
+
+      {/* Transaction Detail Modal for Native Flutter-like Inspection */}
+      <TransactionDetailModal
+        transaction={selectedTx}
+        isOpen={Boolean(selectedTx)}
+        onClose={() => setSelectedTx(null)}
+        onEdit={(tx) => {
+          setSelectedTx(null);
+          setEditingTx(tx);
+        }}
+        accounts={accounts}
+      />
+
+      {/* Trigger Edit Action from Modal */}
+      {editingTx && (
+        <TransactionActions
+          expense={editingTx}
+          updateExpenseAction={updateExpense}
+          isRawTx={editingTx.isRawTx}
+          hideDelete={true}
+          accounts={accounts}
+          vehicles={vehicles}
+          initialEdit={true}
+          onCloseEdit={() => setEditingTx(null)}
+        />
+      )}
     </div>
   );
 }

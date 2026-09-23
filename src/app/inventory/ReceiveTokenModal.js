@@ -78,7 +78,7 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
             </h2>
             <div className="flex items-center gap-2 mt-1">
               <span className="text-sm font-bold text-slate-500">
-                {vehicle ? `${vehicle.make} ${vehicle.model} (${vehicle.registration || 'UNREGISTERED'}) - Total Cost: ₹${Number(vehicleCost).toLocaleString('en-IN')}` : 'Select a vehicle below'}
+                {vehicle ? `${vehicle.make} ${vehicle.model} (${(vehicle.registration || 'UNREGISTERED').toUpperCase()}) - Total Cost: ₹${Number(vehicleCost).toLocaleString('en-IN')}` : 'Select a vehicle below'}
               </span>
             </div>
           </div>

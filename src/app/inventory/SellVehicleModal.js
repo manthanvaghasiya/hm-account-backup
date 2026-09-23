@@ -50,7 +50,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
     }
   };
 
-  const [payments, setPayments] = useState([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
+  const [payments, setPayments] = useState([{ id: Date.now(), mode: '', accountId: '', amount: '', date: getLocalDateString() }]);
   const [appliedTokenId, setAppliedTokenId] = useState('');
   const [pendingBalance, setPendingBalance] = useState(0);
   const [overpaidAmount, setOverpaidAmount] = useState(0);
@@ -95,7 +95,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
   }, [salePrice, payments, appliedTokenId, selectedVehicle]);
 
   const addPayment = () => {
-    setPayments([...payments, { id: Date.now(), mode: '', accountId: '', amount: '' }]);
+    setPayments([...payments, { id: Date.now(), mode: '', accountId: '', amount: '', date: getLocalDateString() }]);
   };
 
   const removePayment = (id) => {
@@ -152,7 +152,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
       if (res?.success) {
         toast.success("Vehicle sold successfully!");
         setIsOpen(false);
-        setPayments([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
+        setPayments([{ id: Date.now(), mode: '', accountId: '', amount: '', date: getLocalDateString() }]);
         setSalePrice('');
         setAppliedTokenId('');
         e.target.reset();
@@ -401,6 +401,16 @@ export default function SellVehicleModal({ inStock, accounts }) {
                 <div className="flex flex-col gap-3">
                   {payments.map((p, index) => (
                     <div key={p.id} className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-center gap-3 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:border-slate-300 transition-all">
+                      <div className="flex-1 md:max-w-[140px]">
+                        <input 
+                          type="date" 
+                          name="paymentDates" 
+                          required 
+                          value={p.date || getLocalDateString()}
+                          onChange={(e) => updatePayment(p.id, 'date', e.target.value)}
+                          className="w-full p-3 rounded-lg border-0 bg-slate-100 shadow-inner text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 transition-all" 
+                        />
+                      </div>
                       <div className="flex-1">
                         <select 
                           name="paymentModes" 

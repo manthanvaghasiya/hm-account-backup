@@ -161,7 +161,7 @@ export default async function ExpensesPage({ searchParams }) {
       id: v.id,
       make: v.make,
       model: v.model,
-      registration: v.registration,
+      registration: v.registration ? v.registration.toUpperCase() : null,
       status: v.status,
       totalCost,
       tokens: v.tokens.map(t => ({
@@ -315,7 +315,7 @@ export default async function ExpensesPage({ searchParams }) {
                             <span className="text-[13px] font-bold text-slate-900 leading-tight">{exp.description}</span>
                             {exp.vehicle && (
                               <span className="text-[10px] font-medium text-slate-500 mt-0.5">
-                                Linked to: <span className="font-bold text-slate-700">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration})</span>
+                                Linked to: <span className="font-bold text-slate-700">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration ? exp.vehicle.registration.toUpperCase() : 'UNREGISTERED'})</span>
                               </span>
                             )}
                           </div>
@@ -385,7 +385,7 @@ export default async function ExpensesPage({ searchParams }) {
                                 <span className="text-[15px] font-bold text-slate-900">{exp.description}</span>
                                 {exp.vehicle && (
                                   <span className="text-[12px] font-medium text-slate-500">
-                                    Linked to: <span className="font-bold text-slate-700">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration})</span>
+                                    Linked to: <span className="font-bold text-slate-700">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration ? exp.vehicle.registration.toUpperCase() : 'UNREGISTERED'})</span>
                                   </span>
                                 )}
                               </div>

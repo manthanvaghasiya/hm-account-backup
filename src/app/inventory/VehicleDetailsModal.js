@@ -129,6 +129,10 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
     setEditError(null);
 
     const formData = new FormData(e.target);
+    const reg = formData.get('registration');
+    if (reg) {
+      formData.set('registration', reg.trim().toUpperCase());
+    }
     formData.append('vehicleId', car.id);
     
     try {
@@ -426,7 +430,13 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
 
               <div className="flex flex-col gap-2">
                 <label className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Registration</label>
-                <input type="text" name="registration" defaultValue={car.registration || ''} className="w-full p-3 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500 bg-white font-bold text-sm uppercase" />
+                <input 
+                  type="text" 
+                  name="registration" 
+                  defaultValue={car.registration || ''} 
+                  onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }}
+                  className="w-full p-3 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500 bg-white font-bold text-sm uppercase" 
+                />
               </div>
 
               <div className="flex flex-col gap-2">

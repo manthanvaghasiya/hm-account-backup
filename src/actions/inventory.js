@@ -193,7 +193,7 @@ export async function addVehicle(formData) {
     const rawData = {
       make: formData.get('make'),
       model: formData.get('model'),
-      registration: formData.get('registration'),
+      registration: formData.get('registration') ? formData.get('registration').toString().trim().toUpperCase() : null,
       purchasePrice: formData.get('purchasePrice'),
       purchaseDate: formData.get('purchaseDate'),
       isLegacy: formData.get('isLegacy') === 'on',
@@ -612,6 +612,7 @@ export async function sellVehicle(formData) {
     const paymentModes = formData.getAll('paymentModes');
     const paymentAccountIds = formData.getAll('paymentAccountIds');
     const paymentAmounts = formData.getAll('paymentAmounts');
+    const paymentDates = formData.getAll('paymentDates');
 
     let totalPaid = 0;
     const payments = [];
@@ -620,10 +621,12 @@ export async function sellVehicle(formData) {
       const mode = paymentModes[i];
       const accountId = paymentAccountIds[i];
       const amount = toDecimal(paymentAmounts[i]).toNumber();
+      const dateStr = paymentDates[i];
+      const date = dateStr ? new Date(dateStr + 'T00:00:00.000Z') : saleDate;
 
       if (mode && accountId && amount > 0) {
         totalPaid = math.add(totalPaid, amount);
-        payments.push({ mode, accountId, amount });
+        payments.push({ mode, accountId, amount, date });
       }
     }
 
@@ -698,7 +701,7 @@ export async function sellVehicle(formData) {
         const p = payments[i];
         await tx.transaction.create({
           data: {
-            date: saleDate,
+            date: p.date,
             transactionMode: p.mode,
             type: 'CREDIT',
             amount: p.amount,
@@ -1127,7 +1130,7 @@ export async function editVehicleAdvanced(formData) {
     const vehicleId = formData.get('vehicleId');
     const make = formData.get('make');
     const model = formData.get('model');
-    const registration = formData.get('registration') || null;
+    const registration = formData.get('registration') ? formData.get('registration').toString().trim().toUpperCase() : null;
     
     // Parse financials
     const purchasePriceRaw = formData.get('purchasePrice');

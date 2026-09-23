@@ -108,7 +108,7 @@ export async function syncVehicleState(tx, vehicleId) {
 
   // 6. Save the perfectly synchronized state
   let dataToUpdate = {
-    salePrice: finalSalePrice > 0 ? finalSalePrice : (vehicle.status === 'SOLD' ? 0 : null),
+    salePrice: salePrice > 0 ? salePrice : (vehicle.status === 'SOLD' ? 0 : null),
     salePendingBalance: salePendingBalance >= 0 ? salePendingBalance : 0,
     profit: profit
   };

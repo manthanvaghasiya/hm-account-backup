@@ -23,10 +23,13 @@ export const ZOptionalId = z.string().uuid().optional().or(z.literal(''));
 export const AddVehicleSchema = z.object({
   make: z.string().min(1, "Make is required"),
   model: z.string().min(1, "Model is required"),
-  registration: z.string().optional().nullable().refine(val => {
+  registration: z.preprocess((val) => {
+    if (typeof val === 'string' && val.trim()) return val.trim().toUpperCase();
+    return val;
+  }, z.string().optional().nullable().refine(val => {
     if (!val) return true;
     return /^[A-Za-z]{2}[ -]?[0-9]{2}[ -]?[A-Za-z]{0,3}[ -]?[0-9]{4}$/.test(val.trim());
-  }, { message: "Invalid Registration Number format. Example: GJ 01 BS 8801" }),
+  }, { message: "Invalid Registration Number format. Example: GJ 01 BS 8801" })),
   purchasePrice: ZDecimal.refine(v => v >= 0, "Purchase price must be positive"),
   purchaseDate: ZDate.default(() => new Date()),
   isLegacy: z.boolean().default(false),

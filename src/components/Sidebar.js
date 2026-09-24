@@ -19,6 +19,7 @@ import {
   ChevronRight,
   BookOpen,
   Download,
+  Activity,
   X
 } from 'lucide-react';
 
@@ -56,7 +57,9 @@ export default function Sidebar({ session, initialMonth }) {
     { name: 'Profit Dashboard', path: '/profit', icon: <LayoutDashboard size={20} />, role: 'ADMIN' },
     { name: 'Users & Staff', path: '/users', icon: <ShieldCheck size={20} />, role: 'ADMIN' },
     { name: 'Export & Inspect Data', path: '/export', icon: <Download size={20} />, role: 'ADMIN' },
+    { name: 'System & Cloud Health', path: '/health', icon: <Activity size={20} />, role: 'ADMIN' },
   ];
+
 
   useEffect(() => {
     function handleClickOutside(event) {

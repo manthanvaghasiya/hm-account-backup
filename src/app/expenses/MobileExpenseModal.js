@@ -12,7 +12,8 @@ export default function MobileExpenseModal({
   addTransferAction, 
   sellVehicleAction, 
   isAdmin,
-  staffWallet
+  staffWallet,
+  popularDescriptions
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -59,6 +60,7 @@ export default function MobileExpenseModal({
                 sellVehicleAction={sellVehicleAction} 
                 isAdmin={isAdmin}
                 staffWallet={staffWallet}
+                popularDescriptions={popularDescriptions}
                 onSuccess={() => setIsOpen(false)} 
               />
             </div>

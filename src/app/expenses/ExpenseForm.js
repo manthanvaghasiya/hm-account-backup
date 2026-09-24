@@ -8,8 +8,8 @@ function getLocalDateString() {
   return `${year}-${month}-${day}`;
 }
 
-import { useState, useEffect, useRef } from 'react';
-import { ArrowLeftRight, Building2, Car, PlusCircle, Trash2 } from 'lucide-react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { ArrowLeftRight, Building2, Car, PlusCircle, Sparkles, Trash2 } from 'lucide-react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -39,10 +39,165 @@ function TransferSubmitButton() {
   );
 }
 
-export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addTransferAction, sellVehicleAction, isAdmin, onSuccess }) {
+const DEFAULT_SUGGESTIONS = {
+  INCOME: [
+    { text: 'Commission', count: 10 },
+    { text: 'Brokerage', count: 9 },
+    { text: 'Bonus', count: 8 },
+    { text: 'Scrap Sale', count: 7 },
+    { text: 'Consultation Fee', count: 6 },
+    { text: 'Incentive', count: 5 },
+    { text: 'Documentation Charge', count: 4 },
+    { text: 'Finance Commission', count: 3 },
+    { text: 'Insurance Commission', count: 2 },
+    { text: 'Other Income', count: 1 }
+  ],
+  OFFICE_EXPENSE: [
+    { text: 'Electricity Bill', count: 10 },
+    { text: 'Office Rent', count: 9 },
+    { text: 'Tea & Snacks', count: 8 },
+    { text: 'Office Supplies', count: 7 },
+    { text: 'Staff Refreshment', count: 6 },
+    { text: 'Internet / WiFi', count: 5 },
+    { text: 'Cleaning & Maintenance', count: 4 },
+    { text: 'Stationery', count: 3 },
+    { text: 'Mobile Recharge', count: 2 },
+    { text: 'Misc Office Expense', count: 1 }
+  ],
+  CAR_EXPENSE: [
+    { text: 'Painter', count: 10 },
+    { text: 'Spare Parts', count: 9 },
+    { text: 'Mechanic Work', count: 8 },
+    { text: 'Polishing & Washing', count: 7 },
+    { text: 'RTO Work', count: 6 },
+    { text: 'Denting Work', count: 5 },
+    { text: 'Car Wash', count: 4 },
+    { text: 'Battery Replacement', count: 3 },
+    { text: 'Fuel / Petrol', count: 2 },
+    { text: 'Tyre & Puncture', count: 1 }
+  ]
+};
+
+export default function ExpenseForm({ 
+  vehicles, 
+  accounts, 
+  addExpenseAction, 
+  addTransferAction, 
+  sellVehicleAction, 
+  isAdmin, 
+  staffWallet, 
+  onSuccess,
+  popularDescriptions = []
+}) {
   const router = useRouter();
   const [txType, setTxType] = useState('EXPENSE'); // INCOME, EXPENSE, or TRANSFER
   const [expenseSubType, setExpenseSubType] = useState('OFFICE_EXPENSE'); // OFFICE_EXPENSE or CAR_EXPENSE
+  const [description, setDescription] = useState('');
+  const [usageStats, setUsageStats] = useState({});
+
+  useEffect(() => {
+    const merged = {
+      INCOME: {},
+      OFFICE_EXPENSE: {},
+      CAR_EXPENSE: {}
+    };
+
+    // 1. Initial base defaults
+    Object.entries(DEFAULT_SUGGESTIONS).forEach(([type, items]) => {
+      items.forEach(({ text, count }) => {
+        merged[type][text] = count;
+      });
+    });
+
+    // 2. Overlay DB popular descriptions
+    if (Array.isArray(popularDescriptions)) {
+      popularDescriptions.forEach(({ expenseType, description: desc, count }) => {
+        if (merged[expenseType] && desc && desc.length <= 40) {
+          const key = desc.trim();
+          merged[expenseType][key] = (merged[expenseType][key] || 0) + (count || 1);
+        }
+      });
+    }
+
+    // 3. Overlay local client-side learned frequencies from localStorage
+    try {
+      const stored = localStorage.getItem('hariram_expense_desc_freq');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        Object.entries(parsed).forEach(([type, dict]) => {
+          if (merged[type] && typeof dict === 'object' && dict !== null) {
+            Object.entries(dict).forEach(([text, count]) => {
+              if (text && typeof count === 'number') {
+                merged[type][text] = (merged[type][text] || 0) + count;
+              }
+            });
+          }
+        });
+      }
+    } catch (e) {
+      console.error('Error reading desc frequencies:', e);
+    }
+
+    setUsageStats(merged);
+  }, [popularDescriptions]);
+
+  const trackWordUsage = (type, word) => {
+    if (!word || typeof word !== 'string') return;
+    const cleaned = word.trim();
+    if (cleaned.length < 2 || cleaned.length > 40) return;
+    if (cleaned.startsWith('Auto-Entry:') || cleaned.startsWith('Token Received:')) return;
+
+    setUsageStats(prev => {
+      const currentCat = prev[type] ? { ...prev[type] } : {};
+      currentCat[cleaned] = (currentCat[cleaned] || 0) + 1;
+      const updated = { ...prev, [type]: currentCat };
+
+      try {
+        const stored = localStorage.getItem('hariram_expense_desc_freq');
+        const localDict = stored ? JSON.parse(stored) : {};
+        if (!localDict[type]) localDict[type] = {};
+        localDict[type][cleaned] = (localDict[type][cleaned] || 0) + 1;
+        localStorage.setItem('hariram_expense_desc_freq', JSON.stringify(localDict));
+      } catch (e) {
+        console.error('Failed to save to localStorage:', e);
+      }
+
+      return updated;
+    });
+  };
+
+  const handleTxTypeChange = (type) => {
+    setTxType(type);
+    setDescription('');
+  };
+
+  const handleExpenseSubTypeChange = (subType) => {
+    setExpenseSubType(subType);
+    setDescription('');
+  };
+
+  const activeCategory = txType === 'INCOME' ? 'INCOME' : expenseSubType;
+  const currentCategoryStats = usageStats[activeCategory] || {};
+
+  // Rank suggestions by usage frequency (most used first!)
+  const sortedSuggestions = useMemo(() => {
+    const list = Object.entries(currentCategoryStats)
+      .map(([text, count]) => ({ text, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const inputLower = description.trim().toLowerCase();
+    
+    // When typing, filter matching items while maintaining frequency ranking
+    if (inputLower.length > 0) {
+      const filtered = list.filter(item => 
+        item.text.toLowerCase().includes(inputLower)
+      );
+      return filtered.slice(0, 10).map(i => i.text);
+    }
+
+    // Default: Top 10 most frequently used words
+    return list.slice(0, 10).map(i => i.text);
+  }, [currentCategoryStats, description]);
   
 
 
@@ -182,7 +337,9 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
           toast.error(`Error: ${result.error}`);
         } else {
           toast.success('Income added successfully!');
+          trackWordUsage(finalExpenseType, description);
           setAmount('');
+          setDescription('');
           setMode('');
           setPayments([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
           document.getElementById('expense-form').reset();
@@ -195,7 +352,9 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
           toast.error(`Error: ${result.error}`);
         } else {
           toast.success('Added successfully!');
+          trackWordUsage(finalExpenseType, description);
           setAmount('');
+          setDescription('');
           setMode('');
           setPayments([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
           document.getElementById('expense-form').reset();
@@ -265,7 +424,7 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
         <div className="flex gap-3 mb-4 bg-slate-50 p-1.5 rounded-lg border border-slate-200">
           <button
             type="button"
-            onClick={() => setTxType('INCOME')}
+            onClick={() => handleTxTypeChange('INCOME')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md font-semibold text-sm transition-all ${txType === 'INCOME' ? 'bg-emerald-500 text-white shadow-sm border border-emerald-600' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/50'
               }`}
           >
@@ -273,7 +432,7 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
           </button>
           <button
             type="button"
-            onClick={() => setTxType('EXPENSE')}
+            onClick={() => handleTxTypeChange('EXPENSE')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md font-semibold text-sm transition-all ${txType === 'EXPENSE' ? 'bg-white text-slate-900 shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/50'
               }`}
           >
@@ -282,7 +441,7 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
           {isAdmin && (
             <button
               type="button"
-              onClick={() => setTxType('TRANSFER')}
+              onClick={() => handleTxTypeChange('TRANSFER')}
               className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md font-semibold text-sm transition-all ${txType === 'TRANSFER' ? 'bg-blue-500 text-white shadow-sm border border-blue-600' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/50'
                 }`}
             >
@@ -296,7 +455,7 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
         <div className="flex gap-3 mb-6">
           <button
             type="button"
-            onClick={() => setExpenseSubType('OFFICE_EXPENSE')}
+            onClick={() => handleExpenseSubTypeChange('OFFICE_EXPENSE')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md font-semibold text-xs border transition-all ${expenseSubType === 'OFFICE_EXPENSE' ? 'bg-red-50 text-red-600 border-red-200' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
               }`}
           >
@@ -305,7 +464,7 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
           </button>
           <button
             type="button"
-            onClick={() => setExpenseSubType('CAR_EXPENSE')}
+            onClick={() => handleExpenseSubTypeChange('CAR_EXPENSE')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md font-semibold text-xs border transition-all ${expenseSubType === 'CAR_EXPENSE' ? 'bg-indigo-50 text-indigo-600 border-indigo-200' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
               }`}
           >
@@ -331,11 +490,65 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
             </div>
           )}
 
-
-
           <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Description</label>
-            <input type="text" name="description" required placeholder="e.g. Electricity Bill, Painter, Parts" className="p-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-sm font-medium" />
+            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              {txType === 'INCOME' ? 'Income Description / Source' : 'Description'}
+            </label>
+            <input 
+              type="text" 
+              name="description" 
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              required 
+              placeholder={
+                txType === 'INCOME' 
+                  ? 'e.g. Commission, Brokerage, Bonus, Scrap Sale' 
+                  : expenseSubType === 'OFFICE_EXPENSE' 
+                    ? 'e.g. Electricity Bill, Office Rent, Tea/Snacks, Supplies' 
+                    : 'e.g. Painter, Spare Parts, Mechanic, Polishing'
+              } 
+              className={`p-2.5 rounded-lg border bg-white text-slate-900 outline-none transition-all text-sm font-medium ${
+                txType === 'INCOME'
+                  ? 'border-slate-200 focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500'
+                  : expenseSubType === 'OFFICE_EXPENSE'
+                    ? 'border-slate-200 focus:ring-4 focus:ring-red-500/10 focus:border-red-500'
+                    : 'border-slate-200 focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500'
+              }`} 
+            />
+            {/* Quick Suggestion Chips (Ranked by Frequency of Use) */}
+            {sortedSuggestions.length > 0 && (
+              <div className="flex flex-col gap-1.5 pt-1">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="flex items-center gap-1">
+                    <Sparkles size={11} className={txType === 'INCOME' ? 'text-emerald-500' : expenseSubType === 'OFFICE_EXPENSE' ? 'text-red-500' : 'text-indigo-500'} />
+                    Frequent Suggestions
+                  </span>
+                  {description && (
+                    <span className="text-[9px] text-slate-400 font-normal lowercase">click to select</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {sortedSuggestions.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setDescription(tag)}
+                      className={`text-[10px] font-semibold px-2.5 py-1 rounded-md border transition-all cursor-pointer ${
+                        description === tag
+                          ? txType === 'INCOME'
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : expenseSubType === 'OFFICE_EXPENSE'
+                              ? 'bg-red-600 text-white border-red-600 shadow-xs'
+                              : 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-300'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col sm:flex-row gap-4">
@@ -361,7 +574,7 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
           <div className={`p-4 rounded-lg border flex flex-col md:flex-row md:items-center gap-4 ${overpaidAmount > 0 ? 'bg-red-50 border-red-200 shadow-sm' : pendingBalance !== 0 ? 'bg-amber-50 border-amber-200 shadow-sm' : 'bg-slate-50 border-slate-200'}`}>
             <div className="flex-1">
               <div className={`text-[10px] font-bold uppercase tracking-wider mb-0.5 ${overpaidAmount > 0 ? 'text-red-700' : pendingBalance !== 0 ? 'text-amber-700' : 'text-slate-500'}`}>
-                {overpaidAmount > 0 ? 'Payment exceeds total amount' : pendingBalance !== 0 ? 'Difference / Unallocated' : 'Fully Allocated'}
+                {overpaidAmount > 0 ? (txType === 'INCOME' ? 'Received exceeds total income' : 'Payment exceeds total amount') : pendingBalance !== 0 ? (txType === 'INCOME' ? 'Pending Balance (Baki)' : 'Difference / Unallocated') : 'Fully Allocated'}
               </div>
               {overpaidAmount > 0 ? (
                 <div className="font-black text-lg text-red-600 bg-red-100 px-2 py-0.5 rounded border border-red-300 w-max">
@@ -389,20 +602,28 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
 
           <div className="flex flex-col gap-2.5 mt-2">
             <div className="flex items-center justify-between border-b border-indigo-200/50 pb-2">
-              <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Payment Sources</div>
+              <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                {txType === 'INCOME' ? 'Received Into (Payment Modes)' : 'Payment Sources'}
+              </div>
               <button
                 type="button"
                 onClick={addPayment}
-                className="text-[10px] uppercase font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2 py-1 rounded-md flex items-center gap-1 transition-colors border border-indigo-200 shadow-sm"
+                className={`text-[10px] uppercase font-bold px-2 py-1 rounded-md flex items-center gap-1 transition-colors border shadow-sm ${
+                  txType === 'INCOME'
+                    ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
+                    : 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border-indigo-200'
+                }`}
               >
-                <PlusCircle size={12} /> Add Payment Source
+                <PlusCircle size={12} /> {txType === 'INCOME' ? 'Add Deposit Mode' : 'Add Payment Source'}
               </button>
             </div>
 
             {payments.map((p, index) => (
               <div key={p.id} className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex flex-col md:flex-row md:items-end gap-2.5 shadow-sm">
                 <div className="flex-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">Mode</label>
+                  <label className="text-[10px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                    {txType === 'INCOME' ? 'Received Mode' : 'Mode'}
+                  </label>
                   <select
                     name="paymentModes"
                     value={p.mode ?? ''}
@@ -417,7 +638,9 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
                   </select>
                 </div>
                 <div className="flex-[1.5]">
-                  <label className="text-[10px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">Account</label>
+                  <label className="text-[10px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                    {txType === 'INCOME' ? 'Deposit Account' : 'Account'}
+                  </label>
                   {(!isAdmin && (p.mode === 'CASH' || p.mode === 'BANK')) ? (
                     <>
                       <div className={`p-2 rounded-md border text-xs font-bold flex items-center gap-1.5 ${p.mode === 'CASH' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-sky-50 border-sky-200 text-sky-700'}`}>
@@ -446,7 +669,9 @@ export default function ExpenseForm({ vehicles, accounts, addExpenseAction, addT
                   )}
                 </div>
                 <div className="flex-[1.5]">
-                  <label className="text-[10px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">Amount (₹)</label>
+                  <label className="text-[10px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                    {txType === 'INCOME' ? 'Received Amount (₹)' : 'Amount (₹)'}
+                  </label>
                   <input
                     type="text"
                     inputMode="decimal"

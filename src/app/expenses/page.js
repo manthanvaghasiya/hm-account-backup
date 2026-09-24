@@ -40,6 +40,30 @@ export default async function ExpensesPage({ searchParams }) {
   let closingCash = 0;
   let pendingExpenses = [];
   let staffWallet = null;
+  let popularDescriptions = [];
+  try {
+    const rawDesc = await prisma.expense.groupBy({
+      by: ['expenseType', 'description'],
+      _count: { description: true },
+      where: {
+        status: { not: 'REJECTED' },
+        description: { not: '' }
+      },
+      orderBy: {
+        _count: { description: 'desc' }
+      },
+      take: 100
+    });
+    popularDescriptions = rawDesc
+      .filter(d => d.description && !d.description.startsWith('Auto-Entry:') && !d.description.startsWith('Token Received:'))
+      .map(d => ({
+        expenseType: d.expenseType,
+        description: d.description.trim(),
+        count: d._count.description
+      }));
+  } catch (e) {
+    console.error('Failed to fetch popular descriptions:', e);
+  }
 
   if (isAdmin) {
     const [accRes, cashRes, pendRes] = await Promise.all([
@@ -201,6 +225,7 @@ export default async function ExpensesPage({ searchParams }) {
               sellVehicleAction={sellVehicle}
               isAdmin={isAdmin}
               staffWallet={staffWallet}
+              popularDescriptions={popularDescriptions}
             />
 
             {isAdmin && (
@@ -243,7 +268,7 @@ export default async function ExpensesPage({ searchParams }) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8">
         {/* ADD EXPENSE FORM (CLIENT COMPONENT - HIDDEN ON MOBILE) */}
         <div className="hidden lg:block lg:col-span-1">
-          <ExpenseForm vehicles={vehicles} accounts={accounts || []} addExpenseAction={addExpense} addTransferAction={addTransfer} sellVehicleAction={sellVehicle} isAdmin={isAdmin} staffWallet={staffWallet} />
+          <ExpenseForm vehicles={vehicles} accounts={accounts || []} addExpenseAction={addExpense} addTransferAction={addTransfer} sellVehicleAction={sellVehicle} isAdmin={isAdmin} staffWallet={staffWallet} popularDescriptions={popularDescriptions} />
         </div>
 
         {/* EXPENSES LEDGER */}

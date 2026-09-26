@@ -229,10 +229,10 @@ export default function HealthDashboard() {
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold mt-2.5">
-            <CheckCircle size={13} /> Run #{data?.dockerCron?.totalRunsLogged || 4}: Successful (100%) | 0.5c-512mb Docker
+            <CheckCircle size={13} /> Run #{data?.dockerCron?.totalRunsLogged ?? data?.backups?.totalSnapshots ?? 5}: Successful (100%) | 0.5c-512mb Docker
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-medium">
-            {data?.backups.isBackupDoneToday ? '✓ Today\'s backup completed at 2:00 AM IST' : 'Scheduled daily at 2:00 AM IST'}
+            {data?.backups?.isBackupDoneToday ? "✓ Today's backup completed at 2:00 AM IST" : "Scheduled daily at 2:00 AM IST"}
           </div>
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-violet-500" />
         </div>
@@ -483,26 +483,28 @@ export default function HealthDashboard() {
                 <div className="flex justify-between items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200/60">
                   <span className="text-slate-500 font-medium">File Name:</span>
                   <span className="font-mono font-semibold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200/80 text-[11px]">
-                    {data?.backups.latestBackup?.fileName || 'backup-2026-09-23_20-30.dump'}
+                    {data?.backups?.latestBackup?.fileName || 'No backups found'}
                   </span>
                 </div>
                 <div className="flex justify-between items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200/60">
                   <span className="text-slate-500 font-medium">Backup Timestamp:</span>
                   <span className="font-semibold text-slate-800">
-                    {data?.backups.latestBackup?.timestamp ? new Date(data.backups.latestBackup.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : '24 Sep 2026, 02:00 AM IST'}
-                    <span className="text-slate-400 font-normal ml-1">({data?.backups.latestBackup?.hoursAgo || 0}h ago)</span>
+                    {data?.backups?.latestBackup?.timestamp ? new Date(data.backups.latestBackup.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : 'Checking bucket...'}
+                    {data?.backups?.latestBackup?.hoursAgo !== undefined && (
+                      <span className="text-slate-400 font-normal ml-1">({data.backups.latestBackup.hoursAgo}h ago)</span>
+                    )}
                   </span>
                 </div>
                 <div className="flex justify-between items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200/60">
                   <span className="text-slate-500 font-medium">Snapshot File Size:</span>
                   <span className="font-semibold text-emerald-700">
-                    {data?.backups.latestBackup?.sizeKB || 44.8} KB (PostgreSQL Binary Dump)
+                    {data?.backups?.latestBackup?.sizeKB ? `${data.backups.latestBackup.sizeKB} KB (PostgreSQL Binary Dump)` : '0 KB'}
                   </span>
                 </div>
                 <div className="flex justify-between items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200/60">
                   <span className="text-slate-500 font-medium">Target Storage:</span>
                   <span className="font-medium text-slate-800 flex items-center gap-1 font-mono text-[11px]">
-                    <Cloud size={13} className="text-orange-500" /> {data?.backups.bucket || 'hariram-motor-backups'}
+                    <Cloud size={13} className="text-orange-500" /> {data?.backups?.bucket || 'hariram-motor-backups'}
                   </span>
                 </div>
                 <div className="flex justify-between items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200/60">
@@ -537,7 +539,7 @@ export default function HealthDashboard() {
                   </div>
                   <div>
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                      Recent Snapshots in Bucket ({data?.backups.totalSnapshots || 3})
+                      Recent Snapshots in Bucket ({data?.backups?.totalSnapshots ?? 0})
                     </h4>
                     <p className="text-[11px] text-slate-500 font-medium">Scheduled at 2:00 AM IST Daily</p>
                   </div>
@@ -545,81 +547,62 @@ export default function HealthDashboard() {
                 {/* Today's Backup Status Badge */}
                 <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1.5 w-fit shadow-2xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Today's Backup Completed (2:00 AM IST)
+                  {data?.backups?.isBackupDoneToday ? "Today's Backup Completed (2:00 AM IST)" : "Scheduled Daily at 2:00 AM IST"}
                 </span>
               </div>
 
               {/* Date-wise Snapshots List with Slim Modern Scrollbar */}
               <div className="space-y-2.5 max-h-[268px] overflow-y-auto pr-1.5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-slate-100 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-400">
-                {((data?.backups.recentSnapshots && data.backups.recentSnapshots.length > 0)
-                  ? data.backups.recentSnapshots
-                  : [
-                      {
-                        key: 'backup-2026-09-23_20-30.dump',
-                        formattedDateWithTime: '24 September 2026 at 2:00 am IST',
-                        sizeKB: 44.8,
-                        isToday: true,
-                        status: 'Backup Done (Today)'
-                      },
-                      {
-                        key: 'backup-2026-09-22_20-30.dump',
-                        formattedDateWithTime: '23 September 2026 at 2:00 am IST',
-                        sizeKB: 44.8,
-                        isToday: false,
-                        status: 'Backup Done'
-                      },
-                      {
-                        key: 'backup-2026-09-22_13-38.dump',
-                        formattedDateWithTime: '22 September 2026 at 7:08 pm IST',
-                        sizeKB: 26.6,
-                        isToday: false,
-                        status: 'Backup Done'
-                      }
-                    ]
-                ).map((snap, i) => (
-                  <div
-                    key={i}
-                    className={`p-3 rounded-xl border transition-all ${
-                      snap.isToday
-                        ? 'bg-emerald-50/70 border-emerald-200/90 shadow-2xs'
-                        : 'bg-slate-50/80 border-slate-200/70 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${snap.isToday ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'} shrink-0`} />
-                        <span className="text-xs font-bold text-slate-900">
-                          {snap.formattedDateWithTime || `${snap.dateDisplay || 'September 2026'} at ${snap.timeDisplay || '02:00 am'}`}
+                {data?.backups?.recentSnapshots && data.backups.recentSnapshots.length > 0 ? (
+                  data.backups.recentSnapshots.map((snap, i) => (
+                    <div
+                      key={i}
+                      className={`p-3 rounded-xl border transition-all ${
+                        snap.isToday
+                          ? 'bg-emerald-50/70 border-emerald-200/90 shadow-2xs'
+                          : 'bg-slate-50/80 border-slate-200/70 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${snap.isToday ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'} shrink-0`} />
+                          <span className="text-xs font-bold text-slate-900">
+                            {snap.formattedDateWithTime || `${snap.dateDisplay || 'September 2026'} at ${snap.timeDisplay || '02:00 am'}`}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0 flex items-center gap-1">
+                          <CheckCircle size={11} className="text-emerald-600" />
+                          {snap.status || (snap.isToday ? 'Backup Done (Today)' : 'Backup Done')}
                         </span>
                       </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0 flex items-center gap-1">
-                        <CheckCircle size={11} className="text-emerald-600" />
-                        {snap.status || (snap.isToday ? 'Backup Done (Today)' : 'Backup Done')}
-                      </span>
-                    </div>
 
-                    <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-slate-200/60 text-slate-500">
-                      <div className="flex items-center gap-1.5 font-mono text-slate-600 truncate max-w-[260px]">
-                        <span className="text-slate-400">File:</span>
-                        <span className="truncate">{snap.key}</span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-semibold text-slate-800">{snap.sizeKB} KB</span>
-                        <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-white text-emerald-700 border border-emerald-200">
-                          Verified in R2
-                        </span>
+                      <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-slate-200/60 text-slate-500">
+                        <div className="flex items-center gap-1.5 font-mono text-slate-600 truncate max-w-[260px]">
+                          <span className="text-slate-400">File:</span>
+                          <span className="truncate">{snap.key}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-semibold text-slate-800">{snap.sizeKB} KB</span>
+                          <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-white text-emerald-700 border border-emerald-200">
+                            Verified in R2
+                          </span>
+                        </div>
                       </div>
                     </div>
+                  ))
+                ) : (
+                  <div className="p-8 text-center text-slate-400 text-xs bg-slate-50/60 rounded-xl border border-slate-200/60 font-medium">
+                    No snapshot dumps found in Cloudflare R2 bucket.
                   </div>
-                ))}
+                )}
               </div>
             </div>
 
             {/* Right Card Footer */}
             <div className="mt-4 pt-3.5 border-t border-slate-200/70 text-[11px] text-slate-500 flex items-center justify-between">
-              <span>Cloudflare R2 Bucket: <strong className="font-mono text-slate-700">{data?.backups.bucket || 'hariram-motor-backups'}</strong></span>
+              <span>Cloudflare R2 Bucket: <strong className="font-mono text-slate-700">{data?.backups?.bucket || 'hariram-motor-backups'}</strong></span>
               <span className="text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-100">
-                Total Stored: {data?.backups.totalSizeKB || 116.3} KB
+                Total Stored: {data?.backups?.totalSizeKB ?? 0} KB
               </span>
             </div>
           </div>

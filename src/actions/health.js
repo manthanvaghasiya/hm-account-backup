@@ -329,7 +329,7 @@ export async function getSystemHealthData(year, monthIndex) {
       },
       cronJob: {
         provider: 'cron-job.org',
-        targetUrl: 'https://accounting.hariramcars.com/login',
+        targetUrl: 'https://accounting.hariramcars.com/api/ping',
         frequency: 'Every 10 minutes (144 runs/day)',
         purpose: 'Keep Render Web Service Warm (Prevents Cold Starts)',
         status: 'Active',

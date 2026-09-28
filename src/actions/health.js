@@ -391,10 +391,10 @@ export async function getSystemHealthData(year, monthIndex) {
         storageCost: '$0.00 / month (Within 10 GB Free Tier)'
       },
       cronJob: {
-        provider: 'cron-job.org',
+        provider: 'UptimeRobot (5m) + cron-job.org (10m)',
         targetUrl: 'https://accounting.hariramcars.com/api/ping',
-        frequency: 'Every 10 minutes (144 runs/day)',
-        purpose: 'Keep Render Web Service Warm (Prevents Cold Starts)',
+        frequency: 'Dual Redundant (Every 5 & 10 min, 24/7)',
+        purpose: 'Keep Render Web Service Warm (Prevents Cold Starts & Hibernation)',
         status: 'Active (200 OK)',
         cost: '$0.00 / month'
       },

@@ -929,10 +929,10 @@ export default function HealthDashboard() {
               </tr>
               <tr className="hover:bg-slate-50/80">
                 <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                  <Zap size={15} className="text-purple-500" /> cron-job.org
+                  <Zap size={15} className="text-emerald-600" /> UptimeRobot + cron-job.org
                 </td>
-                <td className="py-3 px-3">Anti-sleep keep-alive webhook</td>
-                <td className="py-3 px-3 text-slate-500">Pings every 10 minutes (/api/ping)</td>
+                <td className="py-3 px-3">Dual anti-sleep keep-alive & health monitor</td>
+                <td className="py-3 px-3 text-slate-500">24/7 Redundant Pings (5m & 10m /api/ping)</td>
                 <td className="py-3 px-3 text-right font-semibold text-emerald-600">$0.00 (Free)</td>
                 <td className="py-3 px-3 text-right font-semibold text-emerald-600">₹0.00</td>
               </tr>

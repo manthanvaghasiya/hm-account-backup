@@ -2,10 +2,10 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, User, IndianRupee, MapPin, Wrench, Calendar, Banknote, ShieldCheck, PenSquare, Trash2, CheckCircle2, FileText, BadgeCent, Handshake, AlertCircle, Pencil } from 'lucide-react';
+import { X, User, IndianRupee, MapPin, Wrench, Calendar, Banknote, ShieldCheck, PenSquare, Trash2, CheckCircle2, FileText, BadgeCent, Handshake, AlertCircle, Pencil, ArrowRightLeft, CreditCard } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { payVehiclePendingBalance, payPartnerPendingInvestment, payPartnerProfit, updateVehicleDocuments, editVehicleAdvanced, deleteVehicleAction, updateVehicleSaleAction } from '@/actions/inventory';
-import { forfeitToken } from '@/actions/tokens';
+import { forfeitToken, editToken, deleteToken, reactivateToken } from '@/actions/tokens';
 import { FolderCheck } from 'lucide-react';
 
 const REQUIRED_DOCS = [
@@ -18,7 +18,7 @@ const REQUIRED_DOCS = [
   'Insurance'
 ];
 
-export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [], onReceiveToken }) {
+export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [], inStock = [], onReceiveToken }) {
   const router = useRouter();
   const [isPaying, setIsPaying] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -38,6 +38,23 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
   const [editCustomerName, setEditCustomerName] = useState('');
   const [editCustomerMobile, setEditCustomerMobile] = useState('');
   const [isSubmittingSaleEdit, setIsSubmittingSaleEdit] = useState(false);
+
+  // Token Edit & Delete State
+  const [editingToken, setEditingToken] = useState(null);
+  const [tokenEditForm, setTokenEditForm] = useState({
+    vehicleId: '',
+    customerName: '',
+    customerMobile: '',
+    amount: '',
+    agreedSalePrice: '',
+    paymentAccountId: '',
+    paymentMode: 'BANK',
+    date: '',
+    status: 'ACTIVE'
+  });
+  const [isSubmittingTokenEdit, setIsSubmittingTokenEdit] = useState(false);
+  const [tokenEditError, setTokenEditError] = useState(null);
+  const [isDeletingTokenId, setIsDeletingTokenId] = useState(null);
   const [saleEditError, setSaleEditError] = useState(null);
 
   useEffect(() => {
@@ -315,6 +332,80 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
+    }
+  };
+
+  const startEditingToken = (token) => {
+    setEditingToken(token);
+    setTokenEditError(null);
+    setTokenEditForm({
+      vehicleId: token.vehicleId || car.id,
+      customerName: token.customerName || '',
+      customerMobile: token.customerMobile || '',
+      amount: handleAmountFormat(Number(token.amount).toString()),
+      agreedSalePrice: token.agreedSalePrice ? handleAmountFormat(Number(token.agreedSalePrice).toString()) : '',
+      paymentAccountId: token.paymentAccountId || '',
+      paymentMode: token.paymentMode || 'BANK',
+      date: token.date ? new Date(token.date).toISOString().slice(0, 10) : '',
+      status: token.status || 'ACTIVE'
+    });
+  };
+
+  const handleSaveTokenEdit = async (e) => {
+    e.preventDefault();
+    if (!editingToken || isSubmittingTokenEdit) return;
+    setIsSubmittingTokenEdit(true);
+    setTokenEditError(null);
+
+    const formData = new FormData();
+    formData.append('tokenId', editingToken.id);
+    formData.append('vehicleId', tokenEditForm.vehicleId);
+    formData.append('customerName', tokenEditForm.customerName);
+    formData.append('customerMobile', tokenEditForm.customerMobile || '');
+    formData.append('amount', (tokenEditForm.amount || '0').replace(/,/g, ''));
+    if (tokenEditForm.agreedSalePrice) {
+      formData.append('agreedSalePrice', tokenEditForm.agreedSalePrice.replace(/,/g, ''));
+    }
+    formData.append('paymentAccountId', tokenEditForm.paymentAccountId);
+    formData.append('paymentMode', tokenEditForm.paymentMode);
+    formData.append('date', tokenEditForm.date);
+    formData.append('status', tokenEditForm.status);
+
+    const res = await editToken(formData);
+    if (res.success) {
+      setEditingToken(null);
+      router.refresh();
+      onClose();
+    } else {
+      setTokenEditError(res.error || 'Failed to update token');
+    }
+    setIsSubmittingTokenEdit(false);
+  };
+
+  const handleDeleteTokenClick = async (token) => {
+    if (isDeletingTokenId) return;
+    if (confirm(`Are you sure you want to permanently DELETE ${token.customerName}'s token of ₹${Number(token.amount).toLocaleString('en-IN')}? This will delete the booking and reverse its deposit transaction.`)) {
+      setIsDeletingTokenId(token.id);
+      const res = await deleteToken(token.id);
+      if (res.success) {
+        router.refresh();
+        onClose();
+      } else {
+        alert(res.error || 'Failed to delete token');
+      }
+      setIsDeletingTokenId(null);
+    }
+  };
+
+  const handleReactivateTokenClick = async (token) => {
+    if (confirm(`Re-activate ${token.customerName}'s token back to ACTIVE? This will restore it as an active booking and reverse firm forfeited profit.`)) {
+      const res = await reactivateToken(token.id);
+      if (res.success) {
+        router.refresh();
+        onClose();
+      } else {
+        alert(res.error || 'Failed to reactivate token');
+      }
     }
   };
 
@@ -1109,57 +1200,266 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                 <FileText size={14} /> Tokens & Bookings
               </h3>
               <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
-                {car.tokens.map(token => (
-                  <div key={token.id} className={`p-4 flex flex-col sm:flex-row justify-between sm:items-center gap-3 ${token.status === 'FORFEITED' ? 'bg-red-50/30' : token.status === 'APPLIED' ? 'bg-emerald-50/30' : 'bg-blue-50/30'}`}>
-                    <div className="flex items-start gap-3">
-                      <div className={`p-2 rounded-lg mt-0.5 ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-600' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'}`}>
-                        <FileText size={16} />
-                      </div>
-                      <div>
-                        <div className="font-bold text-sm text-slate-800">{token.customerName}</div>
-                        <div className="text-xs font-medium text-slate-500 mt-0.5">
-                          {new Date(token.date).toLocaleDateString('en-GB')} {token.customerMobile ? `• ${token.customerMobile}` : ''}
-                        </div>
-                        <div className="mt-1">
-                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-700 border-red-200' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-blue-100 text-blue-700 border-blue-200'} border`}>
-                            {token.status}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-col sm:items-end gap-2 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200/60">
-                        <div className="flex flex-col items-end">
-                          <span className="font-black text-lg text-slate-800">
-                            ₹{Number(token.amount).toLocaleString('en-IN')}
-                          </span>
-                          {token.agreedSalePrice && (
-                            <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">
-                              Sale: ₹{Number(token.agreedSalePrice).toLocaleString('en-IN')}
+                {car.tokens.map(token => {
+                  const isEditingThis = editingToken?.id === token.id;
+
+                  return (
+                    <div key={token.id} className="transition-all">
+                      {isEditingThis ? (
+                        <form onSubmit={handleSaveTokenEdit} className="p-4 bg-blue-50/70 border-b border-blue-200 flex flex-col gap-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                              <Pencil size={13} className="text-blue-600" />
+                              Edit Token / Transfer Car
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => setEditingToken(null)}
+                              className="text-slate-400 hover:text-slate-600 p-1"
+                            >
+                              <X size={15} />
+                            </button>
+                          </div>
+
+                          {tokenEditError && (
+                            <div className="p-2.5 bg-red-100 border border-red-300 text-red-700 text-xs rounded-lg font-bold">
+                              {tokenEditError}
+                            </div>
                           )}
+
+                          {/* Vehicle Reassignment Dropdown */}
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 flex items-center gap-1">
+                              <ArrowRightLeft size={11} className="text-blue-600" />
+                              Assigned Vehicle (Transfer Token)
+                            </label>
+                            <select
+                              value={tokenEditForm.vehicleId}
+                              onChange={e => setTokenEditForm({...tokenEditForm, vehicleId: e.target.value})}
+                              required
+                              className="w-full bg-white border border-blue-300 rounded-lg p-2.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                            >
+                              <option value={car.id}>
+                                Current: {car.make} {car.model} ({car.registration || 'UNREGISTERED'})
+                              </option>
+                              {inStock.filter(v => v.id !== car.id).map(v => (
+                                <option key={v.id} value={v.id}>
+                                  Transfer To: {v.make} {v.model} ({v.registration || 'UNREGISTERED'})
+                                </option>
+                              ))}
+                            </select>
+                            {tokenEditForm.vehicleId !== car.id && (
+                              <p className="text-[10px] text-blue-700 font-semibold mt-1">
+                                ℹ️ Saving will transfer this booking to the selected car and update your ledger.
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Customer Name *</label>
+                              <input
+                                type="text"
+                                required
+                                value={tokenEditForm.customerName}
+                                onChange={e => setTokenEditForm({...tokenEditForm, customerName: e.target.value})}
+                                className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none capitalize"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Customer Mobile</label>
+                              <input
+                                type="tel"
+                                value={tokenEditForm.customerMobile}
+                                onChange={e => setTokenEditForm({...tokenEditForm, customerMobile: e.target.value})}
+                                placeholder="Optional"
+                                className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Token Amount (₹) *</label>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                required
+                                value={tokenEditForm.amount}
+                                onChange={e => setTokenEditForm({...tokenEditForm, amount: handleAmountFormat(e.target.value)})}
+                                className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Agreed Sale Price (₹)</label>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={tokenEditForm.agreedSalePrice}
+                                onChange={e => setTokenEditForm({...tokenEditForm, agreedSalePrice: handleAmountFormat(e.target.value)})}
+                                placeholder="Optional"
+                                className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Date *</label>
+                              <input
+                                type="date"
+                                required
+                                value={tokenEditForm.date}
+                                onChange={e => setTokenEditForm({...tokenEditForm, date: e.target.value})}
+                                className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Status</label>
+                              <select
+                                value={tokenEditForm.status}
+                                onChange={e => setTokenEditForm({...tokenEditForm, status: e.target.value})}
+                                className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              >
+                                <option value="ACTIVE">ACTIVE</option>
+                                <option value="FORFEITED">FORFEITED</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Payment Account *</label>
+                            <select
+                              required
+                              value={tokenEditForm.paymentAccountId}
+                              onChange={e => {
+                                const acc = accounts.find(a => a.id === e.target.value);
+                                setTokenEditForm({
+                                  ...tokenEditForm,
+                                  paymentAccountId: e.target.value,
+                                  paymentMode: acc?.type === 'BANK' ? 'BANK' : 'CASH'
+                                });
+                              }}
+                              className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                            >
+                              <option value="">Select Account</option>
+                              {accounts.filter(a => a.type === 'CASH' || a.type === 'BANK').map(acc => (
+                                <option key={acc.id} value={acc.id}>{acc.name} ({acc.type})</option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="flex gap-2 mt-2">
+                            <button
+                              type="submit"
+                              disabled={isSubmittingTokenEdit}
+                              className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg text-xs transition-colors shadow-sm disabled:opacity-50"
+                            >
+                              {isSubmittingTokenEdit ? 'Saving...' : 'Save Token Changes'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingToken(null)}
+                              className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-lg text-xs transition-colors"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className={`p-4 flex flex-col sm:flex-row justify-between sm:items-center gap-3 ${token.status === 'FORFEITED' ? 'bg-red-50/30' : token.status === 'APPLIED' ? 'bg-emerald-50/30' : 'bg-blue-50/30'}`}>
+                          <div className="flex items-start gap-3">
+                            <div className={`p-2 rounded-lg mt-0.5 ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-600' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'}`}>
+                              <FileText size={16} />
+                            </div>
+                            <div>
+                              <div className="font-bold text-sm text-slate-800">{token.customerName}</div>
+                              <div className="text-xs font-medium text-slate-500 mt-0.5">
+                                {new Date(token.date).toLocaleDateString('en-GB')} {token.customerMobile ? `• ${token.customerMobile}` : ''}
+                              </div>
+                              <div className="mt-1 flex items-center gap-2">
+                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-700 border-red-200' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-blue-100 text-blue-700 border-blue-200'} border`}>
+                                  {token.status}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col sm:items-end gap-2 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200/60">
+                            <div className="flex flex-col sm:items-end">
+                              <span className="font-black text-lg text-slate-800">
+                                ₹{Number(token.amount).toLocaleString('en-IN')}
+                              </span>
+                              {token.agreedSalePrice && (
+                                <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">
+                                  Sale: ₹{Number(token.agreedSalePrice).toLocaleString('en-IN')}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 mt-1 flex-wrap justify-end">
+                              {token.status !== 'APPLIED' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditingToken(token)}
+                                    className="p-1.5 px-2.5 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors"
+                                    title="Edit Token Details or Transfer to Another Car"
+                                  >
+                                    <Pencil size={12} />
+                                    <span>Edit</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={isDeletingTokenId === token.id}
+                                    onClick={() => handleDeleteTokenClick(token)}
+                                    className="p-1.5 px-2.5 text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors disabled:opacity-50"
+                                    title="Delete Token and Reverse Transaction"
+                                  >
+                                    <Trash2 size={12} />
+                                    <span>Delete</span>
+                                  </button>
+                                </>
+                              )}
+
+                              {token.status === 'ACTIVE' && (
+                                <button 
+                                  type="button"
+                                  onClick={async () => {
+                                    if(confirm(`Are you sure you want to FORFEIT ${token.customerName}'s token? This will permanently mark ₹${Number(token.amount).toLocaleString('en-IN')} as firm income.`)) {
+                                      const res = await forfeitToken(token.id);
+                                      if (res.success) {
+                                        alert('Token forfeited successfully!');
+                                        router.refresh();
+                                        onClose();
+                                      } else {
+                                        alert(res.error || 'Failed to forfeit token');
+                                      }
+                                    }
+                                  }}
+                                  className="text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1.5 rounded transition-colors uppercase tracking-wider"
+                                >
+                                  Forfeit (Income)
+                                </button>
+                              )}
+
+                              {token.status === 'FORFEITED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleReactivateTokenClick(token)}
+                                  className="text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1.5 rounded transition-colors uppercase tracking-wider"
+                                >
+                                  Re-Activate
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      {token.status === 'ACTIVE' && (
-                        <button 
-                          onClick={async () => {
-                            if(confirm(`Are you sure you want to FORFEIT ${token.customerName}'s token? This will permanently mark ₹${Number(token.amount).toLocaleString('en-IN')} as firm income.`)) {
-                              const res = await forfeitToken(token.id);
-                              if (res.success) {
-                                alert('Token forfeited successfully!');
-                                router.refresh();
-                                onClose();
-                              } else {
-                                alert(res.error || 'Failed to forfeit token');
-                              }
-                            }
-                          }}
-                          className="text-[10px] font-bold bg-red-100 hover:bg-red-200 text-red-700 px-3 py-1.5 rounded transition-colors uppercase tracking-wider"
-                        >
-                          Forfeit (Income)
-                        </button>
                       )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

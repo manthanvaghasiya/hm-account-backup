@@ -21,11 +21,13 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [tokenPayMode, setTokenPayMode] = useState('BANK');
   const [error, setError] = useState(null);
+  const [duplicateWarning, setDuplicateWarning] = useState(null);
   const [amount, setAmount] = useState('');
   const [saleAmount, setSaleAmount] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [mounted, setMounted] = useState(false);
   const isSubmittingRef = useRef(false);
+  const lastFormDataRef = useRef(null);
 
   useEffect(() => {
     setMounted(true);
@@ -36,14 +38,33 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
   const activeVehicle = vehicle || inStock.find(v => v.id === selectedVehicleId);
   const activeVehicleId = activeVehicle?.id || '';
   const vehicleCost = activeVehicle ? (activeVehicle.totalCost || activeVehicle.purchasePrice || 0) : 0;
+  const existingActiveToken = activeVehicle?.tokens?.find(t => t.status === 'ACTIVE');
+
+  const executeSubmit = async (formData) => {
+    setIsSubmitting(true);
+    setError(null);
+    setDuplicateWarning(null);
+
+    const result = await addToken(formData);
+
+    if (result.success) {
+      router.refresh();
+      onClose();
+    } else if (result.isAlreadyBooked) {
+      setDuplicateWarning(result.existingToken);
+      setError(result.error);
+    } else {
+      setError(result.error || 'Failed to record token.');
+    }
+
+    isSubmittingRef.current = false;
+    setIsSubmitting(false);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
-    
-    setIsSubmitting(true);
-    setError(null);
 
     const formData = new FormData(e.currentTarget);
     formData.append('vehicleId', activeVehicleId);
@@ -51,18 +72,27 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
     if (saleAmount) {
       formData.append('agreedSalePrice', saleAmount.replace(/,/g, ''));
     }
+    lastFormDataRef.current = formData;
 
-    const result = await addToken(formData);
+    await executeSubmit(formData);
+  };
 
-    if (result.success) {
-      router.refresh();
-      onClose();
-    } else {
-      setError(result.error || 'Failed to record token.');
+  const handleConfirmAction = async (actionType) => {
+    if (!lastFormDataRef.current || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+
+    const formData = new FormData();
+    for (const [key, value] of lastFormDataRef.current.entries()) {
+      formData.append(key, value);
     }
 
-    isSubmittingRef.current = false;
-    setIsSubmitting(false);
+    if (actionType === 'OVERRIDE') {
+      formData.set('overrideExisting', 'true');
+    } else if (actionType === 'CONFIRM_DUPLICATE') {
+      formData.set('confirmDuplicate', 'true');
+    }
+
+    await executeSubmit(formData);
   };
 
   return createPortal(
@@ -88,7 +118,55 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
-          {error && (
+          {existingActiveToken && !duplicateWarning && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 mb-4 text-xs">
+              <div className="font-bold text-amber-900 flex items-center gap-1.5 mb-1">
+                <span>⚠️ Vehicle is Currently Booked</span>
+              </div>
+              <p className="text-amber-800 m-0">
+                Active token from <strong>{existingActiveToken.customerName}</strong> for <strong>₹{Number(existingActiveToken.amount).toLocaleString('en-IN')}</strong>.
+              </p>
+            </div>
+          )}
+
+          {duplicateWarning && (
+            <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-4 mb-6 shadow-sm animate-in fade-in">
+              <div className="font-black text-amber-900 text-sm flex items-center gap-1.5 mb-2">
+                <span>⚠️ Vehicle Already Has an Active Token!</span>
+              </div>
+              <p className="text-xs font-semibold text-amber-800 mb-3 leading-relaxed">
+                This vehicle is currently booked by <strong>{duplicateWarning.customerName}</strong> for <strong>₹{Number(duplicateWarning.amount).toLocaleString('en-IN')}</strong>.
+                How would you like to handle this token?
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => handleConfirmAction('OVERRIDE')}
+                  className="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 px-3 rounded-lg text-xs transition-colors shadow-sm disabled:opacity-50"
+                >
+                  Override & Replace Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => handleConfirmAction('CONFIRM_DUPLICATE')}
+                  className="flex-1 bg-slate-700 hover:bg-slate-800 text-white font-bold py-2.5 px-3 rounded-lg text-xs transition-colors shadow-sm disabled:opacity-50"
+                >
+                  Keep Both (Add 2nd Token)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setDuplicateWarning(null); setError(null); }}
+                  className="py-2.5 px-3 bg-white border border-slate-200 text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-50 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {error && !duplicateWarning && (
             <div className="bg-red-50 text-red-600 p-4 rounded-xl text-sm font-bold border border-red-100 mb-6">
               {error}
             </div>

@@ -74,7 +74,7 @@ export default function TransactionActions({
     amount: handleAmountFormat(expense.amount),
     date: getLocalDateString(expense.date),
     accountId: initialAccountId,
-    vehicleId: expense.vehicle?.id || expense.referenceId || '',
+    vehicleId: expense.vehicle?.id || (vehicles.some(v => v.id === expense.referenceId) ? expense.referenceId : ''),
     customerName: expense.customerName || '',
     customerMobile: expense.customerMobile || ''
   });

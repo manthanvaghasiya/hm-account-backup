@@ -93,6 +93,29 @@ export async function getRecentExpenses(dateString = null) {
       return true;
     });
 
+    // Populate vehicle and customer details for raw transactions linked to tokens or vehicles
+    const rawRefIds = filteredRawTx.filter(t => t.referenceId).map(t => t.referenceId);
+    let tokenMap = new Map();
+    let vehicleMap = new Map();
+
+    if (rawRefIds.length > 0) {
+      try {
+        const [linkedTokens, linkedVehicles] = await Promise.all([
+          prisma.vehicleToken.findMany({
+            where: { id: { in: rawRefIds } },
+            include: { vehicle: true }
+          }),
+          prisma.vehicle.findMany({
+            where: { id: { in: rawRefIds } }
+          })
+        ]);
+        tokenMap = new Map(linkedTokens.map(tok => [tok.id, tok]));
+        vehicleMap = new Map(linkedVehicles.map(veh => [veh.id, veh]));
+      } catch (e) {
+        console.error('Failed to prefetch raw transaction entities:', e);
+      }
+    }
+
     const additionalExpenses = filteredRawTx.map(tx => {
       let finalAmount = Number(tx.amount);
       let paymentSource = tx.transactionMode || 'UNKNOWN';
@@ -102,6 +125,10 @@ export async function getRecentExpenses(dateString = null) {
       else if (tx.category === 'VEHICLE_PURCHASE' || tx.category === 'GENERAL') expType = 'CAR_EXPENSE';
       else if (tx.category === 'INTERNAL_TRANSFER' || tx.category === 'UPAD_WITHDRAWAL' || tx.category === 'UPAD_REPAYMENT') expType = 'ADVANCE';
 
+      const tok = tx.referenceId ? tokenMap.get(tx.referenceId) : null;
+      const veh = tx.referenceId ? vehicleMap.get(tx.referenceId) : null;
+      const linkedVeh = tok?.vehicle || veh || null;
+
       return {
         id: tx.id,
         amount: finalAmount,
@@ -109,7 +136,17 @@ export async function getRecentExpenses(dateString = null) {
         description: tx.description,
         expenseType: expType,
         status: 'APPROVED',
-        vehicle: null,
+        vehicle: linkedVeh ? {
+          id: linkedVeh.id,
+          make: linkedVeh.make,
+          model: linkedVeh.model,
+          registration: linkedVeh.registration
+        } : null,
+        customerName: tok?.customerName || null,
+        customerMobile: tok?.customerMobile || null,
+        isToken: Boolean(tok),
+        tokenId: tok?.id || null,
+        referenceId: tx.referenceId,
         transferDetails: (tx.category === 'INTERNAL_TRANSFER' && tx.referenceId && !tx.referenceId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) ? tx.referenceId : null,
         paymentSource,
         recipient: tx.account ? tx.account.name : null,
@@ -691,10 +728,32 @@ export async function deleteExpense(expenseId, isRawTx = false) {
               await tx.transaction.delete({ where: { id: matchingCredit.id } });
             }
           } else {
-            // Delete standard raw transaction (e.g. VEHICLE_PURCHASE)
+            // Delete standard raw transaction (e.g. VEHICLE_PURCHASE or VehicleToken)
             
             // Reversal logic for dynamically linked entities
             if (txToDelete.referenceId) {
+              // 1. Smart Cascade for Token Delete (referenceId is a VehicleToken)
+              const linkedToken = await tx.vehicleToken.findUnique({
+                where: { id: txToDelete.referenceId },
+                include: { vehicle: true }
+              });
+
+              if (linkedToken) {
+                // Delete any linked forfeited expense
+                await tx.expense.deleteMany({
+                  where: {
+                    expenseType: 'INCOME',
+                    customerName: linkedToken.customerName,
+                    description: { contains: 'Forfeited' }
+                  }
+                });
+                await tx.vehicleToken.delete({ where: { id: linkedToken.id } });
+                await tx.transaction.delete({ where: { id: expenseId } });
+                await syncVehicleState(tx, linkedToken.vehicleId);
+                return;
+              }
+
+              // 2. Smart Cascade for Vehicle linked entities
               const vehicle = await tx.vehicle.findUnique({ where: { id: txToDelete.referenceId }});
               if (vehicle) {
                 // Smart Cascade for Partner Investment Delete
@@ -867,60 +926,90 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
             }
           } else {
             // Check if this is a Token Transaction
-            if (txToUpdate.category === 'GENERAL' && txToUpdate.description.startsWith('Token Received:') && txToUpdate.referenceId) {
-              const token = await tx.vehicleToken.findUnique({
+            let token = null;
+            if (txToUpdate.referenceId) {
+              token = await tx.vehicleToken.findUnique({
                 where: { id: txToUpdate.referenceId },
                 include: { vehicle: true }
               });
+            }
 
-              if (token) {
-                if (token.status === 'APPLIED') {
-                  throw new Error('Cannot edit this token because the vehicle has already been sold. Please adjust the vehicle\'s pending balance directly if needed.');
+            if (token) {
+              if (token.status === 'APPLIED') {
+                throw new Error('Cannot edit this token because the vehicle has already been sold. Please adjust the vehicle\'s pending balance directly if needed.');
+              }
+
+              const newAmount = Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100;
+              
+              let newAccountId = token.paymentAccountId;
+              let newPaymentMode = token.paymentMode;
+              if (data.accountId && data.accountId !== txToUpdate.accountId) {
+                const newAcc = await tx.account.findUnique({ where: { id: data.accountId }});
+                if (newAcc) {
+                  newAccountId = data.accountId;
+                  newPaymentMode = newAcc.type === 'BANK' ? 'BANK' : 'CASH';
                 }
+              }
 
-                const newAmount = Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100;
-                
-                let newAccountId = token.paymentAccountId;
-                let newPaymentMode = token.paymentMode;
-                if (data.accountId && data.accountId !== txToUpdate.accountId) {
-                  const newAcc = await tx.account.findUnique({ where: { id: data.accountId }});
-                  if (newAcc) {
-                    newAccountId = data.accountId;
-                    newPaymentMode = newAcc.type === 'BANK' ? 'BANK' : 'CASH';
-                  }
+              // Support transferring token to a different vehicle
+              let targetVehicleId = token.vehicleId;
+              let targetVehicle = token.vehicle;
+              if (data.vehicleId && data.vehicleId !== token.vehicleId) {
+                const veh = await tx.vehicle.findUnique({ where: { id: data.vehicleId } });
+                if (veh) {
+                  targetVehicleId = data.vehicleId;
+                  targetVehicle = veh;
                 }
+              }
 
-                // 1. Sync the VehicleToken
-                await tx.vehicleToken.update({
-                  where: { id: token.id },
-                  data: {
-                    amount: newAmount,
-                    paymentAccountId: newAccountId,
-                    paymentMode: newPaymentMode
-                  }
+              const newCustomerName = data.customerName?.toString().trim() || token.customerName;
+              const newCustomerMobile = data.customerMobile !== undefined ? data.customerMobile?.toString().trim() || null : token.customerMobile;
+
+              // 1. Sync the VehicleToken with new vehicle, amount, date, and customer info
+              await tx.vehicleToken.update({
+                where: { id: token.id },
+                data: {
+                  vehicleId: targetVehicleId,
+                  customerName: newCustomerName,
+                  customerMobile: newCustomerMobile,
+                  amount: newAmount,
+                  date: new Date(data.date),
+                  paymentAccountId: newAccountId,
+                  paymentMode: newPaymentMode
+                }
+              });
+
+              // Format clean transaction description
+              data.description = `Token Received: ${newCustomerName} for ${targetVehicle.make} ${targetVehicle.model} (${targetVehicle.registration || 'UNREG'})`;
+
+              // 2. If FORFEITED, sync the corresponding firm INCOME Expense
+              if (token.status === 'FORFEITED') {
+                const expenseMatches = await tx.expense.findMany({
+                  where: { expenseType: 'INCOME' }
                 });
-
-                // 2. If FORFEITED, sync the corresponding firm INCOME Expense
-                if (token.status === 'FORFEITED') {
-                  const expenseMatches = await tx.expense.findMany({
-                    where: { expenseType: 'INCOME' }
+                const targetExpense = expenseMatches.find(e => 
+                  e.description.includes(token.customerName) &&
+                  e.description.includes('Forfeited')
+                );
+                if (targetExpense) {
+                  await tx.expense.update({
+                    where: { id: targetExpense.id },
+                    data: {
+                      amount: newAmount,
+                      date: new Date(data.date),
+                      description: `Forfeited Token Income: ${newCustomerName} (Ref: ${targetVehicle.make} ${targetVehicle.registration || 'UNREG'})`,
+                      customerName: newCustomerName,
+                      customerMobile: newCustomerMobile,
+                      requestedAccountId: newAccountId,
+                      requestedMode: newPaymentMode
+                    }
                   });
-                  const targetExpense = expenseMatches.find(e => 
-                    e.description.includes(token.customerName) &&
-                    (e.description.includes(token.vehicle.registration || 'Unregistered') || e.description.includes('UNREG')) &&
-                    Number(e.amount) === Number(token.amount)
-                  );
-                  if (targetExpense) {
-                    await tx.expense.update({
-                      where: { id: targetExpense.id },
-                      data: {
-                        amount: newAmount,
-                        requestedAccountId: newAccountId,
-                        requestedMode: newPaymentMode
-                      }
-                    });
-                  }
                 }
+              }
+
+              if (targetVehicleId !== token.vehicleId) {
+                await syncVehicleState(tx, token.vehicleId);
+                await syncVehicleState(tx, targetVehicleId);
               }
             }
 

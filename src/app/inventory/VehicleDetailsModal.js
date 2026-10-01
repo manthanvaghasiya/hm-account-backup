@@ -426,7 +426,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
   return createPortal(
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-end z-[9999] transition-all">
       <div 
-        className="bg-slate-50 w-full max-w-md h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200"
+        className="bg-slate-50 w-full max-w-md sm:max-w-lg h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200"
       >
         {/* Header */}
         <div className="px-6 py-5 border-b border-slate-200 bg-white flex justify-between items-start shrink-0">
@@ -1367,61 +1367,61 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                           </div>
                         </form>
                       ) : (
-                        <div className={`p-4 flex flex-col sm:flex-row justify-between sm:items-center gap-3 ${token.status === 'FORFEITED' ? 'bg-red-50/30' : token.status === 'APPLIED' ? 'bg-emerald-50/30' : 'bg-blue-50/30'}`}>
-                          <div className="flex items-start gap-3">
-                            <div className={`p-2 rounded-lg mt-0.5 ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-600' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'}`}>
-                              <FileText size={16} />
-                            </div>
-                            <div>
-                              <div className="font-bold text-sm text-slate-800">{token.customerName}</div>
-                              <div className="text-xs font-medium text-slate-500 mt-0.5">
-                                {new Date(token.date).toLocaleDateString('en-GB')} {token.customerMobile ? `• ${token.customerMobile}` : ''}
+                        <div className={`p-4 flex flex-col gap-3 ${token.status === 'FORFEITED' ? 'bg-red-50/30' : token.status === 'APPLIED' ? 'bg-emerald-50/30' : 'bg-blue-50/30'}`}>
+                          {/* Top Row: Customer Info & Amount */}
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              <div className={`p-2 rounded-lg mt-0.5 shrink-0 ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-600' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'}`}>
+                                <FileText size={16} />
                               </div>
-                              <div className="mt-1 flex items-center gap-2">
-                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-700 border-red-200' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-blue-100 text-blue-700 border-blue-200'} border`}>
-                                  {token.status}
-                                </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="font-bold text-sm text-slate-800 break-words">{token.customerName}</div>
+                                <div className="text-xs font-medium text-slate-500 mt-0.5">
+                                  {new Date(token.date).toLocaleDateString('en-GB')} {token.customerMobile ? `• ${token.customerMobile}` : ''}
+                                </div>
+                                <div className="mt-1 flex items-center gap-2">
+                                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider border ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-700 border-red-200' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-blue-100 text-blue-700 border-blue-200'}`}>
+                                    {token.status}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          <div className="flex flex-col sm:items-end gap-2 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200/60">
-                            <div className="flex flex-col sm:items-end">
-                              <span className="font-black text-lg text-slate-800">
+                            <div className="shrink-0 text-right">
+                              <span className="font-black text-lg text-slate-900 block leading-tight">
                                 ₹{Number(token.amount).toLocaleString('en-IN')}
                               </span>
                               {token.agreedSalePrice && (
-                                <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">
+                                <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider block mt-0.5">
                                   Sale: ₹{Number(token.agreedSalePrice).toLocaleString('en-IN')}
                                 </span>
                               )}
                             </div>
+                          </div>
 
-                            <div className="flex items-center gap-1.5 mt-1 flex-wrap justify-end">
-                              {token.status !== 'APPLIED' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => startEditingToken(token)}
-                                    className="p-1.5 px-2.5 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors"
-                                    title="Edit Token Details or Transfer to Another Car"
-                                  >
-                                    <Pencil size={12} />
-                                    <span>Edit</span>
-                                  </button>
+                          {/* Action Buttons Row */}
+                          {token.status !== 'APPLIED' && (
+                            <div className="flex items-center gap-2 pt-2.5 border-t border-slate-200/80">
+                              <button
+                                type="button"
+                                onClick={() => startEditingToken(token)}
+                                className="flex-1 py-1.5 px-2 text-blue-700 bg-white hover:bg-blue-50 border border-blue-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1 shadow-xs transition-colors"
+                                title="Edit Token Details or Transfer to Another Car"
+                              >
+                                <Pencil size={12} />
+                                <span>Edit</span>
+                              </button>
 
-                                  <button
-                                    type="button"
-                                    disabled={isDeletingTokenId === token.id}
-                                    onClick={() => handleDeleteTokenClick(token)}
-                                    className="p-1.5 px-2.5 text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors disabled:opacity-50"
-                                    title="Delete Token and Reverse Transaction"
-                                  >
-                                    <Trash2 size={12} />
-                                    <span>Delete</span>
-                                  </button>
-                                </>
-                              )}
+                              <button
+                                type="button"
+                                disabled={isDeletingTokenId === token.id}
+                                onClick={() => handleDeleteTokenClick(token)}
+                                className="flex-1 py-1.5 px-2 text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1 shadow-xs transition-colors disabled:opacity-50"
+                                title="Delete Token and Reverse Transaction"
+                              >
+                                <Trash2 size={12} />
+                                <span>Delete</span>
+                              </button>
 
                               {token.status === 'ACTIVE' && (
                                 <button 
@@ -1438,7 +1438,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                                       }
                                     }
                                   }}
-                                  className="text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1.5 rounded transition-colors uppercase tracking-wider"
+                                  className="flex-1 py-1.5 px-2 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg flex items-center justify-center transition-colors uppercase tracking-wider whitespace-nowrap shadow-xs"
                                 >
                                   Forfeit (Income)
                                 </button>
@@ -1448,13 +1448,13 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                                 <button
                                   type="button"
                                   onClick={() => handleReactivateTokenClick(token)}
-                                  className="text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1.5 rounded transition-colors uppercase tracking-wider"
+                                  className="flex-1 py-1.5 px-2 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg flex items-center justify-center transition-colors uppercase tracking-wider whitespace-nowrap shadow-xs"
                                 >
                                   Re-Activate
                                 </button>
                               )}
                             </div>
-                          </div>
+                          )}
                         </div>
                       )}
                     </div>

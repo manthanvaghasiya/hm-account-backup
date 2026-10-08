@@ -748,7 +748,7 @@ export async function deleteExpense(expenseId, isRawTx = false) {
                   }
                 });
                 await tx.vehicleToken.delete({ where: { id: linkedToken.id } });
-                await tx.transaction.delete({ where: { id: expenseId } });
+                await tx.transaction.deleteMany({ where: { referenceId: linkedToken.id } });
                 await syncVehicleState(tx, linkedToken.vehicleId);
                 return;
               }
@@ -839,6 +839,7 @@ export async function deleteExpense(expenseId, isRawTx = false) {
                     if (txToDelete.category === 'GENERAL' && txToDelete.description.startsWith('Token Received:') && txToDelete.referenceId) {
                         try {
                             await tx.vehicleToken.delete({ where: { id: txToDelete.referenceId } });
+                            await tx.transaction.deleteMany({ where: { referenceId: txToDelete.referenceId } });
                         } catch(e) {
                             // Ignored if already deleted
                         }

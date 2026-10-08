@@ -13,18 +13,61 @@ export async function addToken(formData) {
 
     const vehicleId = formData.get('vehicleId');
     const customerName = formData.get('customerName')?.toString().trim();
-    const customerMobile = formData.get('customerMobile')?.toString().trim();
-    const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+    const customerMobile = formData.get('customerMobile')?.toString().trim() || null;
     const agreedSalePriceStr = formData.get('agreedSalePrice');
     const agreedSalePrice = agreedSalePriceStr ? parseFloat(agreedSalePriceStr.replace(/,/g, '')) : null;
-    const paymentAccountId = formData.get('paymentAccountId');
-    const paymentMode = formData.get('paymentMode');
-    const date = new Date(formData.get('date') || Date.now());
     const confirmDuplicate = formData.get('confirmDuplicate') === 'true';
     const overrideExisting = formData.get('overrideExisting') === 'true';
 
-    if (!vehicleId || !customerName || amount <= 0 || !paymentAccountId) {
-      return { success: false, error: 'Missing required fields or invalid amount' };
+    // Parse dynamic payments (Split Cash / Bank support)
+    const paymentModes = formData.getAll('paymentModes');
+    const paymentAccountIds = formData.getAll('paymentAccountIds');
+    const paymentAmounts = formData.getAll('paymentAmounts');
+    const paymentDates = formData.getAll('paymentDates');
+
+    const payments = [];
+    let computedTotalAmount = 0;
+
+    for (let i = 0; i < paymentAmounts.length; i++) {
+      const pAmt = parseFloat((paymentAmounts[i] || '0').toString().replace(/,/g, ''));
+      const pMode = paymentModes[i];
+      const pAccId = paymentAccountIds[i];
+      const pDateStr = paymentDates[i];
+      const pDate = pDateStr ? new Date(pDateStr + 'T00:00:00.000Z') : new Date();
+
+      if (pAmt > 0 && pAccId && (pMode === 'CASH' || pMode === 'BANK')) {
+        payments.push({
+          mode: pMode,
+          accountId: pAccId,
+          amount: pAmt,
+          date: pDate
+        });
+        computedTotalAmount += pAmt;
+      }
+    }
+
+    // Fallback for single-payment legacy callers
+    if (payments.length === 0) {
+      const fallbackAmount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+      const fallbackAccountId = formData.get('paymentAccountId');
+      const fallbackMode = formData.get('paymentMode') || 'BANK';
+      const fallbackDate = new Date(formData.get('date') || Date.now());
+
+      if (fallbackAmount > 0 && fallbackAccountId) {
+        payments.push({
+          mode: fallbackMode,
+          accountId: fallbackAccountId,
+          amount: fallbackAmount,
+          date: fallbackDate
+        });
+        computedTotalAmount = fallbackAmount;
+      }
+    }
+
+    const totalAmount = computedTotalAmount;
+
+    if (!vehicleId || !customerName || totalAmount <= 0 || payments.length === 0) {
+      return { success: false, error: 'Missing required fields or invalid payment details.' };
     }
 
     const vehicle = await prisma.vehicle.findUnique({ 
@@ -38,7 +81,7 @@ export async function addToken(formData) {
     const recentDuplicate = await prisma.vehicleToken.findFirst({
       where: {
         vehicleId,
-        amount,
+        amount: totalAmount,
         customerName: { equals: customerName, mode: 'insensitive' },
         createdAt: { gte: thirtySecsAgo }
       }
@@ -82,7 +125,7 @@ export async function addToken(formData) {
               expenseType: 'INCOME',
               status: 'APPROVED',
               requestedAccountId: oldToken.paymentAccountId,
-              requestedMode: oldToken.paymentMode,
+              requestedMode: oldToken.paymentMode === 'SPLIT' ? 'CASH' : oldToken.paymentMode,
               customerName: oldToken.customerName,
               customerMobile: oldToken.customerMobile,
             }
@@ -91,33 +134,42 @@ export async function addToken(formData) {
       }
 
       // 1. Create New Token
+      const primaryPayment = payments[0];
+      const isSplit = payments.length > 1;
+      const paymentMode = isSplit ? 'SPLIT' : primaryPayment.mode;
+      const paymentAccountId = primaryPayment.accountId;
+
       const newToken = await tx.vehicleToken.create({
         data: {
           vehicleId,
           customerName,
           customerMobile,
-          amount,
+          amount: totalAmount,
           agreedSalePrice,
-          date,
+          date: primaryPayment.date,
           paymentAccountId,
           paymentMode,
           status: 'ACTIVE'
         }
       });
 
-      // 2. Deposit into Bank/Cash as Income immediately
-      await tx.transaction.create({
-        data: {
-          date,
-          transactionMode: paymentMode,
-          type: 'CREDIT',
-          amount,
-          accountId: paymentAccountId,
-          category: 'GENERAL',
-          description: `Token Received: ${customerName} for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'UNREG'})`,
-          referenceId: newToken.id,
-        }
-      });
+      // 2. Deposit into Bank/Cash as Income immediately for each payment leg
+      for (let i = 0; i < payments.length; i++) {
+        const p = payments[i];
+        const splitTag = isSplit ? ` [${p.mode === 'CASH' ? 'Cash' : 'Bank'} Split ${i + 1}/${payments.length}]` : '';
+        await tx.transaction.create({
+          data: {
+            date: p.date,
+            transactionMode: p.mode,
+            type: 'CREDIT',
+            amount: p.amount,
+            accountId: p.accountId,
+            category: 'GENERAL',
+            description: `Token Received: ${customerName} for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'UNREG'})${splitTag}`,
+            referenceId: newToken.id,
+          }
+        });
+      }
 
       return newToken;
     });
@@ -154,16 +206,12 @@ export async function editToken(formData) {
     const vehicleId = formData.get('vehicleId');
     const customerName = formData.get('customerName')?.toString().trim();
     const customerMobile = formData.get('customerMobile')?.toString().trim() || null;
-    const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
     const agreedSalePriceStr = formData.get('agreedSalePrice');
     const agreedSalePrice = agreedSalePriceStr ? parseFloat(agreedSalePriceStr.replace(/,/g, '')) : null;
-    const paymentAccountId = formData.get('paymentAccountId');
-    const paymentMode = formData.get('paymentMode') || 'BANK';
-    const date = new Date(formData.get('date') || Date.now());
     const status = formData.get('status') || 'ACTIVE';
 
-    if (!tokenId || !vehicleId || !customerName || amount <= 0 || !paymentAccountId) {
-      return { success: false, error: 'Missing required fields or invalid amount' };
+    if (!tokenId || !vehicleId || !customerName) {
+      return { success: false, error: 'Missing required fields' };
     }
 
     const existingToken = await prisma.vehicleToken.findUnique({
@@ -179,7 +227,62 @@ export async function editToken(formData) {
     const targetVehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId } });
     if (!targetVehicle) return { success: false, error: 'Selected vehicle not found' };
 
+    // Dynamic payments check
+    const paymentModes = formData.getAll('paymentModes');
+    const paymentAccountIds = formData.getAll('paymentAccountIds');
+    const paymentAmounts = formData.getAll('paymentAmounts');
+    const paymentDates = formData.getAll('paymentDates');
+
+    const payments = [];
+    let computedTotalAmount = 0;
+
+    for (let i = 0; i < paymentAmounts.length; i++) {
+      const pAmt = parseFloat((paymentAmounts[i] || '0').toString().replace(/,/g, ''));
+      const pMode = paymentModes[i];
+      const pAccId = paymentAccountIds[i];
+      const pDateStr = paymentDates[i];
+      const pDate = pDateStr ? new Date(pDateStr + 'T00:00:00.000Z') : new Date();
+
+      if (pAmt > 0 && pAccId && (pMode === 'CASH' || pMode === 'BANK')) {
+        payments.push({
+          mode: pMode,
+          accountId: pAccId,
+          amount: pAmt,
+          date: pDate
+        });
+        computedTotalAmount += pAmt;
+      }
+    }
+
+    // Fallback for single payment edit
+    if (payments.length === 0) {
+      const singleAmount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+      const singleAccountId = formData.get('paymentAccountId');
+      const singleMode = formData.get('paymentMode') || 'BANK';
+      const singleDate = new Date(formData.get('date') || Date.now());
+
+      if (singleAmount > 0 && singleAccountId) {
+        payments.push({
+          mode: singleMode,
+          accountId: singleAccountId,
+          amount: singleAmount,
+          date: singleDate
+        });
+        computedTotalAmount = singleAmount;
+      }
+    }
+
+    const totalAmount = computedTotalAmount;
+    if (totalAmount <= 0 || payments.length === 0) {
+      return { success: false, error: 'Invalid amount or payment details' };
+    }
+
     await prisma.$transaction(async (tx) => {
+      const primaryPayment = payments[0];
+      const isSplit = payments.length > 1;
+      const paymentMode = isSplit ? 'SPLIT' : primaryPayment.mode;
+      const paymentAccountId = primaryPayment.accountId;
+
       // 1. Update VehicleToken
       await tx.vehicleToken.update({
         where: { id: tokenId },
@@ -187,45 +290,32 @@ export async function editToken(formData) {
           vehicleId,
           customerName,
           customerMobile,
-          amount,
+          amount: totalAmount,
           agreedSalePrice,
-          date,
+          date: primaryPayment.date,
           paymentAccountId,
           paymentMode,
           status
         }
       });
 
-      // 2. Update linked Ledger Transaction
-      const tokenTxs = await tx.transaction.findMany({
+      // 2. Replace linked Ledger Transactions
+      await tx.transaction.deleteMany({
         where: { referenceId: tokenId }
       });
 
-      const newTxDesc = `Token Received: ${customerName} for ${targetVehicle.make} ${targetVehicle.model} (${targetVehicle.registration || 'UNREG'})`;
-
-      if (tokenTxs.length > 0) {
-        for (const t of tokenTxs) {
-          await tx.transaction.update({
-            where: { id: t.id },
-            data: {
-              date,
-              transactionMode: paymentMode,
-              amount,
-              accountId: paymentAccountId,
-              description: newTxDesc
-            }
-          });
-        }
-      } else {
+      for (let i = 0; i < payments.length; i++) {
+        const p = payments[i];
+        const splitTag = isSplit ? ` [${p.mode === 'CASH' ? 'Cash' : 'Bank'} Split ${i + 1}/${payments.length}]` : '';
         await tx.transaction.create({
           data: {
-            date,
-            transactionMode: paymentMode,
+            date: p.date,
+            transactionMode: p.mode,
             type: 'CREDIT',
-            amount,
-            accountId: paymentAccountId,
+            amount: p.amount,
+            accountId: p.accountId,
             category: 'GENERAL',
-            description: newTxDesc,
+            description: `Token Received: ${customerName} for ${targetVehicle.make} ${targetVehicle.model} (${targetVehicle.registration || 'UNREG'})${splitTag}`,
             referenceId: tokenId
           }
         });
@@ -253,13 +343,13 @@ export async function editToken(formData) {
           await tx.expense.update({
             where: { id: forfeitedExp.id },
             data: {
-              amount,
-              date,
+              amount: totalAmount,
+              date: primaryPayment.date,
               description: `Forfeited Token Income: ${customerName} (Ref: ${targetVehicle.make} ${targetVehicle.registration || 'UNREG'})`,
               customerName,
               customerMobile,
               requestedAccountId: paymentAccountId,
-              requestedMode: paymentMode
+              requestedMode: paymentMode === 'SPLIT' ? 'CASH' : paymentMode
             }
           });
         }
@@ -361,7 +451,7 @@ export async function forfeitToken(tokenId) {
           expenseType: 'INCOME',
           status: 'APPROVED',
           requestedAccountId: token.paymentAccountId,
-          requestedMode: token.paymentMode,
+          requestedMode: token.paymentMode === 'SPLIT' ? 'CASH' : token.paymentMode,
           customerName: token.customerName,
           customerMobile: token.customerMobile,
           submittedById: session.userId,

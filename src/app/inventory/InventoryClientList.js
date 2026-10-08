@@ -362,6 +362,7 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
         vehicle={receivingTokenCar}
         isOpen={!!receivingTokenCar}
         onClose={() => setReceivingTokenCar(null)}
+        inStock={inStock}
         accounts={accounts}
       />
     </div>

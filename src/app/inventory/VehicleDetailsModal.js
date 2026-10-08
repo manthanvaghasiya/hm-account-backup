@@ -1379,10 +1379,15 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                                 <div className="text-xs font-medium text-slate-500 mt-0.5">
                                   {new Date(token.date).toLocaleDateString('en-GB')} {token.customerMobile ? `• ${token.customerMobile}` : ''}
                                 </div>
-                                <div className="mt-1 flex items-center gap-2">
+                                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                                   <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider border ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-700 border-red-200' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-blue-100 text-blue-700 border-blue-200'}`}>
                                     {token.status}
                                   </span>
+                                  {token.paymentMode && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+                                      {token.paymentMode === 'SPLIT' ? '⚡ Split Payment' : token.paymentMode === 'CASH' ? '💵 Cash' : '🏦 Bank'}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </div>

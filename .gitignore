@@ -63,3 +63,8 @@ debug_add.js
 delete-rahul-cjs.js
 delete-rahul-upad.js
 fix-partner-tx.js
+/backups/
+backup_db.mjs
+restore_db.mjs
+inspect_db.mjs
+execute_clean_slate.mjs

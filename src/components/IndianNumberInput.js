@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 
-export default function IndianNumberInput({ name, required, placeholder, defaultValue, className, step }) {
+export default function IndianNumberInput({ name, required, placeholder, defaultValue, className, step, onChange }) {
   const [displayValue, setDisplayValue] = useState('');
   const [rawValue, setRawValue] = useState(defaultValue || '');
 
@@ -24,6 +24,7 @@ export default function IndianNumberInput({ name, required, placeholder, default
     }
 
     setRawValue(numericString);
+    if (onChange) onChange(numericString);
 
     if (!numericString) {
       setDisplayValue('');

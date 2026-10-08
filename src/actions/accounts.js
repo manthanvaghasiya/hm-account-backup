@@ -199,6 +199,9 @@ export async function createAccount(formData) {
     const type = formData.get('type');
     const openingBalance = parseFloat(formData.get('openingBalance') || '0');
     const profitShare = parseFloat(formData.get('profitShare') || '0');
+    
+    const openingDateStr = formData.get('openingDate');
+    const openingDate = openingDateStr ? new Date(openingDateStr + 'T12:00:00Z') : new Date();
 
     // Enforce: only 1 CASH account allowed
     if (type === 'CASH') {
@@ -221,17 +224,18 @@ export async function createAccount(formData) {
         name,
         type,
         openingBalance,
-        profitShare
+        profitShare,
+        createdAt: openingDate
       }
     });
 
-    if (openingBalance > 0) {
+    if (openingBalance !== 0) {
       await prisma.transaction.create({
         data: {
-          date: new Date(),
+          date: openingDate,
           transactionMode: type === 'BANK' ? 'BANK' : 'CASH',
-          type: 'CREDIT',
-          amount: openingBalance,
+          type: openingBalance > 0 ? 'CREDIT' : 'DEBIT',
+          amount: Math.abs(openingBalance),
           accountId: account.id,
           category: 'CAPITAL_INJECTION',
           description: 'Opening Balance'

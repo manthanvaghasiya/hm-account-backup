@@ -11,6 +11,8 @@ export default function AddAccountModal() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [accountType, setAccountType] = useState('CASH');
   const [mounted, setMounted] = useState(false);
+  const [balanceSign, setBalanceSign] = useState('POSITIVE');
+  const [rawOpeningBalance, setRawOpeningBalance] = useState('0');
   
   const handleAmountFormat = (val) => {
     const rawValue = val.replace(/[^0-9.]/g, '');
@@ -95,10 +97,52 @@ export default function AddAccountModal() {
                   </select>
                 </div>
                 
-                {['CASH', 'BANK'].includes(accountType) && (
+                <div className="animate-in fade-in slide-in-from-top-2 duration-200">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5 block">Opening Account Date</label>
+                  <input 
+                    type="date" 
+                    name="openingDate" 
+                    defaultValue={new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]} 
+                    required 
+                    className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white transition-all cursor-pointer" 
+                  />
+                </div>
+
+                {['CASH', 'BANK', 'DSA_AGENT'].includes(accountType) && (
                   <div className="animate-in fade-in slide-in-from-top-2 duration-200">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 mb-1.5 block">Opening Balance / Money (₹)</label>
-                    <IndianNumberInput name="openingBalance" step="0.01" defaultValue="0" className="w-full p-4 rounded-xl border border-indigo-100 bg-white shadow-[0_2px_10px_-4px_rgba(79,70,229,0.15)] text-indigo-950 text-[16px] font-black outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all placeholder:text-indigo-200" />
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 block">Opening Balance (₹)</label>
+                      {accountType === 'DSA_AGENT' && (
+                        <div className="flex bg-slate-100 rounded-lg p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setBalanceSign('POSITIVE')}
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${balanceSign === 'POSITIVE' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                          >
+                            + Asset / Available
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBalanceSign('NEGATIVE')}
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${balanceSign === 'NEGATIVE' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                          >
+                            - Payable / You Owe
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <IndianNumberInput 
+                      name="rawOpeningBalanceInput" 
+                      step="0.01" 
+                      defaultValue="0" 
+                      onChange={(val) => setRawOpeningBalance(val || '0')}
+                      className={`w-full p-4 rounded-xl border bg-white shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] text-[16px] font-black outline-none focus:ring-4 transition-all ${
+                        accountType === 'DSA_AGENT' && balanceSign === 'NEGATIVE' 
+                          ? 'border-rose-100 text-rose-950 focus:ring-rose-500/20 focus:border-rose-500 placeholder:text-rose-200'
+                          : 'border-indigo-100 text-indigo-950 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-indigo-200' 
+                      }`} 
+                    />
+                    <input type="hidden" name="openingBalance" value={accountType === 'DSA_AGENT' && balanceSign === 'NEGATIVE' && Number(rawOpeningBalance) > 0 ? `-${rawOpeningBalance}` : rawOpeningBalance} />
                   </div>
                 )}
 

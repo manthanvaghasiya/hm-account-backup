@@ -1,9 +1,11 @@
 'use server';
 
 import prisma from '@/lib/prisma';
+import { revalidatePath } from 'next/cache';
 import { getAllExpenses, getAllIncome } from './history';
 import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { requireAdmin } from '@/lib/authGuard';
+import { syncVehicleState } from './syncVehicle';
 
 export async function getMonthlyProfitData(year, monthIndex) {
   try {
@@ -343,9 +345,25 @@ export async function payPendingBalance(formData) {
             amount: amount,
             accountId: paymentAccountId,
             category: 'VEHICLE_SALE',
+            referenceId: vehicleId,
             description: `Received Pending Payment for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
           }
         });
+
+        // If the vehicle was linked to a receivable account (e.g. agent or customer), credit that ledger to balance it
+        if (vehicle.receivableAccountId) {
+          await tx.transaction.create({
+            data: {
+              date: new Date(),
+              transactionMode: mode,
+              type: 'CREDIT',
+              amount: amount,
+              accountId: vehicle.receivableAccountId,
+              category: 'VEHICLE_SALE',
+              description: `Payment Received for Pending Sale of ${vehicle.make} ${vehicle.model}`
+            }
+          });
+        }
 
         // Reduce the pending sale balance on the vehicle
         await tx.vehicle.update({
@@ -356,6 +374,8 @@ export async function payPendingBalance(formData) {
             }
           }
         });
+
+        await syncVehicleState(tx, vehicleId);
       } else {
         const currentPending = Number(vehicle.purchasePendingBalance);
         if (amount > currentPending) {
@@ -373,9 +393,25 @@ export async function payPendingBalance(formData) {
             amount: amount,
             accountId: paymentAccountId, 
             category: 'VEHICLE_PURCHASE',
-            description: `Paid Udhari for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+            referenceId: vehicleId,
+            description: `Auto-Entry: Paid Pending Udhari for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
           }
         });
+
+        // If the vehicle was linked to a payable Vendor account, debit that vendor account (We owe them less)
+        if (vehicle.payableAccountId) {
+          await tx.transaction.create({
+            data: {
+              date: new Date(),
+              transactionMode: mode,
+              type: 'DEBIT',
+              amount: amount,
+              accountId: vehicle.payableAccountId,
+              category: 'VEHICLE_PURCHASE',
+              description: `Auto-Entry: Received Payment for Udhari on ${vehicle.make} ${vehicle.model}`
+            }
+          });
+        }
 
         // Reduce the pending purchase balance on the vehicle
         await tx.vehicle.update({
@@ -386,8 +422,16 @@ export async function payPendingBalance(formData) {
             }
           }
         });
+
+        await syncVehicleState(tx, vehicleId);
       }
     });
+
+    revalidatePath('/profit');
+    revalidatePath('/inventory');
+    revalidatePath('/accounts');
+    revalidatePath('/rojmel');
+    revalidatePath('/history');
 
     return { success: true };
   } catch (error) {
@@ -443,10 +487,11 @@ export async function getFoundersData(year, monthIndex) {
       
       // Auto-heal legacy founder percentages
       let finalProfitShare = Number(acc.profitShare || 0);
-      if (acc.name.toLowerCase() === 'bhaudip' && finalProfitShare === 0) {
+      const lowerName = acc.name.toLowerCase();
+      if ((lowerName === 'bhaudip' || lowerName === 'bhavdip') && finalProfitShare === 0) {
         await prisma.account.update({ where: { id: acc.id }, data: { profitShare: 90 } });
         finalProfitShare = 90;
-      } else if (acc.name.toLowerCase() === 'afeel' && finalProfitShare === 0) {
+      } else if (lowerName === 'afeel' && finalProfitShare === 0) {
         await prisma.account.update({ where: { id: acc.id }, data: { profitShare: 10 } });
         finalProfitShare = 10;
       }

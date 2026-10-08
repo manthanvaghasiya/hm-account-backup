@@ -32,10 +32,10 @@ export function classifyVehicleTransaction(t) {
   const category = t.category;
 
   if (category === 'VEHICLE_PURCHASE') {
-    if ((mode === 'PENDING' && type === 'CREDIT') || (type === 'CREDIT' && desc.includes('pending udhari'))) {
+    if ((mode === 'PENDING' && type === 'CREDIT') || (type === 'CREDIT' && (desc.includes('pending udhari') || desc.includes('legacy pending udhari')))) {
       result.purchasePriceDelta = amt;
       result.purchasePendingDelta = amt;
-    } else if (type === 'DEBIT' && (desc.includes('paid pending udhari') || desc.includes('from partner capital'))) {
+    } else if (type === 'DEBIT' && (desc.includes('paid pending udhari') || desc.includes('paid udhari') || desc.includes('from partner capital'))) {
       result.purchasePendingDelta = -amt;
     } else if (type === 'DEBIT') {
       result.purchasePriceDelta = amt;
@@ -49,7 +49,7 @@ export function classifyVehicleTransaction(t) {
         result.salePriceDelta = -amt;
         result.salePendingDelta = -amt;
       }
-    } else if (type === 'CREDIT' && desc.includes('received pending payment')) {
+    } else if (type === 'CREDIT' && (desc.includes('received pending payment') || desc.includes('received pending') || desc.includes('payment received for pending'))) {
       result.salePendingDelta = -amt;
     } else if (type === 'CREDIT') {
       // Handles both "Advance Received" and generic sale credits

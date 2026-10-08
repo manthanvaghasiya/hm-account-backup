@@ -571,9 +571,12 @@ export async function payVehiclePendingBalance(formData) {
           }
         });
       }
+
+      await syncVehicleState(tx, vehicleId);
     });
 
     revalidatePath('/inventory');
+    revalidatePath('/profit');
     revalidatePath('/rojmel');
     revalidatePath('/accounts');
     return { success: true };

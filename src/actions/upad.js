@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { requireAdmin } from '@/lib/authGuard';
+import { syncVehicleState } from './syncVehicle';
 
 export async function giveAdvance(formData) {
   try {
@@ -160,11 +161,12 @@ export async function receiveAgentCarPayment(formData) {
     const date = new Date(dateStr || Date.now());
 
     await prisma.$transaction(async (tx) => {
+      let vehicle = null;
       let vehicleDetails = '';
       
-      // 1. Update Vehicle Pending Balance
+      // 1. Fetch Vehicle and Update Pending Balance
       if (vehicleId) {
-        const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
+        vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
         if (vehicle) {
           vehicleDetails = ` (Ref: ${vehicle.make} ${vehicle.model} ${vehicle.registration || 'UNREG'})`;
           await tx.vehicle.update({
@@ -181,9 +183,11 @@ export async function receiveAgentCarPayment(formData) {
       const agentAcc = await tx.account.findUnique({ where: { id: agentAccountId } });
       
       if (ledgerAcc) {
-        const finalDescription = description 
-          ? `${description} - ${agentAcc?.name || 'Agent'}${vehicleDetails}`
-          : `Payment Settled by ${agentAcc?.name || 'Agent'}${vehicleDetails}`;
+        const finalDescription = vehicle
+          ? `Received Pending Payment for ${vehicle.make} ${vehicle.model} - Settled by ${agentAcc?.name || 'Agent'}`
+          : (description 
+            ? `${description} - ${agentAcc?.name || 'Agent'}${vehicleDetails}`
+            : `Payment Settled by ${agentAcc?.name || 'Agent'}${vehicleDetails}`);
 
         await tx.transaction.create({
           data: {
@@ -192,8 +196,8 @@ export async function receiveAgentCarPayment(formData) {
             type: 'CREDIT',
             amount,
             accountId: ledgerAccountId,
-            category: 'INTERNAL_TRANSFER',
-            referenceId: agentAccountId, // Internal link for tracking
+            category: vehicle ? 'VEHICLE_SALE' : 'INTERNAL_TRANSFER',
+            referenceId: vehicle ? vehicle.id : agentAccountId,
             description: finalDescription
           }
         });
@@ -209,19 +213,26 @@ export async function receiveAgentCarPayment(formData) {
             type: 'CREDIT',
             amount,
             accountId: agentAccountId,
-            category: isStaff ? 'UPAD_REPAYMENT' : 'INTERNAL_TRANSFER',
-            referenceId: ledgerAccountId, // Internal link back to bank
+            category: isStaff ? 'UPAD_REPAYMENT' : (vehicle ? 'VEHICLE_SALE' : 'INTERNAL_TRANSFER'),
+            referenceId: vehicle ? null : ledgerAccountId,
             description: isStaff 
               ? `Payment Received (Money In) - ${description || ''}`
               : `Auto-Entry: Agent Car Payment Settled - ${description || 'Money Received'}${vehicleDetails}`
           }
         });
       }
+
+      // 4. Keep vehicle financials perfectly in sync
+      if (vehicle) {
+        await syncVehicleState(tx, vehicle.id);
+      }
     });
 
     revalidatePath('/accounts');
     revalidatePath('/expenses');
     revalidatePath('/inventory');
+    revalidatePath('/profit');
+    revalidatePath('/history');
     revalidatePath('/rojmel');
     
     return { success: true };

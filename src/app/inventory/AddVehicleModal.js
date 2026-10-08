@@ -452,7 +452,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                 <div className="grid grid-cols-1 gap-3">
                   <select name="partnerAccountId" className="w-full text-[13px] font-bold p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 focus:border-purple-500 transition-all">
                     <option value="">Select Partner / Dealer</option>
-                    {accounts?.filter(a => a.type === 'PARTNER' && Number(a.profitShare || 0) === 0 && !['bhaudip', 'afeel'].includes(a.name.toLowerCase())).map(acc => <option key={acc.id} value={acc.id}>{acc.name}</option>)}
+                    {accounts?.filter(a => a.type === 'PARTNER' && Number(a.profitShare || 0) === 0 && !['bhaudip', 'bhavdip', 'afeel'].includes(a.name.toLowerCase())).map(acc => <option key={acc.id} value={acc.id}>{acc.name}</option>)}
                   </select>
                   <div className="flex gap-3">
                     <input 

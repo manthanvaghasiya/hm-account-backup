@@ -23,15 +23,14 @@ export async function getInventory(year, month) {
       endDate = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
     }
 
-    // 1. Fetch vehicles relevant to this specific month
+    // 1. Fetch vehicles: All active showroom inventory, plus vehicles sold in this specific month
     const vehicles = await prisma.vehicle.findMany({
       where: {
-        purchaseDate: { lte: endDate.toISOString() },
         OR: [
           { status: 'IN_STOCK' },
           {
             status: 'SOLD',
-            saleDate: { gte: startDate.toISOString() }
+            saleDate: { gte: startDate.toISOString(), lte: endDate.toISOString() }
           }
         ]
       },
@@ -168,8 +167,11 @@ export async function getInventory(year, month) {
     const inStockThisMonth = [];
 
     processed.forEach(v => {
-      if (v.status === 'SOLD' && v.saleDate >= startDate && v.saleDate <= endDate) {
-        soldThisMonth.push(v);
+      if (v.status === 'SOLD') {
+        const sDate = v.saleDate ? new Date(v.saleDate) : null;
+        if (sDate && sDate >= startDate && sDate <= endDate) {
+          soldThisMonth.push(v);
+        }
       } else {
         inStockThisMonth.push(v);
       }

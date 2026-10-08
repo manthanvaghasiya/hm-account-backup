@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getExportData } from '@/actions/export';
 import { cookies } from 'next/headers';
 import ExportInspectorClient from './ExportInspectorClient';
+import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 
 export const metadata = {
   title: 'Transaction Inspector & Export | Hariram Accounting',
@@ -17,18 +18,7 @@ export default async function ExportPage({ searchParams }) {
 
   const awaitedParams = await searchParams;
   const cookieStore = await cookies();
-  const globalMonth = cookieStore.get('global_month')?.value;
-
-  let y, mIndex;
-  if (globalMonth) {
-    const parts = globalMonth.split('-');
-    y = Number(parts[0]);
-    mIndex = Number(parts[1]);
-  } else {
-    const now = new Date();
-    y = now.getFullYear();
-    mIndex = now.getMonth();
-  }
+  const { year: y, month: mIndex } = getEffectiveGlobalMonth(cookieStore);
 
   const m = String(mIndex + 1).padStart(2, '0');
   const lastDay = new Date(y, mIndex + 1, 0).getDate();

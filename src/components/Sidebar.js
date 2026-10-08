@@ -29,23 +29,48 @@ export default function Sidebar({ session, initialMonth }) {
   const sidebarRef = useRef(null);
   const mobileSheetRef = useRef(null);
 
+  const handleMonthChange = (newDate) => {
+    setGlobalMonth(newDate);
+    const year = newDate.getFullYear();
+    const month = String(newDate.getMonth()).padStart(2, '0');
+    if (typeof document !== 'undefined') {
+      document.cookie = `global_month_session=1; path=/; SameSite=Lax`;
+      document.cookie = `global_month=${year}-${month}; path=/; max-age=86400; SameSite=Lax`;
+    }
+  };
+
   const [globalMonth, setGlobalMonth] = useState(() => {
+    const now = new Date();
     const rawMonth = initialMonth || (typeof document !== 'undefined' ? document.cookie.match(/(^| )global_month=([^;]+)/)?.[2] : null);
+    const hasSessionOverride = typeof document !== 'undefined' && Boolean(document.cookie.match(/(^| )global_month_session=([^;]+)/)?.[2]);
+
     if (rawMonth) {
       const [yearStr, monthStr] = rawMonth.split('-');
       const year = Number(yearStr);
       const month = Number(monthStr);
       if (!isNaN(year) && !isNaN(month)) {
-        return new Date(year, month, 1);
+        if (year === now.getFullYear() && month === now.getMonth()) {
+          return new Date(year, month, 1);
+        }
+        if (hasSessionOverride) {
+          return new Date(year, month, 1);
+        }
       }
     }
-    return new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
   });
 
   useEffect(() => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
     const year = globalMonth.getFullYear();
     const month = String(globalMonth.getMonth()).padStart(2, '0');
-    document.cookie = `global_month=${year}-${month}; path=/; max-age=31536000`;
+
+    if (year === currentYear && globalMonth.getMonth() === currentMonth) {
+      document.cookie = `global_month=${year}-${month}; path=/; max-age=86400; SameSite=Lax`;
+      document.cookie = `global_month_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+    }
   }, [globalMonth]);
 
   const navItems = [
@@ -220,7 +245,7 @@ export default function Sidebar({ session, initialMonth }) {
 
               <div className="h-px bg-slate-800 my-3 mx-2"></div>
 
-              <GlobalMonthSelector isExpanded={true} currentDate={globalMonth} onChangeMonth={setGlobalMonth} />
+              <GlobalMonthSelector isExpanded={true} currentDate={globalMonth} onChangeMonth={handleMonthChange} />
 
               <form action={logout} className="mt-2">
                 <button type="submit" className="w-full flex items-center gap-4 p-4 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold transition-all active:scale-95 border border-red-500/20">
@@ -297,7 +322,7 @@ export default function Sidebar({ session, initialMonth }) {
         </nav>
 
           <div className="mt-2 mb-3">
-            <GlobalMonthSelector isExpanded={isExpanded} currentDate={globalMonth} onChangeMonth={setGlobalMonth} />
+            <GlobalMonthSelector isExpanded={isExpanded} currentDate={globalMonth} onChangeMonth={handleMonthChange} />
           </div>
 
           {/* User Info / Settings Footer */}

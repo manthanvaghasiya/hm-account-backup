@@ -4,6 +4,7 @@ import Sidebar from "@/components/Sidebar";
 import { getSession } from "@/lib/session";
 import ToastProvider from "@/components/ToastProvider";
 import { cookies } from "next/headers";
+import { getEffectiveGlobalMonth } from "@/lib/monthHelper";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -53,7 +54,7 @@ export const metadata = {
 export default async function RootLayout({ children }) {
   const session = await getSession();
   const cookieStore = await cookies();
-  const initialMonth = cookieStore.get('global_month')?.value;
+  const { dateString: initialMonth } = getEffectiveGlobalMonth(cookieStore);
 
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full bg-slate-50`}>

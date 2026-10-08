@@ -7,23 +7,11 @@ import VehiclesSoldTable from './VehiclesSoldTable';
 import FoundersUpadModal from './FoundersUpadModal';
 import EditPartnersModal from './EditPartnersModal';
 import { cookies } from 'next/headers';
+import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 
 export default async function ProfitDashboard() {
   const cookieStore = await cookies();
-  const globalMonth = cookieStore.get('global_month')?.value;
-
-  let year, month;
-  if (globalMonth) {
-    const parts = globalMonth.split('-');
-    year = Number(parts[0]);
-    month = Number(parts[1]);
-  }
-  
-  if (isNaN(year) || isNaN(month)) {
-    const d = new Date();
-    year = d.getFullYear();
-    month = d.getMonth();
-  }
+  const { year, month } = getEffectiveGlobalMonth(cookieStore);
 
   const [result, payablesResult, balancesResult, foundersResult] = await Promise.all([
     getMonthlyProfitData(year, month),

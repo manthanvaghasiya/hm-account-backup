@@ -21,26 +21,54 @@ export default function GlobalMonthSelector({ isExpanded, currentDate, onChangeM
     router.refresh();
   };
 
+  const now = new Date();
+  const isPresentMonth = dateToUse.getFullYear() === now.getFullYear() && dateToUse.getMonth() === now.getMonth();
+
+  const handleResetToPresent = () => {
+    onChangeMonth(new Date());
+    router.refresh();
+  };
+
   const monthName = dateToUse.toLocaleString('en-US', { month: 'short', year: 'numeric' });
 
   if (!isExpanded) {
     return (
-      <div suppressHydrationWarning className="flex flex-col items-center justify-center p-2 mt-4 border-t border-slate-800 cursor-default" title={monthName}>
-        <Calendar size={18} className="text-slate-500 mb-1" />
-        <span suppressHydrationWarning className="text-[9px] font-bold text-slate-400 uppercase">{dateToUse.toLocaleString('en-US', { month: 'short' })}</span>
+      <div 
+        suppressHydrationWarning 
+        onClick={!isPresentMonth ? handleResetToPresent : undefined}
+        className={`flex flex-col items-center justify-center p-2 mt-4 border-t border-slate-800 ${!isPresentMonth ? 'cursor-pointer hover:bg-slate-800/50' : 'cursor-default'}`} 
+        title={!isPresentMonth ? `${monthName} (Click to return to present month)` : monthName}
+      >
+        <Calendar size={18} className={isPresentMonth ? "text-slate-500 mb-1" : "text-amber-400 mb-1"} />
+        <span suppressHydrationWarning className={`text-[9px] font-bold uppercase ${isPresentMonth ? 'text-slate-400' : 'text-amber-400'}`}>
+          {dateToUse.toLocaleString('en-US', { month: 'short' })}
+        </span>
       </div>
     );
   }
 
   return (
     <div suppressHydrationWarning className="mt-4 pt-4 border-t border-slate-800 px-3">
-      <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Global Month</div>
+      <div className="flex items-center justify-between mb-2">
+        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Global Month</div>
+        {!isPresentMonth && (
+          <button 
+            type="button"
+            onClick={handleResetToPresent}
+            className="text-[10px] font-bold text-amber-400 hover:text-amber-300 transition-colors bg-amber-400/10 px-1.5 py-0.5 rounded border border-amber-400/20"
+          >
+            Today
+          </button>
+        )}
+      </div>
       <div className="flex items-center justify-between bg-slate-900 rounded-lg p-1 border border-slate-800">
-        <button onClick={handlePrevMonth} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md transition-colors">
+        <button onClick={handlePrevMonth} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md transition-colors" title="Previous Month">
           <ChevronLeft size={16} />
         </button>
-        <span suppressHydrationWarning className="text-xs font-bold text-slate-300 uppercase tracking-wider">{monthName}</span>
-        <button onClick={handleNextMonth} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md transition-colors">
+        <span suppressHydrationWarning className={`text-xs font-bold uppercase tracking-wider ${isPresentMonth ? 'text-slate-300' : 'text-amber-300'}`}>
+          {monthName}
+        </span>
+        <button onClick={handleNextMonth} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md transition-colors" title="Next Month">
           <ChevronRight size={16} />
         </button>
       </div>

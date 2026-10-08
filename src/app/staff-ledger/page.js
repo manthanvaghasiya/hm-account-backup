@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { BookOpen, Wallet, Clock, Car, Building2 } from 'lucide-react';
 import { getAccountBalances } from '@/actions/accounts';
 import { parseRequestedMode } from '@/lib/paymentParser';
+import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 
 export const metadata = {
   title: 'My Monthly Ledger | Hariram Accounting',
@@ -25,20 +26,7 @@ export default async function StaffLedgerPage() {
   });
 
   const cookieStore = await cookies();
-  const globalMonth = cookieStore.get('global_month')?.value;
-  
-  let year, month;
-  if (globalMonth) {
-    const parts = globalMonth.split('-');
-    year = Number(parts[0]);
-    month = Number(parts[1]);
-  }
-  
-  if (isNaN(year) || isNaN(month)) {
-    const d = new Date();
-    year = d.getFullYear();
-    month = d.getMonth();
-  }
+  const { year, month } = getEffectiveGlobalMonth(cookieStore);
 
   const startDate = new Date(year, month, 1);
   const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);

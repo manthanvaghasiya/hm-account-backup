@@ -10,6 +10,8 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/session';
 import prisma from '@/lib/prisma';
 import EditProfitShareModal from './EditProfitShareModal';
+import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
+
 export default async function AccountsPage() {
   const session = await getSession();
   if (!session || session.role !== 'ADMIN') {
@@ -17,20 +19,7 @@ export default async function AccountsPage() {
   }
 
   const cookieStore = await cookies();
-  const globalMonth = cookieStore.get('global_month')?.value;
-  
-  let year, month;
-  if (globalMonth) {
-    const parts = globalMonth.split('-');
-    year = Number(parts[0]);
-    month = Number(parts[1]);
-  }
-  
-  if (isNaN(year) || isNaN(month)) {
-    const d = new Date();
-    year = d.getFullYear();
-    month = d.getMonth();
-  }
+  const { year, month } = getEffectiveGlobalMonth(cookieStore);
 
   const { accounts } = await getAccountBalances(year, month);
 

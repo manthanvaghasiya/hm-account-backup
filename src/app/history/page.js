@@ -5,6 +5,7 @@ import { BookOpen, Receipt, TrendingUp } from 'lucide-react';
 import { cookies } from 'next/headers';
 import LedgerTabs from './LedgerTabs';
 import prisma from '@/lib/prisma';
+import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 
 export default async function HistoryPage() {
   const session = await getSession();
@@ -13,18 +14,7 @@ export default async function HistoryPage() {
   }
 
   const cookieStore = await cookies();
-  const globalMonth = cookieStore.get('global_month')?.value;
-  
-  let year, month;
-  if (globalMonth) {
-    const parts = globalMonth.split('-');
-    year = Number(parts[0]);
-    month = Number(parts[1]);
-  } else {
-    const d = new Date();
-    year = d.getFullYear();
-    month = d.getMonth();
-  }
+  const { year, month } = getEffectiveGlobalMonth(cookieStore);
 
   const { expenses } = await getAllExpenses(year, month);
   const { income } = await getAllIncome(year, month);

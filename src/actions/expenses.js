@@ -775,14 +775,26 @@ export async function deleteExpense(expenseId, isRawTx = false) {
               const vehicle = await tx.vehicle.findUnique({ where: { id: txToDelete.referenceId }});
               if (vehicle) {
                 if (txToDelete.category === 'VEHICLE_SALE') {
-                  await tx.vehicle.update({
-                    where: { id: vehicle.id },
-                    data: {
-                      salePendingBalance: {
-                        increment: Number(txToDelete.amount || 0)
+                  const isSettlementAgentLeg = txToDelete.description.includes('Payment Settled');
+                  const isSettlementBankLeg = txToDelete.description.includes('Received Pending Payment');
+                  
+                  if (isSettlementAgentLeg || isSettlementBankLeg) {
+                    const pairedTx = await tx.transaction.findFirst({
+                      where: {
+                        referenceId: vehicle.id,
+                        amount: txToDelete.amount,
+                        category: 'VEHICLE_SALE',
+                        id: { not: txToDelete.id },
+                        description: isSettlementAgentLeg 
+                          ? { contains: 'Received Pending Payment' } 
+                          : { contains: 'Payment Settled' }
                       }
+                    });
+                    if (pairedTx) {
+                      await tx.transaction.delete({ where: { id: pairedTx.id } });
                     }
-                  });
+                  }
+
                   await tx.transaction.delete({ where: { id: expenseId } });
                   await syncVehicleState(tx, vehicle.id);
                   return;
@@ -1455,12 +1467,26 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
             data: txUpdateData
           });
         } else if (txs.length > 1) {
-          for (const t of txs) {
+          const oldTotal = txs.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+          const newTotal = Number(data.amount !== undefined ? data.amount : expToUpdate.amount);
+          const ratio = (oldTotal > 0 && newTotal > 0 && oldTotal !== newTotal) ? (newTotal / oldTotal) : 1;
+
+          let allocated = 0;
+          for (let idx = 0; idx < txs.length; idx++) {
+            const t = txs[idx];
+            const newLegAmt = (ratio !== 1)
+              ? (idx === txs.length - 1
+                  ? Math.max(0, Math.round((newTotal - allocated) * 100) / 100)
+                  : Math.round((Number(t.amount) * ratio) * 100) / 100)
+              : Number(t.amount);
+            allocated += newLegAmt;
+
             await tx.transaction.update({
               where: { id: t.id },
               data: { 
                 date: new Date(data.date),
-                description: newTxDesc
+                description: newTxDesc,
+                amount: newLegAmt
               }
             });
           }

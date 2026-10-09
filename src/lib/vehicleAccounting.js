@@ -51,6 +51,11 @@ export function classifyVehicleTransaction(t) {
       }
     } else if (type === 'CREDIT' && (desc.includes('received pending payment') || desc.includes('received pending') || desc.includes('payment received for pending'))) {
       result.salePendingDelta = -amt;
+    } else if (type === 'CREDIT' && (desc.includes('payment settled') || desc.includes('car payment settled') || desc.includes('customer payment settled') || desc.includes('payment received for pending sale'))) {
+      // Contra offset entry on Loan Agent or Customer ledger when a pending balance is settled.
+      // Must NOT inflate vehicle sale price and does NOT double-decrement pending (already reduced by the cash/bank leg).
+      result.salePriceDelta = 0;
+      result.salePendingDelta = 0;
     } else if (type === 'CREDIT') {
       // Handles both "Advance Received" and generic sale credits
       result.salePriceDelta = amt;

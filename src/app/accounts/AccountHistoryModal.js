@@ -231,24 +231,36 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
         </div>
       )}
 
-      {receiptTx && (
-        <TransactionReceiptModal
-          isOpen={!!receiptTx}
-          onClose={() => setReceiptTx(null)}
-          receiptData={{
-            accountId: account.id,
-            partyName: account.name,
-            partyType: account.type === 'DSA_AGENT' || account.type === 'FINANCIER' ? 'Loan Agent' : (account.type || ''),
-            phone: accountPhone || account.phone || '',
-            amount: receiptTx.amount,
-            date: receiptTx.date,
-            type: receiptTx.type,
-            transactionMode: receiptTx.transactionMode,
-            description: receiptTx.description,
-            currentBalance: account.currentBalance
-          }}
-        />
-      )}
+      {receiptTx && (() => {
+        const isLoanAgent = account.type === 'DSA_AGENT' || account.type === 'FINANCIER';
+        const isPendingLoanReceivable = receiptTx.description?.includes('Pending Receivable');
+        const v = receiptTx.vehicle;
+
+        return (
+          <TransactionReceiptModal
+            isOpen={!!receiptTx}
+            onClose={() => setReceiptTx(null)}
+            receiptData={{
+              accountId: account.id,
+              partyName: account.name,
+              partyType: isLoanAgent ? 'Loan Agent' : (account.type || ''),
+              phone: accountPhone || account.phone || '',
+              amount: receiptTx.amount,
+              date: receiptTx.date,
+              type: receiptTx.type,
+              transactionMode: receiptTx.transactionMode,
+              description: receiptTx.description,
+              currentBalance: account.currentBalance,
+              isLoanBooking: isLoanAgent && isPendingLoanReceivable,
+              salePrice: v ? Number(v.salePrice || 0) : 0,
+              downPayment: v ? Math.max(0, Number(v.salePrice || 0) - Number(receiptTx.amount || 0)) : 0,
+              customerName: v?.customerName || '',
+              customerMobile: v?.customerMobile || '',
+              vehicleInfo: v ? `${v.make} ${v.model} (${v.registration || 'Unregistered'})` : (receiptTx.description || '')
+            }}
+          />
+        );
+      })()}
     </>
   );
 }

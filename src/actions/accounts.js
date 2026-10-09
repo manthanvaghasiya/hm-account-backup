@@ -377,10 +377,42 @@ export async function getAccountTransactions(accountId) {
       orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
     });
 
-    const processed = transactions.map(t => ({
-      ...t,
-      amount: Number(t.amount)
-    }));
+    const vehicleIds = [
+      ...new Set(
+        transactions
+          .filter(t => t.referenceId && (t.category === 'VEHICLE_SALE' || t.category === 'VEHICLE_PURCHASE'))
+          .map(t => t.referenceId)
+      )
+    ];
+
+    const vehicles = vehicleIds.length > 0
+      ? await prisma.vehicle.findMany({
+          where: { id: { in: vehicleIds } },
+          select: {
+            id: true,
+            make: true,
+            model: true,
+            registration: true,
+            salePrice: true,
+            customerName: true,
+            customerMobile: true
+          }
+        })
+      : [];
+
+    const vehicleMap = new Map(vehicles.map(v => [v.id, v]));
+
+    const processed = transactions.map(t => {
+      const v = t.referenceId ? vehicleMap.get(t.referenceId) : null;
+      return {
+        ...t,
+        amount: Number(t.amount),
+        vehicle: v ? {
+          ...v,
+          salePrice: Number(v.salePrice || 0)
+        } : null
+      };
+    });
 
     return { success: true, transactions: processed, account };
   } catch (error) {

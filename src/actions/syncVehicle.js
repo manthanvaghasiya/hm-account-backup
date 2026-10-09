@@ -52,8 +52,8 @@ export async function syncVehicleState(tx, vehicleId) {
 
       // Find the specific Profit Share transaction for this partner
       const shareTx = txs.find(t => 
-        (t.description.startsWith('Auto-Entry: Profit Share') || t.description.startsWith('Auto-Entry: Loss Share')) && 
-        t.accountId === partnership.partnerAccountId
+        t.accountId === partnership.partnerAccountId &&
+        (t.description.includes('Profit Share') || t.description.includes('Loss Share'))
       );
 
       if (shareTx) {

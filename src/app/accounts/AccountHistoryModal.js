@@ -64,11 +64,11 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                   <h2 className="text-xl font-bold text-slate-800 m-0">
                     {account.name} {filterVehicle ? `(${filterVehicle.make} ${filterVehicle.model} - ${filterVehicle.registration})` : 'Ledger'}
                   </h2>
-                  <EditAccountPhoneModal 
-                    accountId={account.id} 
-                    accountName={account.name} 
-                    currentPhone={accountPhone} 
-                    buttonStyle="header" 
+                  <EditAccountPhoneModal
+                    accountId={account.id}
+                    accountName={account.name}
+                    currentPhone={accountPhone}
+                    buttonStyle="header"
                   />
                 </div>
                 {!filterVehicle && (
@@ -80,7 +80,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                   </p>
                 )}
               </div>
-              <button 
+              <button
                 onClick={() => setIsOpen(false)}
                 className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200/50 rounded-full transition-colors border-none bg-transparent cursor-pointer"
               >
@@ -107,7 +107,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                 <div className="flex flex-col gap-3">
                   {(() => {
                     let displayTxs = transactions;
-                    
+
                     if (filterVehicle) {
                       displayTxs = transactions.filter(t => {
                         const desc = t.description?.toLowerCase() || '';
@@ -131,31 +131,31 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
 
                     if (account.type !== 'PARTNER' || filterVehicle) {
                       return displayTxs.map(t => (
-                        <TransactionItem 
-                          key={t.id} 
-                          t={t} 
-                          onDelete={handleDeleteTx} 
+                        <TransactionItem
+                          key={t.id}
+                          t={t}
+                          onDelete={handleDeleteTx}
                           onSendReceipt={(tx) => setReceiptTx(tx)}
                         />
                       ));
                     }
-                    
+
                     const grouped = {};
                     const unlinked = [];
-                    
+
                     account.partnerVehicles?.forEach(v => {
                       grouped[v.id] = { vehicle: v, txs: [] };
                     });
-                    
+
                     transactions.forEach(t => {
                       let matched = false;
                       const desc = t.description?.toLowerCase() || '';
-                      
+
                       if (account.partnerVehicles) {
                         for (const v of account.partnerVehicles) {
                           const hasReg = v.registration && desc.includes(v.registration.toLowerCase());
                           const hasMakeModel = desc.includes(v.make.toLowerCase()) && desc.includes(v.model.toLowerCase());
-                          
+
                           if (hasReg || hasMakeModel) {
                             grouped[v.id].txs.push(t);
                             matched = true;
@@ -163,12 +163,12 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                           }
                         }
                       }
-                      
+
                       if (!matched) {
                         unlinked.push(t);
                       }
                     });
-                    
+
                     return (
                       <div className="flex flex-col gap-6">
                         {Object.values(grouped).filter(g => g.txs.length > 0).map(g => (
@@ -181,34 +181,34 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                             </div>
                             <div className="flex flex-col">
                               {g.txs.map(t => (
-                                <TransactionItem 
-                                  key={t.id} 
-                                  t={t} 
-                                  onDelete={handleDeleteTx} 
+                                <TransactionItem
+                                  key={t.id}
+                                  t={t}
+                                  onDelete={handleDeleteTx}
                                   onSendReceipt={(tx) => setReceiptTx(tx)}
-                                  className="border-b last:border-0 rounded-none border-slate-100 shadow-none" 
+                                  className="border-b last:border-0 rounded-none border-slate-100 shadow-none"
                                 />
                               ))}
                             </div>
                           </div>
                         ))}
-                        
+
                         {unlinked.length > 0 && (
                           <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                             <div className="bg-slate-50 px-4 py-3 border-b border-slate-200">
-                               <h4 className="m-0 text-[14px] font-bold text-slate-700">General Transactions</h4>
-                             </div>
-                             <div className="flex flex-col">
-                               {unlinked.map(t => (
-                                 <TransactionItem 
-                                   key={t.id} 
-                                   t={t} 
-                                   onDelete={handleDeleteTx} 
-                                   onSendReceipt={(tx) => setReceiptTx(tx)}
-                                   className="border-b last:border-0 rounded-none border-slate-100 shadow-none" 
-                                 />
-                               ))}
-                             </div>
+                            <div className="bg-slate-50 px-4 py-3 border-b border-slate-200">
+                              <h4 className="m-0 text-[14px] font-bold text-slate-700">General Transactions</h4>
+                            </div>
+                            <div className="flex flex-col">
+                              {unlinked.map(t => (
+                                <TransactionItem
+                                  key={t.id}
+                                  t={t}
+                                  onDelete={handleDeleteTx}
+                                  onSendReceipt={(tx) => setReceiptTx(tx)}
+                                  className="border-b last:border-0 rounded-none border-slate-100 shadow-none"
+                                />
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -217,10 +217,10 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                 </div>
               )}
             </div>
-            
+
             {/* Footer */}
             <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end">
-              <button 
+              <button
                 onClick={() => setIsOpen(false)}
                 className="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-lg font-bold text-sm shadow-sm hover:bg-slate-50 transition-colors focus:ring-4 focus:ring-slate-100 cursor-pointer"
               >
@@ -282,9 +282,8 @@ function TransactionItem({ t, className = '', onDelete, onSendReceipt }) {
   return (
     <div className={`p-4 md:p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 md:gap-0 rounded-xl border border-slate-100 hover:bg-slate-50 transition-all bg-white group ${className}`}>
       <div className="flex items-start gap-4">
-        <div className={`mt-0.5 w-10 h-10 rounded-full flex items-center justify-center shrink-0 border ${
-          t.type === 'CREDIT' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-red-50 text-red-600 border-red-100'
-        }`}>
+        <div className={`mt-0.5 w-10 h-10 rounded-full flex items-center justify-center shrink-0 border ${t.type === 'CREDIT' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-red-50 text-red-600 border-red-100'
+          }`}>
           {t.type === 'CREDIT' ? <ArrowDownRight size={18} /> : <ArrowUpRight size={18} />}
         </div>
         <div>
@@ -294,17 +293,16 @@ function TransactionItem({ t, className = '', onDelete, onSendReceipt }) {
               <Clock size={12} className="text-slate-400" />
               {new Date(t.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
             </span>
-            <span className={`px-2 py-0.5 rounded-md text-[10px] uppercase font-bold tracking-wider shadow-sm border ${
-              (t.transactionMode === 'CASH' && t.category !== 'EXPENSE') ? 'bg-amber-50 text-amber-600 border-amber-200' : 
-              t.transactionMode === 'BANK' ? 'bg-blue-50 text-blue-600 border-blue-200' : 
-              'bg-purple-50 text-purple-600 border-purple-200'
-            }`}>
+            <span className={`px-2 py-0.5 rounded-md text-[10px] uppercase font-bold tracking-wider shadow-sm border ${(t.transactionMode === 'CASH' && t.category !== 'EXPENSE') ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                t.transactionMode === 'BANK' ? 'bg-blue-50 text-blue-600 border-blue-200' :
+                  'bg-purple-50 text-purple-600 border-purple-200'
+              }`}>
               {t.category === 'EXPENSE' ? 'UGHRANI / PENDING' : t.transactionMode}
             </span>
           </div>
         </div>
       </div>
-      
+
       <div className="flex items-center justify-between md:justify-end w-full md:w-auto border-t border-slate-100 md:border-t-0 pt-3 md:pt-0 mt-1 md:mt-0 gap-3">
         <div className="md:hidden text-xs font-bold text-slate-400 uppercase tracking-wider">Amount</div>
         <div className="flex items-center gap-2 sm:gap-3">

@@ -140,8 +140,8 @@ export default async function AccountsPage() {
                 creditLabel="Amount Received" debitLabel="Pending Payouts Logged"
                 balanceLogic={(b) => {
                   if (b === 0) return { color: 'text-slate-700', text: 'Settled' };
-                  if (b < 0) return { color: 'text-emerald-700', text: 'Receivable (They Owe Us)' };
-                  return { color: 'text-red-700', text: 'Payable (We Owe Them)' };
+                  if (b > 0) return { color: 'text-emerald-700', text: 'Receivable (They Owe Us)' };
+                  return { color: 'text-rose-700', text: 'Payable (We Owe Them)' };
                 }}
               />
             ))}
@@ -323,14 +323,14 @@ function AccountCard({ account, colorClass, creditLabel, debitLabel, balanceLogi
             <div className="grid grid-cols-2 gap-1.5 sm:gap-2 mb-0.5 mt-0.5">
               <div className="flex flex-col gap-0.5 p-2 bg-black/5 rounded-lg border border-black/10">
                 <span className="text-[9px] font-bold uppercase tracking-wider opacity-70">Cash Balance</span>
-                <span className={`text-xs sm:text-sm font-bold truncate ${account.cashBalance < 0 ? 'text-emerald-700' : (account.cashBalance > 0 ? 'text-red-700' : 'opacity-80')}`}>
-                  {account.cashBalance < 0 ? '+' : (account.cashBalance > 0 ? '-' : '')}₹{Math.abs(account.cashBalance || 0).toLocaleString('en-IN')}
+                <span className={`text-xs sm:text-sm font-bold truncate ${account.cashBalance > 0 ? 'text-emerald-700' : (account.cashBalance < 0 ? 'text-rose-700' : 'opacity-80')}`}>
+                  {account.cashBalance < 0 ? '-' : (account.cashBalance > 0 ? '+' : '')}₹{Math.abs(account.cashBalance || 0).toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="flex flex-col gap-0.5 p-2 bg-black/5 rounded-lg border border-black/10">
                 <span className="text-[9px] font-bold uppercase tracking-wider opacity-70">Bank Balance</span>
-                <span className={`text-xs sm:text-sm font-bold truncate ${account.bankBalance < 0 ? 'text-emerald-700' : (account.bankBalance > 0 ? 'text-red-700' : 'opacity-80')}`}>
-                  {account.bankBalance < 0 ? '+' : (account.bankBalance > 0 ? '-' : '')}₹{Math.abs(account.bankBalance || 0).toLocaleString('en-IN')}
+                <span className={`text-xs sm:text-sm font-bold truncate ${account.bankBalance > 0 ? 'text-emerald-700' : (account.bankBalance < 0 ? 'text-rose-700' : 'opacity-80')}`}>
+                  {account.bankBalance < 0 ? '-' : (account.bankBalance > 0 ? '+' : '')}₹{Math.abs(account.bankBalance || 0).toLocaleString('en-IN')}
                 </span>
               </div>
             </div>

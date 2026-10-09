@@ -105,14 +105,20 @@ export async function settleBill(formData) {
         await checkSufficientBalance(tx, sourceAccountId, amount);
       }
       
-      // 1. DEBIT UPAD Account (We owe them less / they owe us more)
+      // 1. Transaction on Vendor / Agent Account:
+      // If the account is a Loan Agent (DSA_AGENT / FINANCIER) or an account with a negative opening balance,
+      // paying them money reduces our debt to them (moving -7L -> -6L), which requires CREDIT (+)!
+      // If the account has positive credit from work billed (e.g. UGHRANI), paying them DEBITS their ledger towards 0.
+      const isNegativeDebt = vendorAcc.type === 'DSA_AGENT' || vendorAcc.type === 'FINANCIER' || Number(vendorAcc.openingBalance) < 0;
+      const targetType = isNegativeDebt ? 'CREDIT' : 'DEBIT';
+
       await tx.transaction.create({
         data: {
           date: dateStr ? new Date(dateStr) : new Date(),
           transactionMode: agentBalanceType || (sourceAcc.type === 'BANK' ? 'BANK' : 'CASH'),
-          type: 'DEBIT',
+          type: targetType,
           amount,
-          accountId, // The UPAD person
+          accountId, // The UPAD / Agent person
           category: 'UPAD_REPAYMENT',
           description: finalDescription
         }
@@ -122,7 +128,7 @@ export async function settleBill(formData) {
       await tx.transaction.create({
         data: {
           date: dateStr ? new Date(dateStr) : new Date(),
-          transactionMode: 'CASH',
+          transactionMode: sourceAcc.type === 'BANK' ? 'BANK' : 'CASH',
           type: 'DEBIT', // Money leaving
           amount,
           accountId: sourceAccountId, // The Bank/Cash account

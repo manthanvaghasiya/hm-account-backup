@@ -135,14 +135,14 @@ export default function AddAccountModal() {
                               onClick={() => setBalanceSign('POSITIVE')}
                               className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${balanceSign === 'POSITIVE' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
                             >
-                              + Asset / Available
+                              + Receivable (લેવાના છે)
                             </button>
                             <button
                               type="button"
                               onClick={() => setBalanceSign('NEGATIVE')}
                               className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${balanceSign === 'NEGATIVE' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
                             >
-                              - Payable / You Owe
+                              - Payable (દેવાના છે)
                             </button>
                           </div>
                         )}

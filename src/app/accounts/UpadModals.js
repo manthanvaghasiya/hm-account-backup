@@ -104,9 +104,10 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
     const accountId = form.accountId.value;
     const payAmount = Number(form.amount.value.replace(/,/g, ''));
     const selectedAcc = upadAccounts.find(a => a.id === accountId);
+    const pendingOwed = Math.abs(selectedAcc?.currentBalance || 0);
     
-    if (selectedAcc && payAmount > (selectedAcc.currentBalance || 0)) {
-      setError(`Payment amount (₹${payAmount.toLocaleString('en-IN')}) cannot exceed the pending amount owed (₹${Number(selectedAcc.currentBalance || 0).toLocaleString('en-IN')}).`);
+    if (selectedAcc && selectedAcc.currentBalance !== 0 && payAmount > pendingOwed) {
+      setError(`Payment amount (₹${payAmount.toLocaleString('en-IN')}) cannot exceed the pending amount owed (₹${pendingOwed.toLocaleString('en-IN')}).`);
       return;
     }
     
@@ -392,18 +393,19 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                       <option key={acc.id} value={acc.id}>{acc.name} ({formatAccountType(acc.type)})</option>
                     ))}
                   </select>
-                  {selectedBillAccountId && (
-                    <div className="mt-2 text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
-                      Pending Amount Owed:{' '}
-                      <span className={`text-[13px] ${
-                        (upadAccounts.find(a => a.id === selectedBillAccountId)?.currentBalance || 0) > 0 
-                          ? 'text-rose-600' 
-                          : 'text-emerald-600'
-                      }`}>
-                        ₹{Number(upadAccounts.find(a => a.id === selectedBillAccountId)?.currentBalance || 0).toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                  )}
+                  {selectedBillAccountId && (() => {
+                    const acc = upadAccounts.find(a => a.id === selectedBillAccountId);
+                    const bal = acc?.currentBalance || 0;
+                    const pendingAmount = Math.abs(bal);
+                    return (
+                      <div className="mt-2 text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                        Pending Amount Owed:{' '}
+                        <span className="text-[13px] font-black text-rose-600">
+                          ₹{pendingAmount.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div>

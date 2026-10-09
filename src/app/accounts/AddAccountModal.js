@@ -96,6 +96,19 @@ export default function AddAccountModal() {
                     <option value="UCHAK">Uchak (Temporary)</option>
                   </select>
                 </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center justify-between">
+                    <span>Mobile Number (WhatsApp / SMS)</span>
+                    <span className="text-[10px] text-indigo-600 font-bold">For Receipts</span>
+                  </label>
+                  <input 
+                    type="tel" 
+                    name="phone" 
+                    placeholder="e.g. 9876543210" 
+                    className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white transition-all" 
+                  />
+                </div>
                 
                 {['CASH', 'BANK', 'DSA_AGENT'].includes(accountType) && (
                   <>

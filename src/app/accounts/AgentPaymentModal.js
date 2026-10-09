@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { X, ArrowDownRight, AlertCircle, User, Phone, IndianRupee, CarFront, CheckCircle2, Building2 } from 'lucide-react';
 import { receiveAgentCarPayment } from '@/actions/upad';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
+import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 
 const formatIndianNumber = (num) => {
   if (!num) return '';
@@ -39,6 +40,9 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
   
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
+
+  const [receiptData, setReceiptData] = useState(null);
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -139,6 +143,32 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
       if (result && !result.success) {
         setError(result.error);
       } else {
+        const destAcc = ledgerAccounts.find(a => a.id === finalLedgerAccountId);
+        const agentAcc = agentAccounts.find(a => a.id === selectedAgentId);
+        const isCustomer = paymentSource === 'CUSTOMER';
+        const partyName = isCustomer 
+          ? (customerName.trim() || selectedVehicle?.customerName || 'Direct Customer')
+          : (agentAcc?.name || 'Party');
+        const phone = customerMobile.trim() || (agentAcc?.phone || '');
+        const vehText = selectedVehicle 
+          ? `${selectedVehicle.make} ${selectedVehicle.model} (${selectedVehicle.registration || 'Unregistered'})` 
+          : '';
+
+        setReceiptData({
+          accountId: isCustomer ? null : selectedAgentId,
+          partyName,
+          partyType: isCustomer ? 'Customer' : (agentAcc?.type ? formatAccountType(agentAcc.type) : 'Loan Agent'),
+          phone,
+          amount: parsedAmount,
+          date: e.currentTarget.date?.value || new Date(),
+          type: 'CREDIT', // Money received ("Udhar Laiye")
+          transactionMode: depositMode,
+          paymentAccountName: destAcc?.name || '',
+          description: description.trim() || (isCustomer ? 'Vehicle Payment Received' : 'Agent Car Payment Settled'),
+          vehicleInfo: vehText
+        });
+        setShowReceiptModal(true);
+
         setIsOpen(false);
         handleResetForm();
       }
@@ -346,22 +376,53 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col gap-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
-                    Select Person / Party Account *
-                  </label>
-                  <select 
-                    name="agentAccountId" 
-                    required={paymentSource === 'ACCOUNT'}
-                    value={selectedAgentId}
-                    onChange={(e) => setSelectedAgentId(e.target.value)}
-                    className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 cursor-pointer"
-                  >
-                    <option value="">Select Account...</option>
-                    {agentAccounts.map(acc => (
-                      <option key={acc.id} value={acc.id}>{acc.name} ({formatAccountType(acc.type)})</option>
-                    ))}
-                  </select>
+                <div className="flex flex-col gap-2 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
+                      Select Person / Party Account *
+                    </label>
+                    <select 
+                      name="agentAccountId" 
+                      required={paymentSource === 'ACCOUNT'}
+                      value={selectedAgentId}
+                      onChange={(e) => {
+                        const aId = e.target.value;
+                        setSelectedAgentId(aId);
+                        const matched = agentAccounts.find(a => a.id === aId);
+                        if (matched && matched.phone) {
+                          setCustomerMobile(matched.phone);
+                        }
+                      }}
+                      className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 cursor-pointer"
+                    >
+                      <option value="">Select Account...</option>
+                      {agentAccounts.map(acc => (
+                        <option key={acc.id} value={acc.id}>{acc.name} ({formatAccountType(acc.type)})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {selectedAgentId && (
+                    <div className="flex flex-col gap-1 mt-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 flex items-center justify-between">
+                        <span>Mobile Number (for SMS / WhatsApp)</span>
+                        <span className="text-[9px] text-purple-600 font-bold">Auto-fills Receipt</span>
+                      </label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                          <Phone size={14} />
+                        </div>
+                        <input
+                          type="tel"
+                          name="customerMobile"
+                          value={customerMobile}
+                          onChange={(e) => setCustomerMobile(e.target.value)}
+                          placeholder="Enter mobile for SMS receipt"
+                          className="w-full pl-9 p-2.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -481,6 +542,17 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
           </div>
         </div>
       , document.body)}
+
+      {receiptData && (
+        <TransactionReceiptModal
+          isOpen={showReceiptModal}
+          onClose={() => {
+            setShowReceiptModal(false);
+            setReceiptData(null);
+          }}
+          receiptData={receiptData}
+        />
+      )}
     </>
   );
 }

@@ -13,6 +13,7 @@ export async function getAccountsList() {
     
     const processedAccounts = accounts.map(acc => ({
       ...acc,
+      phone: acc.phone || '',
       openingBalance: Number(acc.openingBalance),
       profitShare: Number(acc.profitShare || 0)
     }));
@@ -168,6 +169,7 @@ export async function getAccountBalances(year, month) {
         id: acc.id,
         name: acc.name,
         type: acc.type,
+        phone: acc.phone || '',
         openingBalance: Number(acc.openingBalance || 0),
         profitShare: Number(acc.profitShare || 0),
         createdAt: acc.createdAt,
@@ -199,6 +201,7 @@ export async function createAccount(formData) {
     const type = formData.get('type');
     const openingBalance = parseFloat(formData.get('openingBalance') || '0');
     const profitShare = parseFloat(formData.get('profitShare') || '0');
+    const phone = formData.get('phone')?.toString().trim() || null;
     
     const openingDateStr = formData.get('openingDate');
     const openingDate = openingDateStr ? new Date(openingDateStr + 'T12:00:00Z') : new Date();
@@ -223,6 +226,7 @@ export async function createAccount(formData) {
       data: {
         name,
         type,
+        phone,
         openingBalance,
         profitShare,
         createdAt: openingDate
@@ -364,6 +368,10 @@ export async function deleteAccount(formData) {
 export async function getAccountTransactions(accountId) {
   try {
     await requireAdmin();
+    const account = await prisma.account.findUnique({
+      where: { id: accountId },
+      select: { id: true, name: true, phone: true, type: true }
+    });
     const transactions = await prisma.transaction.findMany({
       where: { accountId },
       orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
@@ -374,9 +382,26 @@ export async function getAccountTransactions(accountId) {
       amount: Number(t.amount)
     }));
 
-    return { success: true, transactions: processed };
+    return { success: true, transactions: processed, account };
   } catch (error) {
     console.error('Failed to load transactions:', error);
     return { success: false, error: error.message || 'Failed to load transactions.' };
   }
 }
+
+export async function updateAccountPhone(accountId, phone) {
+  try {
+    await requireAdmin();
+    const cleanPhone = phone ? phone.toString().trim() : null;
+    await prisma.account.update({
+      where: { id: accountId },
+      data: { phone: cleanPhone }
+    });
+    revalidatePath('/accounts');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to update account phone:', error);
+    return { success: false, error: error.message || 'Failed to update phone.' };
+  }
+}
+

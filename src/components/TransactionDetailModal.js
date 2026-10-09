@@ -19,9 +19,11 @@ import {
   Trash2,
   Share2,
   Copy,
-  Check
+  Check,
+  MessageSquare
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import TransactionReceiptModal from './TransactionReceiptModal';
 
 export default function TransactionDetailModal({ 
   transaction, 
@@ -33,6 +35,7 @@ export default function TransactionDetailModal({
 }) {
   const [mounted, setMounted] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showReceipt, setShowReceipt] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -263,6 +266,14 @@ export default function TransactionDetailModal({
 
         {/* Modal Actions Footer */}
         <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center gap-2">
+          <button
+            onClick={() => setShowReceipt(true)}
+            className="py-3 px-3.5 sm:px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 active:scale-[0.98] text-emerald-700 border border-emerald-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            title="Send SMS / WhatsApp Receipt"
+          >
+            <MessageSquare size={15} />
+            <span className="hidden sm:inline">SMS Receipt</span>
+          </button>
           {onDelete && (
             <button
               onClick={() => {
@@ -294,6 +305,23 @@ export default function TransactionDetailModal({
           </button>
         </div>
       </div>
+
+      {showReceipt && (
+        <TransactionReceiptModal
+          isOpen={showReceipt}
+          onClose={() => setShowReceipt(false)}
+          receiptData={{
+            partyName: transaction.customerName || transaction.account?.name || transaction.submittedBy?.name || 'Party',
+            phone: transaction.customerMobile || transaction.account?.phone || '',
+            amount: transaction.amount,
+            date: transaction.date,
+            type: isIncome ? 'CREDIT' : 'DEBIT',
+            transactionMode: transaction.transactionMode || transaction.paymentMode || 'CASH',
+            description: transaction.description || '',
+            vehicleInfo: transaction.vehicle ? `${transaction.vehicle.make} ${transaction.vehicle.model} (${transaction.vehicle.registration || 'Unregistered'})` : ''
+          }}
+        />
+      )}
     </div>,
     document.body
   );

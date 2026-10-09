@@ -10,6 +10,7 @@ datasource db {
 model Account {
   id              String        @id @default(uuid())
   name            String
+  phone           String?
   type            AccountType
   openingBalance  Decimal       @default(0.0)
   profitShare     Decimal       @default(0.0)

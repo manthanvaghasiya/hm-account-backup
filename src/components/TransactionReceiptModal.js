@@ -1,0 +1,383 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { 
+  X, 
+  MessageSquare, 
+  Share2, 
+  Copy, 
+  Check, 
+  Phone, 
+  ArrowDownRight, 
+  ArrowUpRight, 
+  Receipt,
+  Save,
+  CheckCircle2,
+  ExternalLink
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import { updateAccountPhone } from '@/actions/accounts';
+
+export default function TransactionReceiptModal({
+  isOpen,
+  onClose,
+  receiptData
+}) {
+  const [mounted, setMounted] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [isSavingPhone, setIsSavingPhone] = useState(false);
+  const [phoneSaved, setPhoneSaved] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (receiptData) {
+      setPhone(receiptData.phone || '');
+      setPhoneSaved(false);
+      setCopied(false);
+    }
+  }, [receiptData]);
+
+  if (!isOpen || !receiptData || !mounted) return null;
+
+  const {
+    accountId,
+    partyName = 'Customer / Agent',
+    partyType = '',
+    amount = 0,
+    date = new Date(),
+    type = 'DEBIT', // 'DEBIT' = Paid Out / Gave Advance | 'CREDIT' = Received In / Borrowed
+    transactionMode = 'CASH',
+    paymentAccountName = '',
+    description = '',
+    vehicleInfo = '',
+    currentBalance = null
+  } = receiptData;
+
+  const isIncoming = type === 'CREDIT' || type === 'INCOMING';
+  const numericAmount = Math.abs(Number(amount) || 0);
+  const formattedAmount = numericAmount.toLocaleString('en-IN');
+
+  const d = new Date(date);
+  const formattedDate = !isNaN(d.getTime())
+    ? d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    : new Date().toLocaleDateString('en-GB');
+
+  // Clean phone number for WhatsApp and SMS:
+  // e.g., removes spaces, dashes, +
+  const cleanPhone = (phone || '').replace(/[^\d]/g, '');
+  const targetPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+
+  // Build Gujarati & English Bilingual Message
+  const transactionTitle = isIncoming
+    ? 'રકમ જમા મળી / ઉધાર લીધા (Payment Received)'
+    : 'રકમ ચૂકવી / ઉધાર આપ્યા (Payment / Advance Given)';
+
+  const modeText = transactionMode === 'BANK' 
+    ? (paymentAccountName ? `Bank (${paymentAccountName})` : 'Bank Transfer / UPI')
+    : 'Cash (રોકડ)';
+
+  let messageLines = [
+    '🚗 *HARIRAM MOTORS - પહોંચ / પાવતી* 🚗',
+    '━━━━━━━━━━━━━━━━━━━━',
+    `👤 *પાર્ટી*: ${partyName}${partyType ? ` (${partyType})` : ''}`,
+    `📅 *તારીખ*: ${formattedDate}`,
+    `📝 *વ્યવહાર*: ${transactionTitle}`,
+    `💰 *રકમ*: ₹${formattedAmount}`,
+    `💳 *ચુકવણી મોડ*: ${modeText}`
+  ];
+
+  if (vehicleInfo) {
+    messageLines.push(`🚘 *ગાડી*: ${vehicleInfo}`);
+  }
+
+  if (currentBalance !== null && currentBalance !== undefined) {
+    const balNum = Number(currentBalance);
+    const balFormatted = Math.abs(balNum).toLocaleString('en-IN');
+    const balStatus = balNum > 0 ? 'બાકી લેવાના (Receivable)' : (balNum < 0 ? 'આપવાના બાકી (Payable)' : 'ચુકતે / હિસાબ ક્લીયર (Settled)');
+    messageLines.push(`📊 *નવો બાકી હિસાબ*: ₹${balFormatted} [${balStatus}]`);
+  }
+
+  if (description && description.trim()) {
+    messageLines.push(`ℹ️ *નોંધ*: ${description.trim()}`);
+  }
+
+  messageLines.push('━━━━━━━━━━━━━━━━━━━━');
+  messageLines.push('આપના વ્યવહારની પુષ્ટિ કરવામાં આવી છે. આભાર!');
+  messageLines.push('*- Hariram Motors*');
+
+  const receiptMessage = messageLines.join('\n');
+
+  const handleCopy = async () => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(receiptMessage);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = receiptMessage;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+      setCopied(true);
+      toast.success('પાવતી કોપી થઈ ગઈ છે! (Receipt Copied)');
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      toast.error('Failed to copy');
+    }
+  };
+
+  const handleSavePhone = async () => {
+    if (!accountId) return;
+    setIsSavingPhone(true);
+    try {
+      const res = await updateAccountPhone(accountId, phone);
+      if (res?.success) {
+        setPhoneSaved(true);
+        toast.success('Mobile number saved to account!');
+      } else {
+        toast.error(res?.error || 'Failed to save');
+      }
+    } catch (err) {
+      toast.error('Error saving mobile');
+    } finally {
+      setIsSavingPhone(false);
+    }
+  };
+
+  const handleWhatsAppSend = () => {
+    if (!cleanPhone) {
+      toast.error('Please enter a mobile number first!');
+      return;
+    }
+    // Auto-save phone if linked to an account
+    if (accountId && phone && !phoneSaved) {
+      updateAccountPhone(accountId, phone);
+    }
+    const url = `https://wa.me/${targetPhone}?text=${encodeURIComponent(receiptMessage)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleSmsSend = () => {
+    if (!cleanPhone) {
+      toast.error('Please enter a mobile number first!');
+      return;
+    }
+    // Auto-save phone if linked to an account
+    if (accountId && phone && !phoneSaved) {
+      updateAccountPhone(accountId, phone);
+    }
+    // Standard RFC sms scheme: sms:NUMBER?body=MESSAGE (works on iOS, Android, and Windows Phone Link)
+    const url = `sms:${cleanPhone}?body=${encodeURIComponent(receiptMessage)}`;
+    window.location.href = url;
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[120] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="absolute inset-0" onClick={onClose} />
+      
+      <div className="bg-white rounded-t-3xl md:rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:zoom-in-95 duration-200 max-h-[92vh]">
+        {/* Mobile Drag Indicator */}
+        <div className="md:hidden flex justify-center pt-3 pb-1 bg-slate-50 shrink-0">
+          <div className="w-12 h-1.5 bg-slate-300 rounded-full" />
+        </div>
+
+        {/* Modal Header */}
+        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/90 backdrop-blur flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-xs ${
+              isIncoming ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
+            }`}>
+              <Receipt size={18} />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900 m-0 leading-tight">
+                SMS / WhatsApp Receipt (પાવતી)
+              </h3>
+              <p className="text-[11px] font-medium text-slate-500 m-0">
+                Hariram Motors Confirmation Voucher
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 rounded-lg transition-colors border-none bg-transparent cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Modal Body */}
+        <div className="p-4 md:p-6 overflow-y-auto flex flex-col gap-4 text-slate-900 text-sm">
+          
+          {/* Party and Mobile Input Card */}
+          <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Recipient Party</span>
+                <span className="text-sm font-black text-slate-900">{partyName}</span>
+              </div>
+              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${
+                isIncoming 
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                  : 'bg-blue-50 text-blue-700 border-blue-200'
+              }`}>
+                {isIncoming ? 'Money Received' : 'Payment Given'}
+              </span>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1 flex items-center justify-between">
+                <span className="flex items-center gap-1">
+                  <Phone size={12} className="text-indigo-600" />
+                  Mobile Number (SMS / WhatsApp)
+                </span>
+                {accountId && phone && (
+                  <button
+                    type="button"
+                    onClick={handleSavePhone}
+                    disabled={isSavingPhone || phoneSaved}
+                    className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded transition-colors disabled:opacity-60"
+                  >
+                    {phoneSaved ? (
+                      <>
+                        <CheckCircle2 size={11} className="text-emerald-600" /> Saved
+                      </>
+                    ) : (
+                      <>
+                        <Save size={11} /> Save to Account
+                      </>
+                    )}
+                  </button>
+                )}
+              </label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  setPhoneSaved(false);
+                }}
+                placeholder="Enter 10-digit mobile number e.g. 9876543210"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white shadow-xs text-slate-900 font-bold text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all placeholder:text-slate-400 placeholder:font-normal"
+              />
+              {!phone && (
+                <p className="text-[11px] text-amber-600 font-medium m-0 mt-1">
+                  💡 Type mobile number to directly send SMS or WhatsApp to this party.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Amount Badge Banner */}
+          <div className={`p-3.5 rounded-xl border flex items-center justify-between ${
+            isIncoming 
+              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' 
+              : 'bg-blue-50/70 border-blue-200 text-blue-950'
+          }`}>
+            <div className="flex items-center gap-3">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                isIncoming 
+                  ? 'bg-emerald-100 border-emerald-300 text-emerald-700' 
+                  : 'bg-blue-100 border-blue-300 text-blue-700'
+              }`}>
+                {isIncoming ? <ArrowDownRight size={22} /> : <ArrowUpRight size={22} />}
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider opacity-80 block">
+                  {isIncoming ? 'રકમ જમા (Received)' : 'રકમ ચૂકવી (Given)'}
+                </span>
+                <span className="text-xl font-black tracking-tight">
+                  ₹{formattedAmount}
+                </span>
+              </div>
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-80 block">Mode</span>
+              <span className="text-xs font-bold">{transactionMode}</span>
+            </div>
+          </div>
+
+          {/* Live Message Text Preview */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                SMS / WhatsApp Preview (સંદેશો)
+              </span>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="text-[11px] font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded transition-colors"
+              >
+                {copied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                {copied ? 'Copied!' : 'Copy Text'}
+              </button>
+            </div>
+            
+            <div className="bg-slate-900 text-slate-100 p-3.5 rounded-xl font-mono text-xs leading-relaxed whitespace-pre-wrap select-all shadow-inner border border-slate-800 max-h-44 overflow-y-auto">
+              {receiptMessage}
+            </div>
+          </div>
+
+          {/* Quick Info */}
+          <div className="p-2.5 rounded-lg bg-indigo-50/60 border border-indigo-100 text-[11px] text-indigo-900 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0 animate-pulse" />
+            <span>
+              <strong>100% Free:</strong> Sends directly from your WhatsApp or mobile carrier SMS. No recharge or gateway fees needed!
+            </span>
+          </div>
+
+        </div>
+
+        {/* Modal Actions Footer */}
+        <div className="p-4 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row items-center gap-2">
+          {/* Send via WhatsApp Button */}
+          <button
+            type="button"
+            onClick={handleWhatsAppSend}
+            className="w-full sm:flex-1 py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
+          >
+            <span className="text-base">🟢</span>
+            <span>Send WhatsApp</span>
+          </button>
+
+          {/* Send via Direct SMS Button */}
+          <button
+            type="button"
+            onClick={handleSmsSend}
+            className="w-full sm:flex-1 py-3 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
+          >
+            <MessageSquare size={16} />
+            <span>Send Direct SMS</span>
+          </button>
+
+          {/* Copy Receipt Button */}
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="w-full sm:w-auto py-3 px-3.5 rounded-xl bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-700 border border-slate-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            title="Copy Receipt"
+          >
+            {copied ? <Check size={16} className="text-emerald-600" /> : <Copy size={16} />}
+            <span className="sm:hidden">Copy</span>
+          </button>
+
+          {/* Done / Close Button */}
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full sm:w-auto py-3 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 active:scale-[0.98] text-slate-700 font-bold text-xs sm:text-sm transition-all cursor-pointer"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}

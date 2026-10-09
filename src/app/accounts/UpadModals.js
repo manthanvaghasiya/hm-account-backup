@@ -12,6 +12,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, ArrowDownRight, X, AlertCircle } from 'lucide-react';
 import { giveAdvance, settleBill, receiveAdvancePayment } from '@/actions/upad';
+import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 
 const formatIndianNumber = (val) => {
   let numericString = val.replace(/[^0-9.]/g, '');
@@ -37,6 +38,9 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
   const [billAgentSettleMode, setBillAgentSettleMode] = useState('CASH');
   const [advanceAgentSettleMode, setAdvanceAgentSettleMode] = useState('CASH');
 
+  const [receiptData, setReceiptData] = useState(null);
+  const [showReceipt, setShowReceipt] = useState(false);
+
   const isSubmittingRef = useRef(false);
 
   useEffect(() => setMounted(true), []);
@@ -48,7 +52,15 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     
-    const formData = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+    const accountId = formData.get('accountId');
+    const amountVal = formData.get('amount');
+    const dateVal = formData.get('date');
+    const descVal = formData.get('description');
+    const sourceAccId = formData.get('sourceAccountId');
+    const isSalaryVal = formData.get('isSalary') === 'true';
+
     setIsSubmitting(true);
     setError(null);
     try {
@@ -57,9 +69,27 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
       if (result && !result.success) {
         setError(result.error);
       } else {
+        const selectedAcc = upadAccounts.find(a => a.id === accountId);
+        const sourceAcc = ledgerAccounts.find(a => a.id === sourceAccId);
+        const parsedAmt = parseFloat((amountVal || '0').replace(/,/g, ''));
+
         setActiveModal(null);
         setAmount('');
-        e.target.reset();
+        form.reset();
+
+        setReceiptData({
+          accountId,
+          partyName: selectedAcc?.name || 'Party',
+          partyType: selectedAcc?.type ? formatAccountType(selectedAcc.type) : '',
+          phone: selectedAcc?.phone || '',
+          amount: parsedAmt,
+          date: dateVal,
+          type: 'DEBIT', // We gave money ("Aene Apiye")
+          transactionMode: advancePayMode,
+          paymentAccountName: sourceAcc?.name || '',
+          description: descVal || (isSalaryVal ? 'Salary Payment' : 'Advance (Upad) Given')
+        });
+        setShowReceipt(true);
       }
     } finally {
       isSubmittingRef.current = false;
@@ -70,8 +100,9 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
   const handleSettleSubmit = async (e) => {
     e.preventDefault();
     
-    const accountId = e.currentTarget.accountId.value;
-    const payAmount = Number(e.currentTarget.amount.value.replace(/,/g, ''));
+    const form = e.currentTarget;
+    const accountId = form.accountId.value;
+    const payAmount = Number(form.amount.value.replace(/,/g, ''));
     const selectedAcc = upadAccounts.find(a => a.id === accountId);
     
     if (selectedAcc && payAmount > (selectedAcc.currentBalance || 0)) {
@@ -82,7 +113,11 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     
-    const formData = new FormData(e.currentTarget);
+    const formData = new FormData(form);
+    const dateVal = formData.get('date');
+    const descVal = formData.get('description');
+    const sourceAccId = formData.get('sourceAccountId');
+
     setIsSubmitting(true);
     setError(null);
     try {
@@ -91,10 +126,26 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
       if (result && !result.success) {
         setError(result.error);
       } else {
+        const sourceAcc = ledgerAccounts.find(a => a.id === sourceAccId);
+
         setActiveModal(null);
         setAmount('');
         setSelectedBillAccountId('');
-        e.target.reset();
+        form.reset();
+
+        setReceiptData({
+          accountId,
+          partyName: selectedAcc?.name || 'Vendor / Person',
+          partyType: selectedAcc?.type ? formatAccountType(selectedAcc.type) : '',
+          phone: selectedAcc?.phone || '',
+          amount: payAmount,
+          date: dateVal,
+          type: 'DEBIT',
+          transactionMode: billPayMode,
+          paymentAccountName: sourceAcc?.name || '',
+          description: descVal || 'Bill Payment / Settlement'
+        });
+        setShowReceipt(true);
       }
     } finally {
       isSubmittingRef.current = false;
@@ -444,6 +495,17 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
           </div>
         </div>,
         document.body
+      )}
+
+      {receiptData && (
+        <TransactionReceiptModal
+          isOpen={showReceipt}
+          onClose={() => {
+            setShowReceipt(false);
+            setReceiptData(null);
+          }}
+          receiptData={receiptData}
+        />
       )}
 
     </>

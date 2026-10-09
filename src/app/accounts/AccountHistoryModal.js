@@ -1,15 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { X, ArrowUpRight, ArrowDownRight, Clock, FileText, Trash2 } from 'lucide-react';
+import { X, ArrowUpRight, ArrowDownRight, Clock, FileText, Trash2, MessageSquare, Phone } from 'lucide-react';
 import { getAccountTransactions } from '@/actions/accounts';
 import { deleteExpense } from '@/actions/expenses';
 import toast from 'react-hot-toast';
+import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 
 export default function AccountHistoryModal({ account, filterVehicle, children }) {
   const [isOpen, setIsOpen] = useState(false);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [receiptTx, setReceiptTx] = useState(null);
+  const [accountPhone, setAccountPhone] = useState(account.phone || '');
 
   const openModal = async () => {
     setIsOpen(true);
@@ -17,6 +20,9 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
     const result = await getAccountTransactions(account.id);
     if (result.success) {
       setTransactions(result.transactions);
+      if (result.account?.phone !== undefined) {
+        setAccountPhone(result.account.phone || '');
+      }
     }
     setLoading(false);
   };
@@ -52,9 +58,17 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
             {/* Header */}
             <div className="px-5 py-4 md:px-6 md:py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50 sticky top-0 z-10">
               <div>
-                <h2 className="text-xl font-bold text-slate-800 m-0">
-                  {account.name} {filterVehicle ? `(${filterVehicle.make} ${filterVehicle.model} - ${filterVehicle.registration})` : 'Ledger'}
-                </h2>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-xl font-bold text-slate-800 m-0">
+                    {account.name} {filterVehicle ? `(${filterVehicle.make} ${filterVehicle.model} - ${filterVehicle.registration})` : 'Ledger'}
+                  </h2>
+                  {accountPhone && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full shadow-2xs">
+                      <Phone size={10} className="text-indigo-600" />
+                      {accountPhone}
+                    </span>
+                  )}
+                </div>
                 {!filterVehicle && (
                   <p className="text-sm font-medium text-slate-500 m-0 mt-1">
                     Current Balance:{' '}
@@ -114,7 +128,14 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                     }
 
                     if (account.type !== 'PARTNER' || filterVehicle) {
-                      return displayTxs.map(t => <TransactionItem key={t.id} t={t} onDelete={handleDeleteTx} />);
+                      return displayTxs.map(t => (
+                        <TransactionItem 
+                          key={t.id} 
+                          t={t} 
+                          onDelete={handleDeleteTx} 
+                          onSendReceipt={(tx) => setReceiptTx(tx)}
+                        />
+                      ));
                     }
                     
                     const grouped = {};
@@ -157,7 +178,15 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                               </div>
                             </div>
                             <div className="flex flex-col">
-                              {g.txs.map(t => <TransactionItem key={t.id} t={t} onDelete={handleDeleteTx} className="border-b last:border-0 rounded-none border-slate-100 shadow-none" />)}
+                              {g.txs.map(t => (
+                                <TransactionItem 
+                                  key={t.id} 
+                                  t={t} 
+                                  onDelete={handleDeleteTx} 
+                                  onSendReceipt={(tx) => setReceiptTx(tx)}
+                                  className="border-b last:border-0 rounded-none border-slate-100 shadow-none" 
+                                />
+                              ))}
                             </div>
                           </div>
                         ))}
@@ -168,7 +197,15 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                                <h4 className="m-0 text-[14px] font-bold text-slate-700">General Transactions</h4>
                              </div>
                              <div className="flex flex-col">
-                               {unlinked.map(t => <TransactionItem key={t.id} t={t} onDelete={handleDeleteTx} className="border-b last:border-0 rounded-none border-slate-100 shadow-none" />)}
+                               {unlinked.map(t => (
+                                 <TransactionItem 
+                                   key={t.id} 
+                                   t={t} 
+                                   onDelete={handleDeleteTx} 
+                                   onSendReceipt={(tx) => setReceiptTx(tx)}
+                                   className="border-b last:border-0 rounded-none border-slate-100 shadow-none" 
+                                 />
+                               ))}
                              </div>
                           </div>
                         )}
@@ -191,11 +228,30 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
           </div>
         </div>
       )}
+
+      {receiptTx && (
+        <TransactionReceiptModal
+          isOpen={!!receiptTx}
+          onClose={() => setReceiptTx(null)}
+          receiptData={{
+            accountId: account.id,
+            partyName: account.name,
+            partyType: account.type === 'DSA_AGENT' || account.type === 'FINANCIER' ? 'Loan Agent' : (account.type || ''),
+            phone: accountPhone || account.phone || '',
+            amount: receiptTx.amount,
+            date: receiptTx.date,
+            type: receiptTx.type,
+            transactionMode: receiptTx.transactionMode,
+            description: receiptTx.description,
+            currentBalance: account.currentBalance
+          }}
+        />
+      )}
     </>
   );
 }
 
-function TransactionItem({ t, className = '', onDelete }) {
+function TransactionItem({ t, className = '', onDelete, onSendReceipt }) {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDelete = async (e) => {
@@ -237,17 +293,31 @@ function TransactionItem({ t, className = '', onDelete }) {
       
       <div className="flex items-center justify-between md:justify-end w-full md:w-auto border-t border-slate-100 md:border-t-0 pt-3 md:pt-0 mt-1 md:mt-0 gap-3">
         <div className="md:hidden text-xs font-bold text-slate-400 uppercase tracking-wider">Amount</div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <div className={`font-black text-lg tracking-tight ${t.type === 'CREDIT' ? 'text-emerald-600' : 'text-red-600'}`}>
             {t.type === 'CREDIT' ? '+' : '-'}₹{t.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
+          {onSendReceipt && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSendReceipt(t);
+              }}
+              title="Send SMS / WhatsApp Receipt"
+              className="py-1 px-2 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 active:scale-95 rounded-lg transition-all border border-emerald-200 flex items-center gap-1 text-[11px] font-bold shadow-2xs cursor-pointer"
+            >
+              <MessageSquare size={13} className="text-emerald-600" />
+              <span>SMS</span>
+            </button>
+          )}
           {onDelete && (
             <button
               type="button"
               onClick={handleDelete}
               disabled={isDeleting}
               title="Delete transaction"
-              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-transparent hover:border-red-200 opacity-80 md:opacity-0 group-hover:opacity-100 disabled:opacity-40"
+              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-transparent hover:border-red-200 opacity-80 md:opacity-0 group-hover:opacity-100 disabled:opacity-40 cursor-pointer"
             >
               <Trash2 size={15} />
             </button>

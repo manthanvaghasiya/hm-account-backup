@@ -16,7 +16,8 @@ export async function syncVehicleState(tx, vehicleId) {
 
   // 2. Fetch all transactions linked to this vehicle natively
   let txs = await tx.transaction.findMany({
-    where: { referenceId: vehicleId }
+    where: { referenceId: vehicleId },
+    include: { account: true }
   });
 
   // Also fetch orphan Profit Share transactions that missed referenceId
@@ -26,7 +27,8 @@ export async function syncVehicleState(tx, vehicleId) {
       description: {
         contains: `for ${vehicle.make} ${vehicle.model}`
       }
-    }
+    },
+    include: { account: true }
   });
 
   for (const orphan of orphanTxs) {

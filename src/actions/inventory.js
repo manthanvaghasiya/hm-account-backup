@@ -326,6 +326,14 @@ export async function addVehicle(formData) {
       if (pAcc) partnerName = pAcc.name;
     }
 
+    let validPayableAccountId = null;
+    if (!isLegacy && payableAccountId && pendingAmount > 0) {
+      const payAcc = await prisma.account.findUnique({ where: { id: payableAccountId } });
+      if (payAcc && payAcc.type !== 'BANK' && payAcc.type !== 'CASH') {
+        validPayableAccountId = payableAccountId;
+      }
+    }
+
     await prisma.$transaction(async (tx) => {
       const vehicle = await tx.vehicle.create({
         data: {
@@ -335,7 +343,7 @@ export async function addVehicle(formData) {
           purchasePrice,
           purchaseDate,
           purchasePendingBalance: pendingAmount > 0 ? pendingAmount : 0,
-          payableAccountId: (!isLegacy && payableAccountId && pendingAmount > 0) ? payableAccountId : null,
+          payableAccountId: validPayableAccountId,
           status: 'IN_STOCK',
           isLegacy,
           legacyExpenses,
@@ -368,14 +376,14 @@ export async function addVehicle(formData) {
       }
 
       // Handle Pending Payable (Udhari)
-      if (!isLegacy && payableAccountId && pendingAmount > 0) {
+      if (validPayableAccountId && pendingAmount > 0) {
         await tx.transaction.create({
           data: {
             date: purchaseDate,
             transactionMode: 'CASH', // Internal ledger entry
             type: 'CREDIT', // Credit increases their balance (we owe them more)
             amount: pendingAmount,
-            accountId: payableAccountId,
+            accountId: validPayableAccountId,
             category: 'VEHICLE_PURCHASE',
             referenceId: vehicle.id,
             description: `Auto-Entry: Pending Udhari for ${make} ${model} (${registration || 'Unregistered'})`
@@ -1214,7 +1222,10 @@ export async function editVehicleAdvanced(formData) {
                   referenceId: vehicleId,
                   category: 'VEHICLE_PURCHASE',
                   type: 'CREDIT',
-                  transactionMode: 'CASH'
+                  transactionMode: 'CASH',
+                  account: {
+                    type: { notIn: ['BANK', 'CASH'] }
+                  }
                 }
               });
 
@@ -1229,33 +1240,42 @@ export async function editVehicleAdvanced(formData) {
                    await tx.transaction.delete({ where: { id: udhariTx.id } });
                  }
               } else if (purchasePendingBalance > 0 && payableAccountId) {
-                 await tx.transaction.create({
-                   data: {
-                     date: existing.purchaseDate || existing.createdAt,
-                     transactionMode: 'CASH',
-                     type: 'CREDIT',
-                     amount: purchasePendingBalance,
-                     accountId: payableAccountId,
-                     category: 'VEHICLE_PURCHASE',
-                     referenceId: vehicleId,
-                     description: `Auto-Entry: Legacy Pending Udhari for ${make} ${model} (${registration || 'Unregistered'})`
-                   }
-                 });
+                 const payAcc = await tx.account.findUnique({ where: { id: payableAccountId } });
+                 if (payAcc && payAcc.type !== 'BANK' && payAcc.type !== 'CASH') {
+                   await tx.transaction.create({
+                     data: {
+                       date: existing.purchaseDate || existing.createdAt,
+                       transactionMode: 'CASH',
+                       type: 'CREDIT',
+                       amount: purchasePendingBalance,
+                       accountId: payableAccountId,
+                       category: 'VEHICLE_PURCHASE',
+                       referenceId: vehicleId,
+                       description: `Auto-Entry: Legacy Pending Udhari for ${make} ${model} (${registration || 'Unregistered'})`
+                     }
+                   });
+                 }
               }
            } else if (payableAccountId !== existing.payableAccountId && payableAccountId) {
-              const udhariTx = await tx.transaction.findFirst({
-                where: {
-                  referenceId: vehicleId,
-                  category: 'VEHICLE_PURCHASE',
-                  type: 'CREDIT',
-                  transactionMode: 'CASH'
+              const payAcc = await tx.account.findUnique({ where: { id: payableAccountId } });
+              if (payAcc && payAcc.type !== 'BANK' && payAcc.type !== 'CASH') {
+                const udhariTx = await tx.transaction.findFirst({
+                  where: {
+                    referenceId: vehicleId,
+                    category: 'VEHICLE_PURCHASE',
+                    type: 'CREDIT',
+                    transactionMode: 'CASH',
+                    account: {
+                      type: { notIn: ['BANK', 'CASH'] }
+                    }
+                  }
+                });
+                if (udhariTx) {
+                   await tx.transaction.update({
+                     where: { id: udhariTx.id },
+                     data: { accountId: payableAccountId }
+                   });
                 }
-              });
-              if (udhariTx) {
-                 await tx.transaction.update({
-                   where: { id: udhariTx.id },
-                   data: { accountId: payableAccountId }
-                 });
               }
            }
         }
@@ -1288,13 +1308,16 @@ export async function editVehicleAdvanced(formData) {
           dataToUpdate.purchasePrice = purchasePrice;
           dataToUpdate.purchasePendingBalance = newPending;
 
-          // Find the Udhari transaction and update it
+          // Find the authentic Udhari transaction (must NEVER be a BANK or CASH account)
           const udhariTx = await tx.transaction.findFirst({
             where: {
               referenceId: vehicleId,
               category: 'VEHICLE_PURCHASE',
               type: 'CREDIT',
-              transactionMode: 'CASH'
+              transactionMode: 'CASH',
+              account: {
+                type: { notIn: ['BANK', 'CASH'] }
+              }
             }
           });
 
@@ -1309,43 +1332,26 @@ export async function editVehicleAdvanced(formData) {
               // If new pending is 0, delete the udhari transaction
               await tx.transaction.delete({ where: { id: udhariTx.id } });
             }
-          } else if (delta > 0) {
-            // We need to increase pending, but there is no Udhari transaction!
-            // We must create one, but we need the payableAccountId...
-            // fallback: find the primary seller account from other transactions
-            const sellerTx = await tx.transaction.findFirst({
-              where: { referenceId: vehicleId, category: 'VEHICLE_PURCHASE', type: 'DEBIT' }
-            });
-            if (sellerTx) {
-               await tx.transaction.create({
-                 data: {
-                   date: purchaseDate || existing.purchaseDate,
-                   transactionMode: 'CASH',
-                   type: 'CREDIT',
-                   amount: delta,
-                   accountId: sellerTx.accountId,
-                   category: 'VEHICLE_PURCHASE',
-                   referenceId: vehicleId,
-                   description: `Auto-Entry: Pending Udhari for ${make} ${model} (${registration || 'Unregistered'})`
-                 }
-               });
-            } else if (existing.payableAccountId) {
-                await tx.transaction.create({
-                 data: {
-                   date: purchaseDate || existing.purchaseDate,
-                   transactionMode: 'CASH',
-                   type: 'CREDIT',
-                   amount: delta,
-                   accountId: existing.payableAccountId,
-                   category: 'VEHICLE_PURCHASE',
-                   referenceId: vehicleId,
-                   description: `Auto-Entry: Pending Udhari for ${make} ${model} (${registration || 'Unregistered'})`
-                 }
-               });
-            } else {
-              throw new Error('Cannot increase price: no known seller account to assign pending balance to.');
+          } else if (delta > 0 && existing.payableAccountId) {
+            // Only create an Udhari transaction if there is a valid non-Bank, non-Cash payable account
+            const payAcc = await tx.account.findUnique({ where: { id: existing.payableAccountId } });
+            if (payAcc && payAcc.type !== 'BANK' && payAcc.type !== 'CASH') {
+              await tx.transaction.create({
+                data: {
+                  date: purchaseDate || existing.purchaseDate,
+                  transactionMode: 'CASH',
+                  type: 'CREDIT',
+                  amount: delta,
+                  accountId: existing.payableAccountId,
+                  category: 'VEHICLE_PURCHASE',
+                  referenceId: vehicleId,
+                  description: `Auto-Entry: Pending Udhari for ${make} ${model} (${registration || 'Unregistered'})`
+                }
+              });
             }
           }
+          // If there is no authentic seller account, pending balance is tracked directly on the vehicle record (dataToUpdate.purchasePendingBalance).
+          // We NEVER attach pending udhari to bank or cash accounts!
         }
       }
 

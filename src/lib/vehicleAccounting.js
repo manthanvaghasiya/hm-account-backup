@@ -32,7 +32,9 @@ export function classifyVehicleTransaction(t) {
   const category = t.category;
 
   if (category === 'VEHICLE_PURCHASE') {
-    if ((mode === 'PENDING' && type === 'CREDIT') || (type === 'CREDIT' && (desc.includes('pending udhari') || desc.includes('legacy pending udhari')))) {
+    // A BANK or CASH account must NEVER be treated as a Pending Udhari payable ledger
+    const isBankOrCash = t.account && (t.account.type === 'BANK' || t.account.type === 'CASH');
+    if (!isBankOrCash && ((mode === 'PENDING' && type === 'CREDIT') || (type === 'CREDIT' && (desc.includes('pending udhari') || desc.includes('legacy pending udhari'))))) {
       result.purchasePriceDelta = amt;
       result.purchasePendingDelta = amt;
     } else if (type === 'DEBIT' && (desc.includes('paid pending udhari') || desc.includes('paid udhari') || desc.includes('from partner capital'))) {
@@ -101,10 +103,39 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
     salePrice += appliedTokensTotal;
   }
 
-  // Legacy vehicles hold their purchase price statically on the vehicle record
-  const effectivePurchasePrice = (vehicle.isLegacy || purchasePrice === 0)
-    ? Number(vehicle.purchasePrice || 0)
-    : purchasePrice;
+  // Check if an authentic udhari transaction exists in transactions (on non-bank/cash account)
+  const hasUdhariTx = txs.some(t => {
+    const isBankOrCash = t.account && (t.account.type === 'BANK' || t.account.type === 'CASH');
+    return !isBankOrCash && (
+      t.category === 'VEHICLE_PURCHASE' && 
+      t.type === 'CREDIT' && 
+      (t.transactionMode === 'PENDING' || (t.description || '').toLowerCase().includes('pending udhari'))
+    );
+  });
+
+  // Calculate actual payments made by the firm for this vehicle
+  const firmPaidForVehicle = txs
+    .filter(t => t.category === 'VEHICLE_PURCHASE' && t.type === 'DEBIT' && !(t.description || '').toLowerCase().includes('refund'))
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
+  const partnerInvestmentTotal = (vehicle.partnerships || [])
+    .reduce((sum, p) => sum + Number(p.investmentAmount || 0), 0);
+
+  let effectivePurchasePrice;
+  let finalPurchasePending;
+
+  if (vehicle.isLegacy) {
+    effectivePurchasePrice = Number(vehicle.purchasePrice || 0);
+    finalPurchasePending = Math.max(0, Number(vehicle.purchasePendingBalance || 0));
+  } else if (hasUdhariTx) {
+    effectivePurchasePrice = purchasePrice > 0 ? purchasePrice : Number(vehicle.purchasePrice || 0);
+    finalPurchasePending = Math.max(0, purchasePendingBalance);
+  } else {
+    // When no vendor account/udhari transaction exists, transactions reflect payments made so far.
+    // Vehicle's purchase price comes from the entered purchase price (or total payments if higher).
+    effectivePurchasePrice = Math.max(Number(vehicle.purchasePrice || 0), firmPaidForVehicle + partnerInvestmentTotal);
+    finalPurchasePending = Math.max(0, effectivePurchasePrice - (firmPaidForVehicle + partnerInvestmentTotal));
+  }
 
   const totalExpenses = (vehicle.expenses || []).reduce((sum, exp) => sum + Number(exp.amount || 0), 0);
   const legacyExp = Number(vehicle.legacyExpenses || 0);
@@ -134,12 +165,11 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
   }
 
   // Defense boundaries
-  const boundedPurchasePending = Math.max(0, purchasePendingBalance);
   const boundedSalePending = Math.max(0, salePendingBalance);
 
   return {
-    purchasePrice,
-    purchasePendingBalance: boundedPurchasePending,
+    purchasePrice: effectivePurchasePrice,
+    purchasePendingBalance: finalPurchasePending,
     salePrice: finalSalePrice > 0 ? finalSalePrice : (vehicle.status === 'SOLD' ? 0 : null),
     salePendingBalance: boundedSalePending,
     effectivePurchasePrice,

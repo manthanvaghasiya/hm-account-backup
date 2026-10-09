@@ -1,7 +1,8 @@
 import { getInventory, addVehicle } from '@/actions/inventory';
 import { getAccounts } from '@/actions/rojmel';
 import prisma from '@/lib/prisma';
-import { CarFront, History, CheckCircle2 } from 'lucide-react';
+import { CarFront, History, CheckCircle2, HandCoins } from 'lucide-react';
+import Link from 'next/link';
 import AddVehicleModal from './AddVehicleModal';
 import SellVehicleModal from './SellVehicleModal';
 import TopTokenButton from './TopTokenButton';
@@ -36,6 +37,9 @@ export default async function InventoryPage() {
     const partnerProfitShare = (car.partnerships || []).reduce((sum, p) => sum + (Math.round((Number(car.profit || 0) * (Number(p.profitSharePercentage) / 100)) * 100) / 100), 0);
     return acc + Math.max(0, (car.profit || 0) - partnerProfitShare);
   }, 0) || 0;
+
+  const pendingSaleCars = sold?.filter(car => Number(car.salePendingBalance || 0) > 0) || [];
+  const totalMarketPendingMonth = pendingSaleCars.reduce((sum, car) => sum + Number(car.salePendingBalance || 0), 0);
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 pt-1 md:p-8 flex flex-col gap-4 md:gap-4 text-slate-900 pb-24 md:pb-8">
@@ -93,6 +97,36 @@ export default async function InventoryPage() {
           </div>
         </div>
       </div>
+
+      {/* Pending Market Receivables Alert Banner */}
+      {pendingSaleCars.length > 0 && (
+        <Link 
+          href="/receivables"
+          className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-purple-500/10 to-indigo-500/15 border-2 border-amber-300/80 hover:border-amber-400 flex items-center justify-between gap-3 text-slate-800 transition-all hover:shadow-md group"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-black shadow-md shadow-amber-500/30 shrink-0">
+              <HandCoins size={20} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs sm:text-sm font-black text-amber-950">
+                  ⚡ Market Pending Receivables: ₹{totalMarketPendingMonth.toLocaleString('en-IN')} (બાકી ઉઘરાણી)
+                </span>
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 uppercase">
+                  {pendingSaleCars.length} Cars
+                </span>
+              </div>
+              <p className="text-[11px] font-semibold text-slate-500 m-0 mt-0.5">
+                Customers have pending car balances. Click to inspect market ughrani & receive payments directly →
+              </p>
+            </div>
+          </div>
+          <span className="hidden sm:inline-flex items-center gap-1 text-xs font-black text-indigo-600 group-hover:translate-x-1 transition-transform">
+            View Receivables →
+          </span>
+        </Link>
+      )}
 
       <div className="grid grid-cols-1 gap-8">
 

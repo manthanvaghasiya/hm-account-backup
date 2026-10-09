@@ -16,11 +16,13 @@ export default function TransactionActions({
   accounts = [], 
   vehicles = [],
   initialEdit = false,
-  onCloseEdit
+  onCloseEdit,
+  initialDelete = false,
+  onCloseDelete
 }) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [warningType, setWarningType] = useState(initialEdit ? 'edit' : null);
+  const [warningType, setWarningType] = useState(initialEdit ? 'edit' : initialDelete ? 'delete' : null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [mounted, setMounted] = useState(false);
   
@@ -36,6 +38,13 @@ export default function TransactionActions({
       }
     }
   }, [initialEdit]);
+
+  useEffect(() => {
+    if (initialDelete) {
+      setWarningType('delete');
+      setDeleteConfirmText('');
+    }
+  }, [initialDelete]);
   
   const getLocalDateString = (dateObj) => {
     if (!dateObj) return '';
@@ -151,6 +160,7 @@ export default function TransactionActions({
       toast.error(res?.error || 'Failed to delete');
     } else {
       toast.success('Successfully deleted!');
+      if (onCloseDelete) onCloseDelete();
     }
     setIsDeleting(false);
     isSubmittingRef.current = false;
@@ -211,6 +221,7 @@ export default function TransactionActions({
     setWarningType(null);
     setDeleteConfirmText('');
     if (onCloseEdit && initialEdit) onCloseEdit();
+    if (onCloseDelete && initialDelete) onCloseDelete();
   };
 
   const handleEdit = async (e) => {
@@ -235,7 +246,7 @@ export default function TransactionActions({
 
   return (
     <>
-      {!initialEdit && (
+      {!initialEdit && !initialDelete && (
         <div className="flex items-center gap-1.5 opacity-100 md:opacity-50 md:group-hover:opacity-100 transition-all duration-300">
           <button 
             onClick={handleEditClick}

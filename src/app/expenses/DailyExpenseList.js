@@ -15,6 +15,7 @@ export default function DailyExpenseList({
 }) {
   const [selectedTx, setSelectedTx] = useState(null);
   const [editingTx, setEditingTx] = useState(null);
+  const [deletingTx, setDeletingTx] = useState(null);
 
   const renderPaymentSource = (source) => {
     if (!source) return null;
@@ -238,6 +239,10 @@ export default function DailyExpenseList({
           setSelectedTx(null);
           setEditingTx(tx);
         } : undefined}
+        onDelete={isAdmin ? (tx) => {
+          setSelectedTx(null);
+          setDeletingTx(tx);
+        } : undefined}
         accounts={accounts}
       />
 
@@ -252,6 +257,20 @@ export default function DailyExpenseList({
           vehicles={vehicles}
           initialEdit={true}
           onCloseEdit={() => setEditingTx(null)}
+        />
+      )}
+
+      {/* Trigger Delete Action from Modal */}
+      {deletingTx && (
+        <TransactionActions
+          expense={deletingTx}
+          deleteExpenseAction={deleteExpenseAction}
+          updateExpenseAction={updateExpenseAction}
+          isRawTx={deletingTx.isRawTx}
+          accounts={accounts}
+          vehicles={vehicles}
+          initialDelete={true}
+          onCloseDelete={() => setDeletingTx(null)}
         />
       )}
     </>

@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import { Building2, Car, ArrowDownRight, ArrowUpRight, TrendingUp, Receipt, Wallet, BookOpen, Search, X, CheckCircle2, ChevronDown, Clock } from 'lucide-react';
 import TransactionActions from '../expenses/TransactionActions';
 import TransactionDetailModal from '@/components/TransactionDetailModal';
-import { updateExpense } from '@/actions/expenses';
+import { updateExpense, deleteExpense } from '@/actions/expenses';
 
 const formatDate = (dateVal) => {
   if (!dateVal) return '';
@@ -97,6 +97,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
   const [showCarMarginBreakdown, setShowCarMarginBreakdown] = useState(false);
   const [selectedTx, setSelectedTx] = useState(null);
   const [editingTx, setEditingTx] = useState(null);
+  const [deletingTx, setDeletingTx] = useState(null);
   const [page, setPage] = useState(1);
   const ITEMS_PER_PAGE = 50;
 
@@ -523,7 +524,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                       </td>
                       <td className="py-4 px-5 text-right">
                         <div className="opacity-0 group-hover:opacity-100 transition-opacity flex justify-end">
-                          <TransactionActions expense={inc} updateExpenseAction={updateExpense} isRawTx={inc.isRawTx} hideDelete={true} accounts={accounts} vehicles={vehicles} />
+                          <TransactionActions expense={inc} updateExpenseAction={updateExpense} deleteExpenseAction={deleteExpense} isRawTx={inc.isRawTx} hideDelete={false} accounts={accounts} vehicles={vehicles} />
                         </div>
                       </td>
                     </tr>
@@ -704,7 +705,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                       </td>
                       <td className="py-4 px-5 text-right">
                         <div className="opacity-0 group-hover:opacity-100 transition-opacity flex justify-end">
-                          <TransactionActions expense={exp} updateExpenseAction={updateExpense} isRawTx={exp.isRawTx} hideDelete={true} accounts={accounts} vehicles={vehicles} />
+                          <TransactionActions expense={exp} updateExpenseAction={updateExpense} deleteExpenseAction={deleteExpense} isRawTx={exp.isRawTx} hideDelete={false} accounts={accounts} vehicles={vehicles} />
                         </div>
                       </td>
                     </tr>
@@ -757,6 +758,10 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
           setSelectedTx(null);
           setEditingTx(tx);
         }}
+        onDelete={(tx) => {
+          setSelectedTx(null);
+          setDeletingTx(tx);
+        }}
         accounts={accounts}
       />
 
@@ -765,12 +770,28 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
         <TransactionActions
           expense={editingTx}
           updateExpenseAction={updateExpense}
+          deleteExpenseAction={deleteExpense}
           isRawTx={editingTx.isRawTx}
-          hideDelete={true}
+          hideDelete={false}
           accounts={accounts}
           vehicles={vehicles}
           initialEdit={true}
           onCloseEdit={() => setEditingTx(null)}
+        />
+      )}
+
+      {/* Trigger Delete Action from Modal */}
+      {deletingTx && (
+        <TransactionActions
+          expense={deletingTx}
+          updateExpenseAction={updateExpense}
+          deleteExpenseAction={deleteExpense}
+          isRawTx={deletingTx.isRawTx}
+          hideDelete={false}
+          accounts={accounts}
+          vehicles={vehicles}
+          initialDelete={true}
+          onCloseDelete={() => setDeletingTx(null)}
         />
       )}
     </div>

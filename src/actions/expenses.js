@@ -56,8 +56,10 @@ export async function getRecentExpenses(dateString = null) {
     // Also fetch raw transactions for Car Purchases and Transfers so they show up here (Admin only)
     let rawTx = [];
     if (isAdmin) {
+      const expenseIds = expenses.map(e => e.id);
       rawTx = await prisma.transaction.findMany({
         where: {
+          ...(expenseIds.length > 0 ? { referenceId: { notIn: expenseIds } } : {}),
           NOT: [
             { category: 'CAPITAL_INJECTION' },
             { description: { in: ['Opening Balance', 'Capital Introduced / Opening Balance'] } },
@@ -70,6 +72,9 @@ export async function getRecentExpenses(dateString = null) {
             { description: { startsWith: 'Auto-Entry: Paid Pending Investment Share' } },
             { description: { startsWith: 'Income Received:' } },
             { description: { startsWith: 'Pending Income Baki:' } },
+            { description: { startsWith: 'Auto-Entry (Office):' } },
+            { description: { startsWith: 'Auto-Entry (Car Repair):' } },
+            { description: { startsWith: 'Auto-Entry:' } },
             { category: 'EXPENSE' } // Expenses are pulled from the Expense table below
           ],
           ...(dateString ? { date: dateFilter } : {})
@@ -732,6 +737,19 @@ export async function deleteExpense(expenseId, isRawTx = false) {
             
             // Reversal logic for dynamically linked entities
             if (txToDelete.referenceId) {
+              // Check if referenceId is a linked Expense
+              const linkedExpense = await tx.expense.findUnique({
+                where: { id: txToDelete.referenceId }
+              });
+              if (linkedExpense) {
+                await tx.transaction.deleteMany({ where: { referenceId: linkedExpense.id } });
+                await tx.expense.delete({ where: { id: linkedExpense.id } });
+                if (linkedExpense.vehicleId) {
+                  await syncVehicleState(tx, linkedExpense.vehicleId);
+                }
+                return;
+              }
+
               // 1. Smart Cascade for Token Delete (referenceId is a VehicleToken)
               const linkedToken = await tx.vehicleToken.findUnique({
                 where: { id: txToDelete.referenceId },
@@ -756,6 +774,19 @@ export async function deleteExpense(expenseId, isRawTx = false) {
               // 2. Smart Cascade for Vehicle linked entities
               const vehicle = await tx.vehicle.findUnique({ where: { id: txToDelete.referenceId }});
               if (vehicle) {
+                if (txToDelete.category === 'VEHICLE_SALE') {
+                  await tx.vehicle.update({
+                    where: { id: vehicle.id },
+                    data: {
+                      salePendingBalance: {
+                        increment: Number(txToDelete.amount || 0)
+                      }
+                    }
+                  });
+                  await tx.transaction.delete({ where: { id: expenseId } });
+                  await syncVehicleState(tx, vehicle.id);
+                  return;
+                }
                 // Smart Cascade for Partner Investment Delete
                 const possibleLegs = await tx.transaction.findMany({
                     where: { 
@@ -1393,7 +1424,9 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
         const vehicleSuffix = updatedVehicle ? ` - ${updatedVehicle.make} ${updatedVehicle.model} (${updatedVehicle.registration || 'Unregistered'})` : '';
         const carPrefix = expToUpdate.expenseType === 'CAR_EXPENSE' ? 'Car Repair' : 'Office';
         const cleanBaseDesc = (data.description || '').replace(/^Auto-Entry\s*(\([^)]*\))?:\s*/, '').replace(/\s*-\s*[A-Z0-9\s]+(\([A-Z0-9\s]+\))?$/, '');
-        const newTxDesc = `Auto-Entry (${carPrefix}): ${cleanBaseDesc}${vehicleSuffix}`;
+        const newTxDesc = expToUpdate.expenseType === 'INCOME'
+          ? `Income Received: ${data.description}`
+          : `Auto-Entry (${carPrefix}): ${cleanBaseDesc}${vehicleSuffix}`;
 
         if (txs.length === 1) {
           const txUpdateData = {

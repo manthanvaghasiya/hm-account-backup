@@ -16,6 +16,7 @@ import {
   FileText, 
   CheckCircle2, 
   Pencil, 
+  Trash2,
   Share2,
   Copy,
   Check
@@ -27,6 +28,7 @@ export default function TransactionDetailModal({
   isOpen, 
   onClose, 
   onEdit, 
+  onDelete,
   accounts = [] 
 }) {
   const [mounted, setMounted] = useState(false);
@@ -260,7 +262,19 @@ export default function TransactionDetailModal({
         </div>
 
         {/* Modal Actions Footer */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center gap-2.5">
+        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center gap-2">
+          {onDelete && (
+            <button
+              onClick={() => {
+                onClose();
+                onDelete(transaction);
+              }}
+              className="py-3 px-3.5 sm:px-4 rounded-xl bg-rose-50 hover:bg-rose-100 active:scale-[0.98] text-rose-600 border border-rose-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-xs"
+              title="Delete this transaction"
+            >
+              <Trash2 size={15} /> Delete
+            </button>
+          )}
           {onEdit && (
             <button
               onClick={() => {
@@ -269,7 +283,7 @@ export default function TransactionDetailModal({
               }}
               className="flex-1 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 transition-all"
             >
-              <Pencil size={15} /> Edit Transaction
+              <Pencil size={15} /> Edit
             </button>
           )}
           <button

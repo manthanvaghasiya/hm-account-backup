@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { X, ArrowUpRight, ArrowDownRight, Clock, FileText } from 'lucide-react';
+import { X, ArrowUpRight, ArrowDownRight, Clock, FileText, Trash2 } from 'lucide-react';
 import { getAccountTransactions } from '@/actions/accounts';
+import { deleteExpense } from '@/actions/expenses';
+import toast from 'react-hot-toast';
 
 export default function AccountHistoryModal({ account, filterVehicle, children }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -17,6 +19,20 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
       setTransactions(result.transactions);
     }
     setLoading(false);
+  };
+
+  const handleDeleteTx = async (txId) => {
+    if (!window.confirm('Delete this ledger transaction? This will automatically reverse the account balance impact.')) {
+      return;
+    }
+    const res = await deleteExpense(txId, true);
+    if (res?.success) {
+      toast.success('Transaction deleted');
+      const updated = await getAccountTransactions(account.id);
+      if (updated.success) setTransactions(updated.transactions);
+    } else {
+      toast.error(res?.error || 'Failed to delete');
+    }
   };
 
   return (
@@ -98,7 +114,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                     }
 
                     if (account.type !== 'PARTNER' || filterVehicle) {
-                      return displayTxs.map(t => <TransactionItem key={t.id} t={t} />);
+                      return displayTxs.map(t => <TransactionItem key={t.id} t={t} onDelete={handleDeleteTx} />);
                     }
                     
                     const grouped = {};
@@ -141,7 +157,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                               </div>
                             </div>
                             <div className="flex flex-col">
-                              {g.txs.map(t => <TransactionItem key={t.id} t={t} className="border-b last:border-0 rounded-none border-slate-100 shadow-none" />)}
+                              {g.txs.map(t => <TransactionItem key={t.id} t={t} onDelete={handleDeleteTx} className="border-b last:border-0 rounded-none border-slate-100 shadow-none" />)}
                             </div>
                           </div>
                         ))}
@@ -152,7 +168,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                                <h4 className="m-0 text-[14px] font-bold text-slate-700">General Transactions</h4>
                              </div>
                              <div className="flex flex-col">
-                               {unlinked.map(t => <TransactionItem key={t.id} t={t} className="border-b last:border-0 rounded-none border-slate-100 shadow-none" />)}
+                               {unlinked.map(t => <TransactionItem key={t.id} t={t} onDelete={handleDeleteTx} className="border-b last:border-0 rounded-none border-slate-100 shadow-none" />)}
                              </div>
                           </div>
                         )}
@@ -179,7 +195,20 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
   );
 }
 
-function TransactionItem({ t, className = '' }) {
+function TransactionItem({ t, className = '', onDelete }) {
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDelete = async (e) => {
+    e.stopPropagation();
+    if (!onDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await onDelete(t.id);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div className={`p-4 md:p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 md:gap-0 rounded-xl border border-slate-100 hover:bg-slate-50 transition-all bg-white group ${className}`}>
       <div className="flex items-start gap-4">
@@ -206,10 +235,23 @@ function TransactionItem({ t, className = '' }) {
         </div>
       </div>
       
-      <div className="flex items-center justify-between md:justify-end w-full md:w-auto border-t border-slate-100 md:border-t-0 pt-3 md:pt-0 mt-1 md:mt-0">
+      <div className="flex items-center justify-between md:justify-end w-full md:w-auto border-t border-slate-100 md:border-t-0 pt-3 md:pt-0 mt-1 md:mt-0 gap-3">
         <div className="md:hidden text-xs font-bold text-slate-400 uppercase tracking-wider">Amount</div>
-        <div className={`font-black text-lg tracking-tight ${t.type === 'CREDIT' ? 'text-emerald-600' : 'text-red-600'}`}>
-          {t.type === 'CREDIT' ? '+' : '-'}₹{t.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+        <div className="flex items-center gap-3">
+          <div className={`font-black text-lg tracking-tight ${t.type === 'CREDIT' ? 'text-emerald-600' : 'text-red-600'}`}>
+            {t.type === 'CREDIT' ? '+' : '-'}₹{t.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </div>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={isDeleting}
+              title="Delete transaction"
+              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-transparent hover:border-red-200 opacity-80 md:opacity-0 group-hover:opacity-100 disabled:opacity-40"
+            >
+              <Trash2 size={15} />
+            </button>
+          )}
         </div>
       </div>
     </div>

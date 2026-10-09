@@ -148,7 +148,7 @@ export default function DailyExpenseList({
           {/* Desktop Table */}
           <div className="hidden md:block w-full overflow-hidden bg-white border border-slate-200 rounded-xl shadow-sm">
             <table className="w-full text-left border-collapse">
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {exps.map(exp => (
                   <tr key={exp.id} className="hover:bg-slate-50/80 transition-colors group">
                     <td className="py-4 px-5">

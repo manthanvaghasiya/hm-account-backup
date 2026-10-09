@@ -351,7 +351,7 @@ export default async function StaffLedgerPage() {
                     <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right">Amount</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {sortedTransactions.map((exp, index) => (
                     <tr key={exp.id || index} className="hover:bg-slate-50/80 transition-colors group">
                       <td className="py-4 px-5 text-[12px] font-bold text-slate-600 whitespace-nowrap align-top">

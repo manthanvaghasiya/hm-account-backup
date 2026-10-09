@@ -221,7 +221,7 @@ export default async function Home() {
                   <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider">Partner Split</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {recentSoldVehicles.map(car => {
                   const totalExp = car.expenses.reduce((sum, e) => sum + Number(e.amount), 0);
                   const cost = Number(car.purchasePrice) + totalExp;

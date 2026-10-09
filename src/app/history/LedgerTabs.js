@@ -480,7 +480,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                     <th className="py-4 px-5"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredIncome?.map(inc => {
                     const timeStr = formatTime(inc.createdAt || inc.date);
                     return (
@@ -659,7 +659,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                     <th className="py-4 px-5"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredExpenses?.map(exp => {
                     const timeStr = formatTime(exp.createdAt || exp.date);
                     return (

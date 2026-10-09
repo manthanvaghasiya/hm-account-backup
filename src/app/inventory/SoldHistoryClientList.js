@@ -141,7 +141,7 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
               <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Profit</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {paginatedData?.map(car => (
               <tr 
                 key={car.id} 

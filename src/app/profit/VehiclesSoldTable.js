@@ -32,7 +32,7 @@ export default function VehiclesSoldTable({ vehicles, accounts }) {
                   <th className="px-6 py-4 text-right text-[11px] font-bold text-slate-400 uppercase tracking-widest">Net Profit</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
+              <tbody className="divide-y divide-slate-50 dark:divide-slate-800">
                 {vehicles.map(v => (
                   <tr 
                     key={v.id} 

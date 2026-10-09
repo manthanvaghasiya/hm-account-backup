@@ -371,9 +371,20 @@ html.dark .border-slate-400 {
   border-color: #29354d !important;
 }
 
+/* Table Dividers & List Item Dividers (Tailwind v4 :not(:last-child) and v3 > * + *) */
+html.dark .divide-slate-50 > :not(:last-child),
+html.dark .divide-slate-100 > :not(:last-child),
+html.dark .divide-slate-200 > :not(:last-child),
+html.dark .divide-emerald-100 > :not(:last-child),
+html.dark .divide-indigo-100 > :not(:last-child),
+html.dark :where(.divide-slate-50 > :not(:last-child)),
+html.dark :where(.divide-slate-100 > :not(:last-child)),
+html.dark :where(.divide-slate-200 > :not(:last-child)),
 html.dark .divide-slate-50 > * + *,
 html.dark .divide-slate-100 > * + *,
-html.dark .divide-slate-200 > * + * {
+html.dark .divide-slate-200 > * + *,
+html.dark tbody.divide-y > tr,
+html.dark table tbody tr {
   border-color: #1e293b !important;
 }
 

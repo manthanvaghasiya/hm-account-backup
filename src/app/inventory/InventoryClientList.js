@@ -224,7 +224,7 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                       <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider text-right rounded-tr-lg">Total Cost</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {filteredStock.map(car => {
                       const hasTokens = car.tokens && car.tokens.some(t => t.status === 'ACTIVE');
                       const partnerPending = (car.partnerships || []).reduce((sum, p) => sum + (Number(p.investmentAmount) - Number(p.paidAmount || 0)), 0);

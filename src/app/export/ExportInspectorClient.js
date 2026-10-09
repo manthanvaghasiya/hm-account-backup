@@ -1030,7 +1030,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                       <th className="py-3.5 px-4 font-bold text-slate-500 uppercase tracking-wider text-[11px] text-center w-16">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {filteredTransactions.length > 0 ? (
                       filteredTransactions.map((t) => (
                         <tr
@@ -1207,7 +1207,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                       <th className="py-3.5 px-4 font-bold text-slate-500 uppercase tracking-wider text-[11px] text-right">Net Margin</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {filteredVehicles.length > 0 ? (
                       filteredVehicles.map((v) => {
                         const legacyCost = Number(v.legacyExpenses || 0);
@@ -1355,7 +1355,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                       <th className="py-3.5 px-4 font-bold text-slate-500 uppercase tracking-wider text-[11px] text-right">Amount</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {filteredExpenses.length > 0 ? (
                       filteredExpenses.map((e) => (
                         <tr key={e.id} className="hover:bg-slate-50/90 transition-colors">
@@ -1474,7 +1474,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                       <th className="py-3.5 px-4 font-bold text-slate-500 uppercase tracking-wider text-[11px] text-right">Profit Share (%)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {data?.accounts && data.accounts.length > 0 ? (
                       data.accounts.map((a) => (
                         <tr key={a.id} className="hover:bg-slate-50/90 transition-colors">

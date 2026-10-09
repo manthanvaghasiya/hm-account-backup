@@ -890,7 +890,7 @@ export default function HealthDashboard() {
                 <th className="py-2.5 px-3 text-right">Monthly Cost (INR)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
               <tr className="hover:bg-slate-50/80">
                 <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
                   <Database size={15} className="text-emerald-600" /> Render PostgreSQL

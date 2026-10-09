@@ -505,7 +505,6 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                     name="date"
                     required
                     defaultValue={getLocalDateString()}
-                    style={{ colorScheme: 'light' }}
                     className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 outline-none focus:border-purple-500 focus:bg-white focus:ring-2 focus:ring-purple-500/20 font-semibold text-xs h-[42px]"
                   />
                 </div>

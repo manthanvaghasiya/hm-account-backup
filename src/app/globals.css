@@ -145,67 +145,121 @@ input, textarea, select {
 }
 
 /* ==========================================================================
-   PREMIUM DARK MODE THEME STYLES (Light / Dark Switcher)
+   PREMIUM DARK MODE THEME STYLES (Ultra-Polished, Comprehensive Everywhere)
    ========================================================================== */
 
 html.dark, html[data-theme="dark"] {
   color-scheme: dark;
 }
 
-/* Dark mode root & body */
+/* 1. Dark mode root & body */
 html.dark,
 html.dark body {
-  background-color: #090d16 !important;
+  background-color: #080c15 !important;
   color: #f1f5f9 !important;
 }
 
-/* Page background containers */
+/* 2. Page Canvas & Main Containers */
 html.dark .bg-slate-50,
 html.dark div.bg-slate-50,
-html.dark main.bg-slate-50 {
-  background-color: #090d16 !important;
+html.dark main.bg-slate-50,
+html.dark section.bg-slate-50,
+html.dark article.bg-slate-50 {
+  background-color: #080c15 !important;
 }
 
-/* Sticky top header bars */
+/* Sticky top header bars & backdrop blur surfaces */
 html.dark .bg-slate-50\/95,
 html.dark .bg-slate-50\/90,
-html.dark .bg-slate-50\/80 {
-  background-color: rgba(9, 13, 22, 0.95) !important;
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50 {
+  background-color: rgba(8, 12, 21, 0.92) !important;
+  backdrop-filter: blur(16px) !important;
 }
 
-/* Cards, White panels, and Modals */
+/* 3. Cards, Panels, Modals, Forms, and Desktop Responsive Variants */
 html.dark .bg-white,
 html.dark div.bg-white,
 html.dark form.bg-white,
-html.dark nav.bg-white {
-  background-color: #121826 !important;
+html.dark nav.bg-white,
+html.dark section.bg-white,
+html.dark article.bg-white,
+html.dark aside.bg-white,
+html.dark .md\:bg-white,
+html.dark .lg\:bg-white,
+html.dark .sm\:bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80,
+html.dark .bg-white\/70,
+html.dark .bg-white\/60,
+html.dark .bg-white\/50 {
+  background-color: #101726 !important;
   color: #f1f5f9 !important;
 }
 
-/* Card inner wells & secondary backgrounds */
+/* 4. Secondary Surfaces, Inset Wells, and Nested Card Sections */
+html.dark .bg-slate-100,
+html.dark div.bg-slate-100,
+html.dark .md\:bg-slate-50\/50,
 html.dark .bg-slate-50\/50,
-html.dark .bg-slate-100 {
-  background-color: #172033 !important;
+html.dark .bg-slate-50\/30,
+html.dark .bg-slate-50\/40,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/70 {
+  background-color: #151f32 !important;
 }
 
-/* Wells inside cards should be slightly elevated, not darker than the parent card */
+/* Inside white cards / modals, slate-50 wells become elevated secondary surfaces */
 html.dark .bg-white .bg-slate-50,
 html.dark div.bg-white div.bg-slate-50,
-html.dark form.bg-white div.bg-slate-50 {
-  background-color: #172033 !important;
+html.dark form.bg-white div.bg-slate-50,
+html.dark [role="dialog"] .bg-slate-50,
+html.dark .fixed .bg-slate-50 {
+  background-color: #151f32 !important;
 }
 
-html.dark .bg-slate-200 {
-  background-color: #1f2b44 !important;
+/* Slate 200, 300, and Inset Tags */
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/50,
+html.dark .bg-slate-200\/60,
+html.dark .bg-slate-200\/80 {
+  background-color: #1c2840 !important;
+  color: #cbd5e1 !important;
 }
 
-/* Typography contrast in dark mode */
+html.dark .bg-slate-300 {
+  background-color: #2b3a54 !important;
+}
+
+/* Dark mode conversion for black tint utilities (bg-black/5, bg-black/10) */
+html.dark .bg-black\/5 {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+html.dark .bg-black\/10 {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+html.dark .border-black\/5 {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+html.dark .border-black\/10 {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+html.dark .hover\:bg-black\/5:hover {
+  background-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+/* 5. Typography & High-Contrast Readability */
 html.dark .text-slate-900,
 html.dark .text-slate-800,
 html.dark h1, 
 html.dark h2, 
 html.dark h3, 
-html.dark h4 {
+html.dark h4,
+html.dark h5,
+html.dark h6 {
   color: #f8fafc !important;
 }
 
@@ -222,90 +276,229 @@ html.dark .text-slate-400 {
   color: #64748b !important;
 }
 
-/* Borders in dark mode */
+html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-slate-800:hover,
+html.dark .hover\:text-slate-700:hover {
+  color: #ffffff !important;
+}
+
+html.dark .hover\:text-slate-600:hover {
+  color: #cbd5e1 !important;
+}
+
+/* 6. Borders & Dividers */
+html.dark .border-slate-50 {
+  border-color: #162032 !important;
+}
+
 html.dark .border-slate-100,
 html.dark .border-slate-200,
+html.dark .border-slate-200\/60,
+html.dark .border-slate-200\/70,
 html.dark .border-slate-200\/80,
 html.dark .border-slate-200\/90 {
   border-color: #1e293b !important;
 }
 
-html.dark .border-slate-300 {
+html.dark .border-slate-300,
+html.dark .border-slate-400 {
   border-color: #29354d !important;
 }
 
+html.dark .divide-slate-50 > * + *,
 html.dark .divide-slate-100 > * + *,
 html.dark .divide-slate-200 > * + * {
   border-color: #1e293b !important;
 }
 
-/* Inputs, Select dropdowns, and Textareas */
+/* 7. Inputs, Search Bars, Textareas, Select Dropdowns */
 html.dark input[type="text"],
+html.dark input[type="search"],
 html.dark input[type="number"],
 html.dark input[type="date"],
 html.dark input[type="tel"],
 html.dark input[type="password"],
+html.dark input[type="email"],
+html.dark input:not([type]),
 html.dark select,
 html.dark textarea {
-  background-color: #0e1422 !important;
+  background-color: #0c121e !important;
   color: #f8fafc !important;
   border-color: #243048 !important;
+  color-scheme: dark !important;
+}
+
+html.dark input:focus,
+html.dark select:focus,
+html.dark textarea:focus,
+html.dark .focus\:bg-white:focus,
+html.dark .focus-within\:bg-white:focus-within {
+  background-color: #131c2e !important;
+  border-color: #6366f1 !important;
 }
 
 html.dark select option {
-  background-color: #121826 !important;
+  background-color: #101726 !important;
   color: #f8fafc !important;
 }
 
 html.dark input::placeholder,
-html.dark textarea::placeholder {
+html.dark textarea::placeholder,
+html.dark .placeholder\:text-slate-400,
+html.dark .placeholder-slate-400,
+html.dark .placeholder-slate-500 {
   color: #64748b !important;
 }
 
-/* Backdrop Blur Overlays for Modals */
-html.dark .bg-slate-900\/40,
-html.dark .bg-slate-900\/50,
-html.dark .bg-slate-900\/60 {
-  background-color: rgba(2, 6, 23, 0.8) !important;
+html.dark input:disabled,
+html.dark select:disabled,
+html.dark textarea:disabled,
+html.dark .disabled\:bg-slate-100,
+html.dark .disabled\:bg-slate-300 {
+  background-color: #111724 !important;
+  color: #64748b !important;
+  opacity: 0.65 !important;
 }
 
-/* Interactive Card Hover, Active & Shadows in Dark Mode */
+html.dark input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.85) hue-rotate(180deg) !important;
+  cursor: pointer;
+}
+
+/* 8. Interactive Card & Button Hover States (NO WHITE FLASHES) */
 html.dark .interactive-card:hover {
-  background-color: #172033 !important;
+  background-color: #151f32 !important;
+  border-color: #2d3c58 !important;
 }
 
 html.dark .hover\:bg-slate-50:hover,
-html.dark .hover\:bg-slate-100:hover,
 html.dark .hover\:bg-slate-50\/50:hover,
-html.dark .hover\:bg-slate-50\/80:hover {
-  background-color: #1a2438 !important;
+html.dark .hover\:bg-slate-50\/80:hover,
+html.dark .hover\:bg-slate-50\/90:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-100\/50:hover,
+html.dark .group:hover .group-hover\:bg-slate-50 {
+  background-color: #182338 !important;
 }
 
-html.dark .hover\:bg-slate-200:hover {
-  background-color: #243048 !important;
+html.dark .hover\:bg-slate-200:hover,
+html.dark .hover\:bg-slate-200\/50:hover {
+  background-color: #22304d !important;
+}
+
+html.dark .hover\:bg-slate-300:hover {
+  background-color: #2b3d60 !important;
 }
 
 html.dark .active\:bg-slate-50:active,
 html.dark .active\:bg-slate-100:active {
-  background-color: #1a2438 !important;
+  background-color: #141c2c !important;
 }
 
-html.dark .shadow-sm,
-html.dark .shadow-md,
-html.dark .shadow-lg,
-html.dark .shadow-xl {
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5) !important;
+/* Buttons with white or light slate backgrounds */
+html.dark button.bg-white,
+html.dark a.bg-white,
+html.dark .bg-white.border.border-slate-200 {
+  background-color: #151f32 !important;
+  color: #f1f5f9 !important;
+  border-color: #243048 !important;
 }
 
-/* Themed card backgrounds & colored pills in Dark Mode */
-/* 1. Emerald / Cash / Inflows */
+html.dark button.bg-white:hover,
+html.dark a.bg-white:hover {
+  background-color: #1c2842 !important;
+}
+
+html.dark button.bg-slate-100,
+html.dark button.bg-slate-200 {
+  background-color: #1c2840 !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark button.bg-slate-100:hover,
+html.dark button.bg-slate-200:hover {
+  background-color: #243452 !important;
+}
+
+/* 9. Backdrop Blur Overlays & Modals */
+html.dark .fixed.inset-0.bg-slate-900\/50,
+html.dark .fixed.inset-0.bg-slate-900\/40,
+html.dark .fixed.inset-0.bg-slate-900\/60,
+html.dark .bg-slate-900\/40,
+html.dark .bg-slate-900\/50,
+html.dark .bg-slate-900\/60 {
+  background-color: rgba(2, 6, 23, 0.8) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+html.dark [role="dialog"],
+html.dark .fixed.inset-0 .bg-white,
+html.dark .fixed.inset-0 .bg-slate-50 {
+  background-color: #101726 !important;
+  border-color: #1e293b !important;
+  color: #f8fafc !important;
+}
+
+/* Modal Headers & Footers */
+html.dark .border-b.border-slate-100.bg-slate-50\/90,
+html.dark .border-b.border-slate-200.bg-white,
+html.dark .border-t.border-slate-100.bg-slate-50,
+html.dark .border-t.border-slate-200.bg-slate-50 {
+  background-color: #0d1320 !important;
+  border-color: #1e293b !important;
+}
+
+/* 10. Tables & Grids */
+html.dark table {
+  color: #cbd5e1 !important;
+}
+
+html.dark thead,
+html.dark thead tr,
+html.dark th {
+  background-color: #0c121e !important;
+  color: #94a3b8 !important;
+  border-color: #1e293b !important;
+}
+
+html.dark tbody tr:hover td,
+html.dark tbody tr.hover\:bg-slate-50\/80:hover {
+  background-color: #172236 !important;
+}
+
+html.dark td {
+  border-color: #1e293b !important;
+}
+
+/* 11. Themed Accent Cards & Badges (Luminous, Accessible, Premium Dark Accents) */
+/* Emerald (Cash, Inflows, Profit, Received, Paid) */
 html.dark .bg-emerald-50,
 html.dark .bg-emerald-50\/20,
 html.dark .bg-emerald-50\/30,
 html.dark .bg-emerald-50\/50,
-html.dark .bg-emerald-50\/70 {
-  background-color: rgba(6, 78, 59, 0.22) !important;
-  border-color: rgba(16, 185, 129, 0.3) !important;
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/80,
+html.dark .bg-emerald-100,
+html.dark .bg-emerald-100\/50,
+html.dark .bg-emerald-100\/70,
+html.dark .bg-emerald-200\/70 {
+  background-color: rgba(6, 78, 59, 0.32) !important;
+  border-color: rgba(16, 185, 129, 0.36) !important;
+}
+html.dark .hover\:bg-emerald-50:hover,
+html.dark .hover\:bg-emerald-100:hover,
+html.dark .hover\:bg-emerald-100\/40:hover {
+  background-color: rgba(6, 78, 59, 0.48) !important;
+}
+html.dark .border-emerald-100,
+html.dark .border-emerald-200,
+html.dark .border-emerald-200\/50,
+html.dark .border-emerald-200\/60,
+html.dark .border-emerald-200\/70,
+html.dark .border-emerald-200\/80,
+html.dark .border-emerald-200\/90,
+html.dark .border-emerald-300 {
+  border-color: rgba(16, 185, 129, 0.36) !important;
 }
 html.dark .text-emerald-600,
 html.dark .text-emerald-700,
@@ -315,14 +508,26 @@ html.dark .text-emerald-950 {
   color: #34d399 !important;
 }
 
-/* 2. Blue / Bank */
+/* Blue (Bank, Transfers, Advances) */
 html.dark .bg-blue-50,
 html.dark .bg-blue-50\/20,
 html.dark .bg-blue-50\/30,
+html.dark .bg-blue-50\/40,
 html.dark .bg-blue-50\/50,
-html.dark .bg-blue-50\/70 {
-  background-color: rgba(30, 58, 138, 0.22) !important;
-  border-color: rgba(59, 130, 246, 0.3) !important;
+html.dark .bg-blue-50\/70,
+html.dark .bg-blue-100,
+html.dark .bg-blue-100\/50 {
+  background-color: rgba(30, 58, 138, 0.32) !important;
+  border-color: rgba(59, 130, 246, 0.36) !important;
+}
+html.dark .hover\:bg-blue-50:hover,
+html.dark .hover\:bg-blue-100:hover {
+  background-color: rgba(30, 58, 138, 0.48) !important;
+}
+html.dark .border-blue-100,
+html.dark .border-blue-200,
+html.dark .border-blue-300 {
+  border-color: rgba(59, 130, 246, 0.36) !important;
 }
 html.dark .text-blue-600,
 html.dark .text-blue-700,
@@ -332,68 +537,163 @@ html.dark .text-blue-950 {
   color: #60a5fa !important;
 }
 
-/* 3. Purple / Indigo / Loan Agent */
+/* Indigo (Primary, Inventory, Cars, Brand) */
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/20,
+html.dark .bg-indigo-50\/30,
+html.dark .bg-indigo-50\/50,
+html.dark .bg-indigo-50\/60,
+html.dark .bg-indigo-50\/70,
+html.dark .bg-indigo-50\/80,
+html.dark .bg-indigo-100,
+html.dark .bg-indigo-100\/50 {
+  background-color: rgba(67, 56, 202, 0.3) !important;
+  border-color: rgba(99, 102, 241, 0.36) !important;
+}
+html.dark .hover\:bg-indigo-50:hover,
+html.dark .hover\:bg-indigo-50\/30:hover,
+html.dark .hover\:bg-indigo-50\/40:hover,
+html.dark .hover\:bg-indigo-100:hover,
+html.dark .hover\:bg-indigo-100\/80:hover,
+html.dark .hover\:bg-indigo-200:hover {
+  background-color: rgba(67, 56, 202, 0.45) !important;
+}
+html.dark .border-indigo-100,
+html.dark .border-indigo-100\/80,
+html.dark .border-indigo-200,
+html.dark .border-indigo-200\/50,
+html.dark .border-indigo-200\/80,
+html.dark .border-indigo-300 {
+  border-color: rgba(99, 102, 241, 0.36) !important;
+}
+html.dark .text-indigo-600,
+html.dark .text-indigo-700,
+html.dark .text-indigo-800,
+html.dark .text-indigo-900,
+html.dark .text-indigo-950 {
+  color: #818cf8 !important;
+}
+
+/* Purple (Loan Agent, DSA, Commissions) */
 html.dark .bg-purple-50,
 html.dark .bg-purple-50\/20,
 html.dark .bg-purple-50\/30,
 html.dark .bg-purple-50\/40,
 html.dark .bg-purple-50\/50,
-html.dark .bg-indigo-50,
-html.dark .bg-indigo-50\/20,
-html.dark .bg-indigo-50\/50,
-html.dark .bg-indigo-50\/60 {
-  background-color: rgba(88, 28, 135, 0.22) !important;
-  border-color: rgba(168, 85, 247, 0.3) !important;
+html.dark .bg-purple-50\/60,
+html.dark .bg-purple-100 {
+  background-color: rgba(88, 28, 135, 0.32) !important;
+  border-color: rgba(168, 85, 247, 0.36) !important;
+}
+html.dark .hover\:bg-purple-50:hover,
+html.dark .hover\:bg-purple-100:hover,
+html.dark .hover\:bg-purple-100\/50:hover,
+html.dark .hover\:bg-purple-200:hover {
+  background-color: rgba(88, 28, 135, 0.48) !important;
+}
+html.dark .border-purple-100,
+html.dark .border-purple-100\/60,
+html.dark .border-purple-200,
+html.dark .border-purple-200\/50,
+html.dark .border-purple-200\/90,
+html.dark .border-purple-300 {
+  border-color: rgba(168, 85, 247, 0.36) !important;
 }
 html.dark .text-purple-600,
 html.dark .text-purple-700,
 html.dark .text-purple-800,
 html.dark .text-purple-900,
-html.dark .text-indigo-600,
-html.dark .text-indigo-700,
-html.dark .text-indigo-800,
-html.dark .text-indigo-900 {
+html.dark .text-purple-950 {
   color: #c084fc !important;
 }
 
-/* 4. Amber / Yellow / Market */
+/* Amber / Yellow (Market Place, Pending, Caution) */
 html.dark .bg-amber-50,
 html.dark .bg-amber-50\/20,
 html.dark .bg-amber-50\/30,
-html.dark .bg-amber-50\/50 {
-  background-color: rgba(120, 53, 15, 0.22) !important;
-  border-color: rgba(245, 158, 11, 0.3) !important;
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/80,
+html.dark .bg-amber-100,
+html.dark .bg-amber-100\/50,
+html.dark .bg-amber-200\/50 {
+  background-color: rgba(120, 53, 15, 0.32) !important;
+  border-color: rgba(245, 158, 11, 0.36) !important;
+}
+html.dark .hover\:bg-amber-50:hover,
+html.dark .hover\:bg-amber-100:hover,
+html.dark .hover\:bg-amber-100\/50:hover,
+html.dark .hover\:bg-amber-200:hover {
+  background-color: rgba(120, 53, 15, 0.48) !important;
+}
+html.dark .border-amber-100,
+html.dark .border-amber-200,
+html.dark .border-amber-200\/40,
+html.dark .border-amber-200\/50,
+html.dark .border-amber-200\/60,
+html.dark .border-amber-300 {
+  border-color: rgba(245, 158, 11, 0.36) !important;
 }
 html.dark .text-amber-600,
+html.dark .text-amber-600\/70,
+html.dark .text-amber-600\/80,
 html.dark .text-amber-700,
+html.dark .text-amber-700\/80,
 html.dark .text-amber-800,
-html.dark .text-amber-900 {
+html.dark .text-amber-900,
+html.dark .text-amber-950 {
   color: #fbbf24 !important;
 }
 
-/* 5. Red / Rose / Expense / Owed */
+/* Red / Rose (Expense, Outflow, Loss, Owed) */
 html.dark .bg-red-50,
 html.dark .bg-red-50\/20,
+html.dark .bg-red-50\/30,
 html.dark .bg-red-50\/50,
+html.dark .bg-red-100,
 html.dark .bg-rose-50,
-html.dark .bg-rose-50\/50 {
-  background-color: rgba(136, 19, 55, 0.22) !important;
-  border-color: rgba(239, 68, 68, 0.3) !important;
+html.dark .bg-rose-50\/20,
+html.dark .bg-rose-50\/50,
+html.dark .bg-rose-50\/70,
+html.dark .bg-rose-100,
+html.dark .bg-rose-100\/50 {
+  background-color: rgba(136, 19, 55, 0.32) !important;
+  border-color: rgba(239, 68, 68, 0.36) !important;
+}
+html.dark .hover\:bg-red-50:hover,
+html.dark .hover\:bg-red-100:hover,
+html.dark .hover\:bg-rose-100:hover {
+  background-color: rgba(136, 19, 55, 0.48) !important;
+}
+html.dark .border-red-100,
+html.dark .border-red-200,
+html.dark .border-red-200\/50,
+html.dark .border-red-300,
+html.dark .border-rose-100,
+html.dark .border-rose-200 {
+  border-color: rgba(239, 68, 68, 0.36) !important;
 }
 html.dark .text-red-600,
 html.dark .text-red-700,
 html.dark .text-red-800,
+html.dark .text-red-900,
+html.dark .text-red-950,
 html.dark .text-rose-600,
 html.dark .text-rose-700,
-html.dark .text-rose-800 {
+html.dark .text-rose-800,
+html.dark .text-rose-900,
+html.dark .text-rose-950 {
   color: #f87171 !important;
 }
 
-/* 6. Pink / Staff */
+/* Pink (Staff, Payroll) */
 html.dark .bg-pink-50,
 html.dark .bg-pink-50\/30 {
-  background-color: rgba(131, 24, 67, 0.22) !important;
-  border-color: rgba(236, 72, 153, 0.3) !important;
+  background-color: rgba(131, 24, 67, 0.32) !important;
+  border-color: rgba(236, 72, 153, 0.36) !important;
+}
+html.dark .border-pink-200 {
+  border-color: rgba(236, 72, 153, 0.36) !important;
 }
 html.dark .text-pink-600,
 html.dark .text-pink-700,
@@ -401,11 +701,19 @@ html.dark .text-pink-800 {
   color: #f472b6 !important;
 }
 
-/* 7. Teal / Partner */
+/* Teal (Partner, Investor) */
 html.dark .bg-teal-50,
+html.dark .bg-teal-50\/30,
 html.dark .bg-teal-50\/50 {
-  background-color: rgba(19, 78, 74, 0.22) !important;
-  border-color: rgba(20, 184, 166, 0.3) !important;
+  background-color: rgba(19, 78, 74, 0.32) !important;
+  border-color: rgba(20, 184, 166, 0.36) !important;
+}
+html.dark .hover\:bg-teal-50:hover,
+html.dark .hover\:bg-teal-100:hover {
+  background-color: rgba(19, 78, 74, 0.48) !important;
+}
+html.dark .border-teal-100 {
+  border-color: rgba(20, 184, 166, 0.36) !important;
 }
 html.dark .text-teal-600,
 html.dark .text-teal-700,
@@ -413,9 +721,50 @@ html.dark .text-teal-800 {
   color: #2dd4bf !important;
 }
 
-/* Dark mode scrollbars */
+/* Orange & Sky Badges */
+html.dark .bg-orange-50,
+html.dark .bg-orange-100 {
+  background-color: rgba(154, 52, 18, 0.32) !important;
+  border-color: rgba(249, 115, 22, 0.36) !important;
+}
+html.dark .border-orange-100,
+html.dark .border-orange-200 {
+  border-color: rgba(249, 115, 22, 0.36) !important;
+}
+html.dark .text-orange-600,
+html.dark .text-orange-700,
+html.dark .text-orange-800 {
+  color: #fb923c !important;
+}
+html.dark .bg-sky-50 {
+  background-color: rgba(12, 74, 110, 0.32) !important;
+  border-color: rgba(14, 165, 233, 0.36) !important;
+}
+html.dark .border-sky-200 {
+  border-color: rgba(14, 165, 233, 0.36) !important;
+}
+
+/* 12. Shadows & Ambient Elevation in Dark Mode */
+html.dark .shadow-xs,
+html.dark .shadow-sm,
+html.dark .shadow-md,
+html.dark .shadow-lg,
+html.dark .shadow-xl,
+html.dark .shadow-2xl {
+  box-shadow: 0 4px 24px -2px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* 13. Dark Mode Scrollbars */
+html.dark ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+html.dark ::-webkit-scrollbar-track {
+  background: #080c15 !important;
+}
 html.dark ::-webkit-scrollbar-thumb {
   background: #243048 !important;
+  border-radius: 4px;
 }
 html.dark ::-webkit-scrollbar-thumb:hover {
   background: #334155 !important;

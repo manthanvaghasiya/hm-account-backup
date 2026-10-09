@@ -363,7 +363,7 @@ export async function addVehicle(formData) {
               data: {
                 date: purchaseDate,
                 transactionMode: isInternal ? (p.agentPaymentMode || 'CASH') : p.mode,
-                type: isInternal ? 'CREDIT' : 'DEBIT', // Agent pays on our behalf -> We owe them more / they owe us less (CREDIT). Firm pays -> Firm balance decreases (DEBIT)
+                type: 'DEBIT', // Money paid out towards vehicle purchase reduces account balance
                 amount: p.amount,
                 accountId: p.accountId,
                 category: 'VEHICLE_PURCHASE',
@@ -556,7 +556,7 @@ export async function payVehiclePendingBalance(formData) {
         data: {
           date: new Date(),
           transactionMode: sourceAcc.type === 'BANK' ? 'BANK' : 'CASH',
-          type: isAgent ? 'CREDIT' : 'DEBIT', // If agent pays, we owe them more (Credit). If firm pays, cash goes down (Debit).
+          type: 'DEBIT', // Paying towards pending udhari reduces account balance (Cash/Bank goes down, or Agent balance reduces)
           amount,
           accountId: sourceAccountId,
           category: 'VEHICLE_PURCHASE',

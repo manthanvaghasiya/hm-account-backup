@@ -34,10 +34,12 @@ export function classifyVehicleTransaction(t) {
   if (category === 'VEHICLE_PURCHASE') {
     // A BANK or CASH account must NEVER be treated as a Pending Udhari payable ledger
     const isBankOrCash = t.account && (t.account.type === 'BANK' || t.account.type === 'CASH');
-    if (!isBankOrCash && ((mode === 'PENDING' && type === 'CREDIT') || (type === 'CREDIT' && (desc.includes('pending udhari') || desc.includes('legacy pending udhari'))))) {
+    const isPaid = desc.includes('paid pending udhari') || desc.includes('paid udhari') || desc.includes('from partner capital');
+
+    if (!isBankOrCash && !isPaid && ((mode === 'PENDING' && type === 'CREDIT') || (type === 'CREDIT' && (desc.includes('pending udhari') || desc.includes('legacy pending udhari'))))) {
       result.purchasePriceDelta = amt;
       result.purchasePendingDelta = amt;
-    } else if (type === 'DEBIT' && (desc.includes('paid pending udhari') || desc.includes('paid udhari') || desc.includes('from partner capital'))) {
+    } else if (isPaid) {
       result.purchasePendingDelta = -amt;
     } else if (type === 'DEBIT') {
       result.purchasePriceDelta = amt;
@@ -106,10 +108,12 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
   // Check if an authentic udhari transaction exists in transactions (on non-bank/cash account)
   const hasUdhariTx = txs.some(t => {
     const isBankOrCash = t.account && (t.account.type === 'BANK' || t.account.type === 'CASH');
-    return !isBankOrCash && (
+    const desc = (t.description || '').toLowerCase();
+    const isPaid = desc.includes('paid');
+    return !isBankOrCash && !isPaid && (
       t.category === 'VEHICLE_PURCHASE' && 
       t.type === 'CREDIT' && 
-      (t.transactionMode === 'PENDING' || (t.description || '').toLowerCase().includes('pending udhari'))
+      (t.transactionMode === 'PENDING' || desc.includes('pending udhari'))
     );
   });
 

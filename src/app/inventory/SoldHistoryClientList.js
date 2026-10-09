@@ -66,7 +66,7 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
 
               {(car.salePendingBalance > 0 || (!car.isLegacy && car.purchasePendingBalance > 0)) && (
                 <div className="col-span-2 flex flex-col gap-1 mt-1">
-                  {car.salePendingBalance > 0 && car.receivableAccount && (
+                  {car.salePendingBalance > 0 && (
                     <div className="text-[10px] font-bold text-amber-700 flex items-center justify-between bg-amber-50 px-2 py-1 rounded">
                       <span>{car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}</span>
                       <span>₹{car.salePendingBalance.toLocaleString('en-IN')}</span>
@@ -118,9 +118,9 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
                         {car.customerMobile && <span>{car.customerMobile}</span>}
                       </div>
                     )}
-                    {car.salePendingBalance > 0 && car.receivableAccount && (
+                    {car.salePendingBalance > 0 && (
                       <div className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200/50 px-2 py-0.5 rounded w-max">
-                        {['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}: ₹{car.salePendingBalance.toLocaleString('en-IN')} ({car.receivableAccount.name})
+                        {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}: ₹{car.salePendingBalance.toLocaleString('en-IN')} {car.receivableAccount ? `(${car.receivableAccount.name})` : ''}
                       </div>
                     )}
                     {(!car.isLegacy && car.purchasePendingBalance > 0) && (

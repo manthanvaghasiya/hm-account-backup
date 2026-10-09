@@ -148,14 +148,21 @@ export async function receiveAgentCarPayment(formData) {
 
     const vehicleId = formData.get('vehicleId');
     const agentAccountId = formData.get('agentAccountId');
+    const isDirectCustomer = formData.get('isDirectCustomer') === 'true' || !agentAccountId || agentAccountId === 'DIRECT_CUSTOMER';
+    const customerName = formData.get('customerName')?.toString().trim();
+    const customerMobile = formData.get('customerMobile')?.toString().trim();
     const ledgerAccountId = formData.get('ledgerAccountId');
     const rawAmount = formData.get('amount')?.toString().replace(/,/g, '') || '0';
     const amount = Math.round(parseFloat(rawAmount) * 100) / 100 || 0;
     const dateStr = formData.get('date');
-    const description = formData.get('description');
+    const description = formData.get('description')?.toString().trim();
     
-    if (amount <= 0 || !agentAccountId || !ledgerAccountId) {
-      return { success: false, error: 'Invalid input parameters.' };
+    if (amount <= 0 || !ledgerAccountId) {
+      return { success: false, error: 'Please enter a valid amount and destination account.' };
+    }
+
+    if (!isDirectCustomer && (!agentAccountId || agentAccountId === 'DIRECT_CUSTOMER')) {
+      return { success: false, error: 'Please select a valid person or party account.' };
     }
 
     const date = new Date(dateStr || Date.now());
@@ -166,7 +173,10 @@ export async function receiveAgentCarPayment(formData) {
       
       // 1. Fetch Vehicle and Update Pending Balance
       if (vehicleId) {
-        vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
+        vehicle = await tx.vehicle.findUnique({ 
+          where: { id: vehicleId },
+          include: { receivableAccount: true }
+        });
         if (vehicle) {
           vehicleDetails = ` (Ref: ${vehicle.make} ${vehicle.model} ${vehicle.registration || 'UNREG'})`;
           await tx.vehicle.update({
@@ -178,43 +188,67 @@ export async function receiveAgentCarPayment(formData) {
         }
       }
 
-      // 2. Credit Cash/Bank Account (Money In)
+      // 2. Destination Cash/Bank Account (Money In)
       const ledgerAcc = await tx.account.findUnique({ where: { id: ledgerAccountId } });
-      const agentAcc = await tx.account.findUnique({ where: { id: agentAccountId } });
-      
-      if (ledgerAcc) {
-        const finalDescription = vehicle
-          ? `Received Pending Payment for ${vehicle.make} ${vehicle.model} - Settled by ${agentAcc?.name || 'Agent'}`
-          : (description 
-            ? `${description} - ${agentAcc?.name || 'Agent'}${vehicleDetails}`
-            : `Payment Settled by ${agentAcc?.name || 'Agent'}${vehicleDetails}`);
+      if (!ledgerAcc) throw new Error('Destination Cash/Bank account not found.');
 
+      const agentAcc = (!isDirectCustomer && agentAccountId && agentAccountId !== 'DIRECT_CUSTOMER')
+        ? await tx.account.findUnique({ where: { id: agentAccountId } })
+        : null;
+
+      const payerName = isDirectCustomer
+        ? (customerName || vehicle?.customerName || 'Direct Customer')
+        : (agentAcc?.name || 'Party');
+
+      const finalDescription = vehicle
+        ? `Received Pending Payment for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'UNREG'}) - Settled by ${payerName}${description ? ` (${description})` : ''}`
+        : (description 
+          ? `Received Pending Car Payment - ${payerName}${vehicleDetails}${description ? ` - ${description}` : ''}`
+          : `Received Pending Car Payment - ${payerName}${vehicleDetails}`);
+
+      // Transaction into Cash/Bank
+      // Note: Category is 'VEHICLE_SALE' so it NEVER inflates Operating Income / Monthly Profit!
+      await tx.transaction.create({
+        data: {
+          date,
+          transactionMode: ledgerAcc.type === 'BANK' ? 'BANK' : 'CASH',
+          type: 'CREDIT',
+          amount,
+          accountId: ledgerAccountId,
+          category: 'VEHICLE_SALE',
+          referenceId: vehicle ? vehicle.id : (agentAcc ? agentAcc.id : null),
+          description: finalDescription
+        }
+      });
+
+      // 3. If Direct Customer, check if the vehicle had a linked customer/receivable account (e.g. Ughrani Customer)
+      if (isDirectCustomer) {
+        if (vehicle?.receivableAccountId) {
+          await tx.transaction.create({
+            data: {
+              date,
+              transactionMode: ledgerAcc.type === 'BANK' ? 'BANK' : 'CASH',
+              type: 'CREDIT',
+              amount,
+              accountId: vehicle.receivableAccountId,
+              category: 'VEHICLE_SALE',
+              referenceId: vehicle.id,
+              description: `Auto-Entry: Customer Payment Settled for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'UNREG'})`
+            }
+          });
+        }
+      } else if (agentAcc) {
+        // 4. Credit Agent/Uchak/Staff Account (Settle their balance)
+        const isStaff = agentAcc.type === 'STAFF';
         await tx.transaction.create({
           data: {
             date,
             transactionMode: ledgerAcc.type === 'BANK' ? 'BANK' : 'CASH',
             type: 'CREDIT',
             amount,
-            accountId: ledgerAccountId,
-            category: vehicle ? 'VEHICLE_SALE' : 'INTERNAL_TRANSFER',
-            referenceId: vehicle ? vehicle.id : agentAccountId,
-            description: finalDescription
-          }
-        });
-      }
-
-      // 3. Credit Agent/Uchak Account (Settle their balance)
-      if (agentAcc) {
-        const isStaff = agentAcc.type === 'STAFF';
-        await tx.transaction.create({
-          data: {
-            date,
-            transactionMode: ledgerAcc ? (ledgerAcc.type === 'BANK' ? 'BANK' : 'CASH') : 'CASH',
-            type: 'CREDIT',
-            amount,
-            accountId: agentAccountId,
-            category: isStaff ? 'UPAD_REPAYMENT' : (vehicle ? 'VEHICLE_SALE' : 'INTERNAL_TRANSFER'),
-            referenceId: vehicle ? null : ledgerAccountId,
+            accountId: agentAcc.id,
+            category: isStaff ? 'UPAD_REPAYMENT' : 'VEHICLE_SALE',
+            referenceId: vehicle ? vehicle.id : null,
             description: isStaff 
               ? `Payment Received (Money In) - ${description || ''}`
               : `Auto-Entry: Agent Car Payment Settled - ${description || 'Money Received'}${vehicleDetails}`
@@ -222,7 +256,7 @@ export async function receiveAgentCarPayment(formData) {
         });
       }
 
-      // 4. Keep vehicle financials perfectly in sync
+      // 5. Keep vehicle financials perfectly in sync
       if (vehicle) {
         await syncVehicleState(tx, vehicle.id);
       }
@@ -238,7 +272,7 @@ export async function receiveAgentCarPayment(formData) {
     return { success: true };
   } catch (error) {
     console.error('Failed to receive agent payment:', error);
-    return { success: false, error: 'Failed to record agent payment.' };
+    return { success: false, error: error.message || 'Failed to record agent payment.' };
   }
 }
 

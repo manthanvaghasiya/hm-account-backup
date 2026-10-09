@@ -24,12 +24,29 @@ export default async function AccountsPage() {
   const { accounts } = await getAccountBalances(year, month);
 
   const rawVehicles = await prisma.vehicle.findMany({
-    where: { status: 'SOLD', salePendingBalance: { gt: 0 } },
-    select: { id: true, make: true, model: true, registration: true, salePendingBalance: true, receivableAccountId: true }
+    where: { status: 'SOLD' },
+    select: {
+      id: true,
+      make: true,
+      model: true,
+      registration: true,
+      salePendingBalance: true,
+      receivableAccountId: true,
+      receivableAccount: { select: { id: true, name: true, type: true } },
+      customerName: true,
+      customerMobile: true,
+      salePrice: true,
+      saleDate: true
+    },
+    orderBy: [
+      { salePendingBalance: 'desc' },
+      { saleDate: 'desc' }
+    ]
   });
   const vehicles = rawVehicles.map(v => ({
     ...v,
-    salePendingBalance: Number(v.salePendingBalance)
+    salePendingBalance: Number(v.salePendingBalance || 0),
+    salePrice: Number(v.salePrice || 0)
   }));
 
   const cashAccounts = accounts?.filter(a => a.type === 'CASH') || [];
@@ -60,7 +77,7 @@ export default async function AccountsPage() {
         <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 md:overflow-visible shrink-0 no-scrollbar">
 
           <AgentPaymentModal 
-            agentAccounts={[...agentAccounts, ...uchakAccounts, ...staffAccounts]} 
+            agentAccounts={[...agentAccounts, ...ughraniAccounts, ...uchakAccounts, ...staffAccounts]} 
             ledgerAccounts={[...cashAccounts, ...bankAccounts]} 
             vehicles={vehicles} 
           />

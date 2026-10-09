@@ -286,13 +286,9 @@ function AccountCard({ account, colorClass, creditLabel, debitLabel, balanceLogi
         <div className="flex justify-between items-center mb-2.5 border-b border-black/5 pb-2 gap-2">
           <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
             <strong className="text-sm sm:text-[15px] font-black tracking-tight truncate" title={account.name}>{account.name}</strong>
-            {(account.type === 'DSA_AGENT' || account.type === 'FINANCIER') ? (
+            {(account.type === 'DSA_AGENT' || account.type === 'FINANCIER') && (
               <EditAccountPhoneModal accountId={account.id} accountName={account.name} currentPhone={account.phone} />
-            ) : account.phone ? (
-              <span className="text-[10px] font-bold text-slate-600 bg-white/80 px-1.5 py-0.5 rounded-md border border-slate-200/80 shrink-0" title={`Mobile: ${account.phone}`}>
-                📞 {account.phone}
-              </span>
-            ) : null}
+            )}
           </div>
           <div className="shrink-0">
             <DeleteAccountButton accountId={account.id} accountName={account.name} />
@@ -366,11 +362,6 @@ function CompactAccountCard({ account, colorClass, balanceLogic }) {
         <div className="flex flex-col gap-0.5 min-w-0 flex-1">
           <div className="flex items-center gap-1.5 flex-wrap">
             <strong className="text-xs sm:text-[14px] font-black tracking-tight m-0 leading-tight truncate" title={account.name}>{account.name}</strong>
-            {account.phone && (
-              <span className="text-[9px] font-semibold text-slate-500 bg-white/70 px-1 rounded border border-black/5 shrink-0">
-                📞 {account.phone}
-              </span>
-            )}
           </div>
           {account.openingBalance > 0 ? (
              <span className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase tracking-wider leading-none mt-1 truncate">Opening: ₹{account.openingBalance.toLocaleString('en-IN')}</span>

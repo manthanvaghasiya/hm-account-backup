@@ -64,12 +64,14 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                   <h2 className="text-xl font-bold text-slate-800 m-0">
                     {account.name} {filterVehicle ? `(${filterVehicle.make} ${filterVehicle.model} - ${filterVehicle.registration})` : 'Ledger'}
                   </h2>
-                  <EditAccountPhoneModal
-                    accountId={account.id}
-                    accountName={account.name}
-                    currentPhone={accountPhone}
-                    buttonStyle="header"
-                  />
+                  {(account.type === 'DSA_AGENT' || account.type === 'FINANCIER') && (
+                    <EditAccountPhoneModal
+                      accountId={account.id}
+                      accountName={account.name}
+                      currentPhone={accountPhone}
+                      buttonStyle="header"
+                    />
+                  )}
                 </div>
                 {!filterVehicle && (
                   <p className="text-sm font-medium text-slate-500 m-0 mt-1">

@@ -14,7 +14,9 @@ import {
   Receipt,
   Save,
   CheckCircle2,
-  ExternalLink
+  ExternalLink,
+  CarFront,
+  Building2
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { updateAccountPhone } from '@/actions/accounts';
@@ -55,12 +57,20 @@ export default function TransactionReceiptModal({
     paymentAccountName = '',
     description = '',
     vehicleInfo = '',
-    currentBalance = null
+    currentBalance = null,
+    // Loan Agent Booking Voucher fields:
+    isLoanBooking = false,
+    salePrice = 0,
+    downPayment = 0,
+    customerName = '',
+    customerMobile = ''
   } = receiptData;
 
   const isIncoming = type === 'CREDIT' || type === 'INCOMING';
   const numericAmount = Math.abs(Number(amount) || 0);
   const formattedAmount = numericAmount.toLocaleString('en-IN');
+  const formattedSalePrice = Number(salePrice || 0).toLocaleString('en-IN');
+  const formattedDownPayment = Number(downPayment || 0).toLocaleString('en-IN');
 
   const d = new Date(date);
   const formattedDate = !isNaN(d.getTime())
@@ -72,43 +82,65 @@ export default function TransactionReceiptModal({
   const cleanPhone = (phone || '').replace(/[^\d]/g, '');
   const targetPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
-  // Build Gujarati & English Bilingual Message
-  const transactionTitle = isIncoming
-    ? 'રકમ જમા મળી / ઉધાર લીધા (Payment Received)'
-    : 'રકમ ચૂકવી / ઉધાર આપ્યા (Payment / Advance Given)';
+  let messageLines;
 
-  const modeText = transactionMode === 'BANK' 
-    ? (paymentAccountName ? `Bank (${paymentAccountName})` : 'Bank Transfer / UPI')
-    : 'Cash (રોકડ)';
+  if (isLoanBooking) {
+    // Dedicated Car Loan Booking Voucher for DSA / Loan Agent
+    messageLines = [
+      '🚗 *HARIRAM MOTORS - કાર લોન ફાઈલ પુષ્ટિ* 🚗',
+      '━━━━━━━━━━━━━━━━━━━━',
+      `👤 *લોન એજન્ટ (DSA)*: ${partyName}`,
+      `🚘 *ગાડી*: ${vehicleInfo || 'Car'}`,
+      `👤 *ગ્રાહક (Buyer)*: ${customerName || 'N/A'}${customerMobile ? ` (${customerMobile})` : ''}`,
+      `📅 *તારીખ*: ${formattedDate}`,
+      `💰 *ગાડીની કિંમત*: ₹${formattedSalePrice}`,
+      `💵 *ડાઉન પેમેન્ટ મળેલ*: ₹${formattedDownPayment}`,
+      `🏦 *બાકી લોન રકમ*: ₹${formattedAmount}`,
+      '━━━━━━━━━━━━━━━━━━━━',
+      `ઉપરોક્ત ગાડીનું વેચાણ થયેલ છે અને બાકી લોન રકમ ₹${formattedAmount} આપના ખાતામાં નોંધાયેલ છે.`,
+      `કૃપા કરીને લોન મંજૂર કરાવી રકમ જમા કરવા વિનંતી.`,
+      'આભાર!',
+      '*- Hariram Motors*'
+    ];
+  } else {
+    // Build Gujarati & English Bilingual Message for standard receipts
+    const transactionTitle = isIncoming
+      ? 'રકમ જમા મળી / ઉધાર લીધા (Payment Received)'
+      : 'રકમ ચૂકવી / ઉધાર આપ્યા (Payment / Advance Given)';
 
-  let messageLines = [
-    '🚗 *HARIRAM MOTORS - પહોંચ / પાવતી* 🚗',
-    '━━━━━━━━━━━━━━━━━━━━',
-    `👤 *પાર્ટી*: ${partyName}${partyType ? ` (${partyType})` : ''}`,
-    `📅 *તારીખ*: ${formattedDate}`,
-    `📝 *વ્યવહાર*: ${transactionTitle}`,
-    `💰 *રકમ*: ₹${formattedAmount}`,
-    `💳 *ચુકવણી મોડ*: ${modeText}`
-  ];
+    const modeText = transactionMode === 'BANK' 
+      ? (paymentAccountName ? `Bank (${paymentAccountName})` : 'Bank Transfer / UPI')
+      : 'Cash (રોકડ)';
 
-  if (vehicleInfo) {
-    messageLines.push(`🚘 *ગાડી*: ${vehicleInfo}`);
+    messageLines = [
+      '🚗 *HARIRAM MOTORS - પહોંચ / પાવતી* 🚗',
+      '━━━━━━━━━━━━━━━━━━━━',
+      `👤 *પાર્ટી*: ${partyName}${partyType ? ` (${partyType})` : ''}`,
+      `📅 *તારીખ*: ${formattedDate}`,
+      `📝 *વ્યવહાર*: ${transactionTitle}`,
+      `💰 *રકમ*: ₹${formattedAmount}`,
+      `💳 *ચુકવણી મોડ*: ${modeText}`
+    ];
+
+    if (vehicleInfo) {
+      messageLines.push(`🚘 *ગાડી*: ${vehicleInfo}`);
+    }
+
+    if (currentBalance !== null && currentBalance !== undefined) {
+      const balNum = Number(currentBalance);
+      const balFormatted = Math.abs(balNum).toLocaleString('en-IN');
+      const balStatus = balNum > 0 ? 'બાકી લેવાના (Receivable)' : (balNum < 0 ? 'આપવાના બાકી (Payable)' : 'ચુકતે / હિસાબ ક્લીયર (Settled)');
+      messageLines.push(`📊 *નવો બાકી હિસાબ*: ₹${balFormatted} [${balStatus}]`);
+    }
+
+    if (description && description.trim()) {
+      messageLines.push(`ℹ️ *નોંધ*: ${description.trim()}`);
+    }
+
+    messageLines.push('━━━━━━━━━━━━━━━━━━━━');
+    messageLines.push('આપના વ્યવહારની પુષ્ટિ કરવામાં આવી છે. આભાર!');
+    messageLines.push('*- Hariram Motors*');
   }
-
-  if (currentBalance !== null && currentBalance !== undefined) {
-    const balNum = Number(currentBalance);
-    const balFormatted = Math.abs(balNum).toLocaleString('en-IN');
-    const balStatus = balNum > 0 ? 'બાકી લેવાના (Receivable)' : (balNum < 0 ? 'આપવાના બાકી (Payable)' : 'ચુકતે / હિસાબ ક્લીયર (Settled)');
-    messageLines.push(`📊 *નવો બાકી હિસાબ*: ₹${balFormatted} [${balStatus}]`);
-  }
-
-  if (description && description.trim()) {
-    messageLines.push(`ℹ️ *નોંધ*: ${description.trim()}`);
-  }
-
-  messageLines.push('━━━━━━━━━━━━━━━━━━━━');
-  messageLines.push('આપના વ્યવહારની પુષ્ટિ કરવામાં આવી છે. આભાર!');
-  messageLines.push('*- Hariram Motors*');
 
   const receiptMessage = messageLines.join('\n');
 
@@ -191,16 +223,18 @@ export default function TransactionReceiptModal({
         <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/90 backdrop-blur flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-xs ${
-              isIncoming ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
+              isLoanBooking 
+                ? 'bg-amber-100 text-amber-800' 
+                : (isIncoming ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700')
             }`}>
-              <Receipt size={18} />
+              {isLoanBooking ? <CarFront size={18} /> : <Receipt size={18} />}
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 m-0 leading-tight">
-                SMS / WhatsApp Receipt (પાવતી)
+                {isLoanBooking ? 'Loan File Voucher (કાર લોન ફાઈલ પુષ્ટિ)' : 'SMS / WhatsApp Receipt (પાવતી)'}
               </h3>
               <p className="text-[11px] font-medium text-slate-500 m-0">
-                Hariram Motors Confirmation Voucher
+                {isLoanBooking ? 'Hariram Motors DSA Confirmation Voucher' : 'Hariram Motors Confirmation Voucher'}
               </p>
             </div>
           </div>
@@ -219,15 +253,19 @@ export default function TransactionReceiptModal({
           <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Recipient Party</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                  {isLoanBooking ? 'Loan Agent / DSA' : 'Recipient Party'}
+                </span>
                 <span className="text-sm font-black text-slate-900">{partyName}</span>
               </div>
               <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${
-                isIncoming 
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
-                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                isLoanBooking
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : isIncoming 
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                    : 'bg-blue-50 text-blue-700 border-blue-200'
               }`}>
-                {isIncoming ? 'Money Received' : 'Payment Given'}
+                {isLoanBooking ? 'DSA Loan File' : (isIncoming ? 'Money Received' : 'Payment Given')}
               </span>
             </div>
 
@@ -263,34 +301,56 @@ export default function TransactionReceiptModal({
                   setPhone(e.target.value);
                   setPhoneSaved(false);
                 }}
-                placeholder="Enter 10-digit mobile number e.g. 9876543210"
+                placeholder={isLoanBooking ? "Enter DSA agent's 10-digit mobile number" : "Enter 10-digit mobile number e.g. 9876543210"}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white shadow-xs text-slate-900 font-bold text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all placeholder:text-slate-400 placeholder:font-normal"
               />
               {!phone && (
                 <p className="text-[11px] text-amber-600 font-medium m-0 mt-1">
-                  💡 Type mobile number to directly send SMS or WhatsApp to this party.
+                  💡 {isLoanBooking ? 'Type DSA agent mobile number to directly send confirmation on WhatsApp.' : 'Type mobile number to directly send SMS or WhatsApp to this party.'}
                 </p>
               )}
             </div>
+
+            {/* Vehicle & Customer summary for loan bookings */}
+            {isLoanBooking && (
+              <div className="bg-amber-50/60 p-2.5 rounded-lg border border-amber-200/60 flex flex-col gap-1 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Vehicle</span>
+                  <span className="font-bold text-slate-900">{vehicleInfo}</span>
+                </div>
+                {(customerName || customerMobile) && (
+                  <div className="flex items-center justify-between pt-1 border-t border-amber-200/40">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Buyer</span>
+                    <span className="font-semibold text-slate-800">
+                      {customerName} {customerMobile ? `(${customerMobile})` : ''}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Amount Badge Banner */}
           <div className={`p-3.5 rounded-xl border flex items-center justify-between ${
-            isIncoming 
-              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' 
-              : 'bg-blue-50/70 border-blue-200 text-blue-950'
+            isLoanBooking
+              ? 'bg-amber-50/80 border-amber-200 text-amber-950'
+              : (isIncoming 
+                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' 
+                : 'bg-blue-50/70 border-blue-200 text-blue-950')
           }`}>
             <div className="flex items-center gap-3">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                isIncoming 
-                  ? 'bg-emerald-100 border-emerald-300 text-emerald-700' 
-                  : 'bg-blue-100 border-blue-300 text-blue-700'
+                isLoanBooking
+                  ? 'bg-amber-100 border-amber-300 text-amber-700'
+                  : (isIncoming 
+                    ? 'bg-emerald-100 border-emerald-300 text-emerald-700' 
+                    : 'bg-blue-100 border-blue-300 text-blue-700')
               }`}>
-                {isIncoming ? <ArrowDownRight size={22} /> : <ArrowUpRight size={22} />}
+                {isLoanBooking ? <Building2 size={22} /> : (isIncoming ? <ArrowDownRight size={22} /> : <ArrowUpRight size={22} />)}
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider opacity-80 block">
-                  {isIncoming ? 'રકમ જમા (Received)' : 'રકમ ચૂકવી (Given)'}
+                  {isLoanBooking ? 'બાકી લોન રકમ (Pending Loan)' : (isIncoming ? 'રકમ જમા (Received)' : 'રકમ ચૂકવી (Given)')}
                 </span>
                 <span className="text-xl font-black tracking-tight">
                   ₹{formattedAmount}
@@ -298,8 +358,22 @@ export default function TransactionReceiptModal({
               </div>
             </div>
             <div className="text-right">
-              <span className="text-[10px] font-bold uppercase tracking-wider opacity-80 block">Mode</span>
-              <span className="text-xs font-bold">{transactionMode}</span>
+              {isLoanBooking ? (
+                <>
+                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-80 block">Car Price</span>
+                  <span className="text-xs font-black text-slate-800">₹{formattedSalePrice}</span>
+                  {Number(downPayment) > 0 && (
+                    <div className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                      DP: ₹{formattedDownPayment}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-80 block">Mode</span>
+                  <span className="text-xs font-bold">{transactionMode}</span>
+                </>
+              )}
             </div>
           </div>
 
@@ -343,7 +417,7 @@ export default function TransactionReceiptModal({
             className="w-full sm:flex-1 py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
           >
             <span className="text-base">🟢</span>
-            <span>Send WhatsApp</span>
+            <span>{isLoanBooking ? 'Send WhatsApp to DSA' : 'Send WhatsApp'}</span>
           </button>
 
           {/* Send via Direct SMS Button */}

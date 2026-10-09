@@ -3,11 +3,41 @@
 import { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import VehicleDetailsModal from './VehicleDetailsModal';
+import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 
 export default function SoldHistoryClientList({ sold, accounts = [] }) {
   const [selectedCar, setSelectedCar] = useState(null);
   const [page, setPage] = useState(1);
+  const [receiptData, setReceiptData] = useState(null);
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
   const ITEMS_PER_PAGE = 50;
+
+  const handleOpenReceipt = (car) => {
+    const isLoanAgent = car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type);
+    const partyName = car.receivableAccount?.name || car.customerName || 'Direct Customer';
+    const phone = car.receivableAccount?.phone || (!isLoanAgent ? car.customerMobile : '') || '';
+    const salePrice = Number(car.salePrice || 0);
+    const loanAmount = Number(car.salePendingBalance || 0);
+    const downPayment = Math.max(0, salePrice - loanAmount);
+
+    setReceiptData({
+      accountId: car.receivableAccountId,
+      partyName,
+      partyType: isLoanAgent ? (car.receivableAccount?.type === 'FINANCIER' ? 'Financier' : 'Loan Agent / DSA') : 'Customer Account',
+      phone,
+      amount: loanAmount,
+      salePrice,
+      downPayment,
+      customerName: car.customerName,
+      customerMobile: car.customerMobile,
+      date: car.saleDate || new Date(),
+      isLoanBooking: isLoanAgent,
+      vehicleInfo: `${car.make} ${car.model} (${car.registration || 'Unregistered'})`,
+      type: 'DEBIT',
+      description: `Auto-Entry: Pending Receivable from vehicle sale`
+    });
+    setShowReceiptModal(true);
+  };
 
   const paginatedData = sold?.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
   const totalPages = Math.ceil((sold?.length || 0) / ITEMS_PER_PAGE);
@@ -67,9 +97,23 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
               {(car.salePendingBalance > 0 || (!car.isLegacy && car.purchasePendingBalance > 0)) && (
                 <div className="col-span-2 flex flex-col gap-1 mt-1">
                   {car.salePendingBalance > 0 && (
-                    <div className="text-[10px] font-bold text-amber-700 flex items-center justify-between bg-amber-50 px-2 py-1 rounded">
-                      <span>{car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}</span>
-                      <span>₹{car.salePendingBalance.toLocaleString('en-IN')}</span>
+                    <div className="text-[10px] font-bold text-amber-700 flex items-center justify-between bg-amber-50 px-2 py-1.5 rounded">
+                      <div className="flex items-center gap-1">
+                        <span>{car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}:</span>
+                        <span>₹{car.salePendingBalance.toLocaleString('en-IN')}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenReceipt(car);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all"
+                        title="Send WhatsApp Loan Voucher"
+                      >
+                        <span>🟢</span>
+                        <span>WhatsApp DSA</span>
+                      </button>
                     </div>
                   )}
                   {(!car.isLegacy && car.purchasePendingBalance > 0) && (
@@ -119,8 +163,22 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
                       </div>
                     )}
                     {car.salePendingBalance > 0 && (
-                      <div className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200/50 px-2 py-0.5 rounded w-max">
-                        {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}: ₹{car.salePendingBalance.toLocaleString('en-IN')} {car.receivableAccount ? `(${car.receivableAccount.name})` : ''}
+                      <div className="inline-flex items-center gap-2 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200/50 px-2 py-0.5 rounded w-max">
+                        <span>
+                          {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}: ₹{car.salePendingBalance.toLocaleString('en-IN')} {car.receivableAccount ? `(${car.receivableAccount.name})` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenReceipt(car);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all ml-1"
+                          title="Send WhatsApp Loan Voucher"
+                        >
+                          <span>🟢</span>
+                          <span>WhatsApp DSA</span>
+                        </button>
                       </div>
                     )}
                     {(!car.isLegacy && car.purchasePendingBalance > 0) && (
@@ -169,6 +227,17 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
         onClose={() => setSelectedCar(null)}
         accounts={accounts}
       />
+
+      {showReceiptModal && receiptData && (
+        <TransactionReceiptModal
+          isOpen={showReceiptModal}
+          onClose={() => {
+            setShowReceiptModal(false);
+            setReceiptData(null);
+          }}
+          receiptData={receiptData}
+        />
+      )}
     
       <div className="flex justify-between items-center bg-white p-4 rounded-xl border border-slate-200 mt-4 shadow-sm w-full">
         <button 

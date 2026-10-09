@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { payVehiclePendingBalance, payPartnerPendingInvestment, payPartnerProfit, updateVehicleDocuments, editVehicleAdvanced, deleteVehicleAction, updateVehicleSaleAction } from '@/actions/inventory';
 import { forfeitToken, editToken, deleteToken, reactivateToken } from '@/actions/tokens';
 import { FolderCheck } from 'lucide-react';
+import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 
 const REQUIRED_DOCS = [
   'RC Book',
@@ -23,6 +24,36 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
   const [isPaying, setIsPaying] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [newPartnershipCount, setNewPartnershipCount] = useState(0);
+  const [receiptData, setReceiptData] = useState(null);
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
+
+  const handleOpenReceipt = (c) => {
+    if (!c) return;
+    const isLoanAgent = c.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(c.receivableAccount.type);
+    const partyName = c.receivableAccount?.name || c.customerName || 'Direct Customer';
+    const phone = c.receivableAccount?.phone || (!isLoanAgent ? c.customerMobile : '') || '';
+    const salePrice = Number(c.salePrice || 0);
+    const loanAmount = Number(c.salePendingBalance || 0);
+    const downPayment = Math.max(0, salePrice - loanAmount);
+
+    setReceiptData({
+      accountId: c.receivableAccountId,
+      partyName,
+      partyType: isLoanAgent ? (c.receivableAccount?.type === 'FINANCIER' ? 'Financier' : 'Loan Agent / DSA') : 'Customer Account',
+      phone,
+      amount: loanAmount,
+      salePrice,
+      downPayment,
+      customerName: c.customerName,
+      customerMobile: c.customerMobile,
+      date: c.saleDate || new Date(),
+      isLoanBooking: isLoanAgent,
+      vehicleInfo: `${c.make} ${c.model} (${c.registration || 'Unregistered'})`,
+      type: 'DEBIT',
+      description: `Auto-Entry: Pending Receivable from vehicle sale`
+    });
+    setShowReceiptModal(true);
+  };
   const [editError, setEditError] = useState(null);
   const [payingPartnerId, setPayingPartnerId] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -423,7 +454,25 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
     return !car.partnerships?.some(p => p.partnerAccount?.name && tx.description.includes(p.partnerAccount.name));
   });
 
-  return createPortal(
+  if (!isOpen || !car) {
+    if (showReceiptModal && receiptData) {
+      return (
+        <TransactionReceiptModal
+          isOpen={showReceiptModal}
+          onClose={() => {
+            setShowReceiptModal(false);
+            setReceiptData(null);
+          }}
+          receiptData={receiptData}
+        />
+      );
+    }
+    return null;
+  }
+
+  return (
+    <>
+      {createPortal(
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-end z-[9999] transition-all">
       <div 
         className="bg-slate-50 w-full max-w-md sm:max-w-lg h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200"
@@ -781,6 +830,15 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                     {car.receivableAccount && (
                       <div className="text-[9px] font-medium text-amber-200 mt-0.5">Owed by: {car.receivableAccount.name}</div>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenReceipt(car)}
+                      className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md shadow-emerald-900/40 transition-all cursor-pointer"
+                      title="Send WhatsApp Loan Voucher"
+                    >
+                      <span>🟢</span>
+                      <span>WhatsApp {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'DSA Voucher' : 'Voucher'}</span>
+                    </button>
                   </div>
                 )}
                 
@@ -1561,5 +1619,18 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
       </div>
     </div>,
     document.body
+  )}
+
+  {showReceiptModal && receiptData && (
+    <TransactionReceiptModal
+      isOpen={showReceiptModal}
+      onClose={() => {
+        setShowReceiptModal(false);
+        setReceiptData(null);
+      }}
+      receiptData={receiptData}
+    />
+  )}
+</>
   );
 }

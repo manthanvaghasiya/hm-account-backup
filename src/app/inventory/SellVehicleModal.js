@@ -5,6 +5,7 @@ import { PlusCircle, Trash2, HandCoins, X, ChevronDown, Check } from 'lucide-rea
 import { sellVehicle } from '@/actions/inventory';
 import toast from 'react-hot-toast';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
+import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 
 function getLocalDateString() {
   const d = new Date();
@@ -23,6 +24,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
   const [customerName, setCustomerName] = useState('');
   const [customerMobile, setCustomerMobile] = useState('');
   const [salePrice, setSalePrice] = useState('');
+  const [receiptData, setReceiptData] = useState(null);
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
   const handleAmountFormat = (val) => {
     if (!val) return '';
     let lowerVal = val.toString().toLowerCase();
@@ -156,6 +159,28 @@ export default function SellVehicleModal({ inStock, accounts }) {
         setSalePrice('');
         setAppliedTokenId('');
         e.target.reset();
+
+        // If there was a pending receivable (loan agent or customer), open the confirmation voucher modal
+        if (res.pendingBalance > 0 && res.receivableAccount) {
+          const isLoanAgent = ['DSA_AGENT', 'FINANCIER'].includes(res.receivableAccount.type);
+          setReceiptData({
+            accountId: res.receivableAccount.id,
+            partyName: res.receivableAccount.name,
+            partyType: isLoanAgent ? (res.receivableAccount.type === 'FINANCIER' ? 'Financier' : 'Loan Agent / DSA') : 'Customer Account',
+            phone: res.receivableAccount.phone || (!isLoanAgent ? res.customerMobile : '') || '',
+            amount: res.pendingBalance,
+            salePrice: res.salePrice,
+            downPayment: res.downPayment,
+            customerName: res.customerName,
+            customerMobile: res.customerMobile,
+            date: res.saleDate,
+            isLoanBooking: isLoanAgent,
+            vehicleInfo: res.vehicleInfo ? `${res.vehicleInfo.make} ${res.vehicleInfo.model} (${res.vehicleInfo.registration || 'Unregistered'})` : '',
+            type: 'DEBIT',
+            description: `Auto-Entry: Pending Receivable from car sale`
+          });
+          setShowReceiptModal(true);
+        }
       } else if (res?.error) {
         toast.error(res.error);
       }
@@ -529,6 +554,17 @@ export default function SellVehicleModal({ inStock, accounts }) {
           </div>
         </div>,
         document.body
+      )}
+
+      {showReceiptModal && receiptData && (
+        <TransactionReceiptModal
+          isOpen={showReceiptModal}
+          onClose={() => {
+            setShowReceiptModal(false);
+            setReceiptData(null);
+          }}
+          receiptData={receiptData}
+        />
       )}
     </>
   );

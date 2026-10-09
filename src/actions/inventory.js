@@ -648,6 +648,8 @@ export async function sellVehicle(formData) {
     }
 
     const pendingReceivable = math.sub(salePrice, totalPaid);
+    let soldVehicleSummary = null;
+    let recAccountSummary = null;
 
     await prisma.$transaction(async (tx) => {
       // Get the vehicle with its expenses and partnerships to calculate profit and payouts
@@ -665,6 +667,13 @@ export async function sellVehicle(formData) {
       });
 
       if (!vehicle) throw new Error('Vehicle not found');
+
+      soldVehicleSummary = {
+        id: vehicle.id,
+        make: vehicle.make,
+        model: vehicle.model,
+        registration: vehicle.registration || 'Unregistered'
+      };
 
       const totalExpenses = vehicle.expenses.reduce((sum, exp) => math.add(sum, exp.amount), 0);
       const legacyExp = toDecimal(vehicle.legacyExpenses).toNumber();
@@ -685,6 +694,13 @@ export async function sellVehicle(formData) {
         });
         newCustomerAccountId = newCustomerAccount.id;
         finalReceivableAccountId = newCustomerAccountId;
+      }
+
+      if (finalReceivableAccountId) {
+        recAccountSummary = await tx.account.findUnique({
+          where: { id: finalReceivableAccountId },
+          select: { id: true, name: true, phone: true, type: true }
+        });
       }
 
       await tx.vehicle.update({
@@ -783,7 +799,17 @@ export async function sellVehicle(formData) {
     revalidatePath('/history');
     revalidatePath('/dashboard');
     revalidatePath('/rojmel');
-    return { success: true };
+    return { 
+      success: true,
+      vehicleInfo: soldVehicleSummary,
+      receivableAccount: recAccountSummary,
+      salePrice,
+      downPayment: totalPaid,
+      pendingBalance: pendingReceivable,
+      customerName,
+      customerMobile,
+      saleDate: saleDate.toISOString()
+    };
   } catch (error) {
     console.error('Failed to sell vehicle:', error);
     return { success: false, error: 'Failed to sell vehicle.' };

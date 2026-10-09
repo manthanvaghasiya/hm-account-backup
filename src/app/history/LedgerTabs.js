@@ -332,11 +332,11 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
           <div className="flex flex-col gap-4">
             {/* Car Sales Profit Margin Breakdown Banner (Click to toggle) */}
             {soldVehicles && soldVehicles.length > 0 && (
-              <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-indigo-50 border border-emerald-200/80 rounded-2xl shadow-sm overflow-hidden transition-all duration-300">
+              <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-indigo-50 dark:from-emerald-950/40 dark:via-teal-950/30 dark:to-indigo-950/40 border border-emerald-200/80 dark:border-emerald-800/60 rounded-2xl shadow-sm overflow-hidden transition-all duration-300">
                 <button
                   type="button"
                   onClick={() => setShowCarMarginBreakdown(prev => !prev)}
-                  className="w-full p-3.5 md:p-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-emerald-100/40 transition-colors cursor-pointer outline-none group"
+                  className="w-full p-3.5 md:p-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-emerald-100/40 dark:hover:bg-emerald-900/30 transition-colors cursor-pointer outline-none group"
                 >
                   <div className="flex items-center gap-3">
                     <div className="p-2 bg-emerald-600 text-white rounded-xl shadow-sm group-hover:scale-105 transition-transform">
@@ -344,57 +344,57 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm md:text-base font-bold text-slate-900 m-0">
+                        <h3 className="text-sm md:text-base font-bold text-slate-900 dark:text-slate-100 m-0">
                           Car Sales Trading Margin ({soldVehicles.length} {soldVehicles.length === 1 ? 'Car' : 'Cars'} Sold)
                         </h3>
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/60">
                           {showCarMarginBreakdown ? 'Hide details' : 'Click to show'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 m-0 mt-0.5">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 m-0 mt-0.5">
                         Primary source of monthly Total Income (Sale Price minus Purchase Cost)
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                     <div className="text-left sm:text-right">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Total Trading Margin</div>
-                      <div className="text-xl md:text-2xl font-black text-emerald-700 leading-tight">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Total Trading Margin</div>
+                      <div className="text-xl md:text-2xl font-black text-emerald-700 dark:text-emerald-300 leading-tight">
                         ₹{soldVehicles.reduce((s, c) => s + c.grossProfit, 0).toLocaleString('en-IN')}
                       </div>
                     </div>
-                    <div className={`w-8 h-8 rounded-full bg-white/80 border border-emerald-200 flex items-center justify-center text-emerald-700 transition-transform duration-300 ${showCarMarginBreakdown ? 'rotate-180' : ''}`}>
+                    <div className={`w-8 h-8 rounded-full bg-white/80 dark:bg-slate-800 border border-emerald-200 dark:border-emerald-700/60 flex items-center justify-center text-emerald-700 dark:text-emerald-300 transition-transform duration-300 ${showCarMarginBreakdown ? 'rotate-180' : ''}`}>
                       <ChevronDown size={16} />
                     </div>
                   </div>
                 </button>
 
                 {showCarMarginBreakdown && (
-                  <div className="p-4 md:p-5 pt-0 border-t border-emerald-200/60 animate-in fade-in slide-in-from-top-2 duration-200">
+                  <div className="p-4 md:p-5 pt-0 border-t border-emerald-200/60 dark:border-emerald-800/60 animate-in fade-in slide-in-from-top-2 duration-200">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                       {soldVehicles.map(car => (
-                        <div key={car.id} className="bg-white/95 backdrop-blur-sm border border-emerald-100 rounded-xl p-3 flex items-center justify-between shadow-xs hover:border-emerald-300 transition-all">
+                        <div key={car.id} className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-sm border border-emerald-100 dark:border-emerald-900/50 rounded-xl p-3 flex items-center justify-between shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-all">
                           <div>
-                            <div className="text-xs font-bold text-slate-900">
+                            <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                               {car.make} {car.model}
                             </div>
-                            <div className="text-[11px] font-semibold text-slate-500">
+                            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                               {car.registration || 'Unregistered'} • Sold on {new Date(car.saleDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
                             </div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">
+                            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
                               Sold: ₹{car.salePrice.toLocaleString('en-IN')} − Bought: ₹{car.purchasePrice.toLocaleString('en-IN')}
                             </div>
                           </div>
                           <div className="text-right">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 block">Margin</span>
-                            <span className="text-sm md:text-base font-black text-emerald-600">+₹{car.grossProfit.toLocaleString('en-IN')}</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">Margin</span>
+                            <span className="text-sm md:text-base font-black text-emerald-600 dark:text-emerald-400">+₹{car.grossProfit.toLocaleString('en-IN')}</span>
                           </div>
                         </div>
                       ))}
                     </div>
 
-                    <div className="mt-3 pt-2.5 border-t border-emerald-200/50 flex items-start gap-2 text-[11px] text-slate-600">
-                      <span className="text-emerald-600 font-bold shrink-0">ℹ️ Accounting Note:</span>
+                    <div className="mt-3 pt-2.5 border-t border-emerald-200/50 dark:border-emerald-800/50 flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">ℹ️ Accounting Note:</span>
                       <span>
                         The transaction rows below record daily cash & bank movements (customer down-payments, loan agent receipts, and booking tokens). In standard business accounting, counting cash installments on top of the car trading profit would double-count your revenue. Total Income strictly reflects your true trading margins.
                       </span>

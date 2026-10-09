@@ -43,20 +43,20 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
   return (
     <div className="w-full pb-2 flex flex-col gap-6 md:gap-8">
       {/* ACTIVE STOCK SECTION */}
-      <div className="md:bg-white md:border md:border-slate-200 md:rounded-xl md:shadow-sm overflow-hidden flex flex-col">
+      <div className="md:bg-white dark:md:bg-slate-900 md:border md:border-slate-200 dark:md:border-slate-800 md:rounded-xl md:shadow-sm overflow-hidden flex flex-col">
         {statusFilter !== 'SOLD' && (
-          <div className="px-2 md:px-6 py-3 md:py-5 md:border-b border-slate-100 md:bg-slate-50/50 flex items-center justify-between mb-2 md:mb-0">
+          <div className="px-2 md:px-6 py-3 md:py-5 md:border-b border-slate-100 dark:border-slate-800 md:bg-slate-50/50 dark:md:bg-slate-900/60 flex items-center justify-between mb-2 md:mb-0">
             <div className="flex items-center gap-2">
-              <CarFront size={18} className="text-indigo-600" />
-              <h2 className="m-0 text-slate-900 text-base md:text-lg font-bold">Showroom Stock</h2>
+              <CarFront size={18} className="text-indigo-600 dark:text-indigo-400" />
+              <h2 className="m-0 text-slate-900 dark:text-slate-100 text-base md:text-lg font-bold">Showroom Stock</h2>
             </div>
-            <span className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-wider bg-white md:bg-transparent border border-slate-200 md:border-none px-2 md:px-3 py-0.5 md:py-1 rounded-full shadow-sm md:shadow-none">{filteredStock.length} Cars</span>
+            <span className="text-[10px] md:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider bg-white dark:bg-slate-800 md:bg-transparent dark:md:bg-transparent border border-slate-200 dark:border-slate-700 md:border-none px-2 md:px-3 py-0.5 md:py-1 rounded-full shadow-sm md:shadow-none">{filteredStock.length} Cars</span>
           </div>
         )}
 
         <div className="p-0 md:p-6 flex flex-col gap-3 md:gap-4">
           {/* Search & Filters */}
-          <div className="flex flex-col md:flex-row gap-2 md:gap-3 bg-white p-2 md:p-3 rounded-xl border border-slate-200 shadow-sm">
+          <div className="flex flex-col md:flex-row gap-2 md:gap-3 bg-white dark:bg-slate-900 p-2 md:p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
             <div className="relative flex-1">
               <div className="absolute inset-y-0 left-0 pl-2.5 md:pl-3 flex items-center pointer-events-none">
                 <Search size={14} className="text-slate-400 md:w-4 md:h-4" />
@@ -66,31 +66,31 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                 placeholder="Search by Make, Model, or Reg (e.g. Swift, GJ-05)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 md:pl-9 pr-3 py-1.5 md:py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs md:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
+                className="w-full pl-8 md:pl-9 pr-3 py-1.5 md:py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs md:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
               />
             </div>
-            <div className="flex gap-0.5 md:gap-2 bg-slate-50 p-0.5 md:p-1 rounded-lg border border-slate-200 shrink-0 w-full md:w-auto">
+            <div className="flex gap-0.5 md:gap-2 bg-slate-50 dark:bg-slate-800/60 p-0.5 md:p-1 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 w-full md:w-auto">
               <button
                 onClick={() => setStatusFilter('ALL')}
-                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'ALL' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'ALL' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
               >
                 All
               </button>
               <button
                 onClick={() => setStatusFilter('AVAILABLE')}
-                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'AVAILABLE' ? 'bg-white shadow-sm text-emerald-700' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'AVAILABLE' ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
               >
                 Available
               </button>
               <button
                 onClick={() => setStatusFilter('BOOKED')}
-                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'BOOKED' ? 'bg-white shadow-sm text-blue-700' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'BOOKED' ? 'bg-white dark:bg-slate-700 shadow-sm text-blue-700 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
               >
                 Booked
               </button>
               <button
                 onClick={() => setStatusFilter('SOLD')}
-                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'SOLD' ? 'bg-white shadow-sm text-red-700' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'SOLD' ? 'bg-white dark:bg-slate-700 shadow-sm text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
               >
                 Sold
               </button>
@@ -100,8 +100,8 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
           {statusFilter === 'SOLD' ? (
             <SoldHistoryClientList sold={sold} accounts={accounts} />
           ) : filteredStock.length === 0 ? (
-            <div className="text-center py-10 bg-slate-50 rounded-xl border border-slate-200 border-dashed">
-              <p className="text-slate-500 font-medium">No vehicles found matching your criteria.</p>
+            <div className="text-center py-10 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-800 border-dashed">
+              <p className="text-slate-500 dark:text-slate-400 font-medium">No vehicles found matching your criteria.</p>
             </div>
           ) : (
             <>
@@ -211,10 +211,10 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
               </div>
 
               {/* Desktop Table Layout */}
-              <div className="hidden md:block w-full overflow-x-auto bg-white border border-slate-200 rounded-xl shadow-sm">
+              <div className="hidden md:block w-full overflow-x-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-slate-50/80 border-b border-slate-200">
+                    <tr className="bg-slate-50/80 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
                       <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Vehicle Info</th>
                       <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider">Age</th>
                       <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Purchase Price</th>

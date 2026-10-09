@@ -75,6 +75,17 @@ input, textarea, select {
   transform: translateY(-2px);
 }
 
+html.dark .glass-card {
+  background: rgba(16, 23, 38, 0.85) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 4px 24px -2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+html.dark .glass-card:hover {
+  background: rgba(22, 32, 52, 0.95) !important;
+  box-shadow: 0 8px 32px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
 .interactive-card {
   transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -221,7 +232,7 @@ html.dark .fixed .bg-slate-50 {
   background-color: #151f32 !important;
 }
 
-/* Slate 200, 300, and Inset Tags */
+/* Slate 200, 300, 400, and Inset Tags */
 html.dark .bg-slate-200,
 html.dark .bg-slate-200\/50,
 html.dark .bg-slate-200\/60,
@@ -232,6 +243,61 @@ html.dark .bg-slate-200\/80 {
 
 html.dark .bg-slate-300 {
   background-color: #2b3a54 !important;
+}
+
+html.dark .bg-slate-400 {
+  background-color: #475569 !important;
+}
+
+/* Dark Mode Gradients & Gradient Stops */
+html.dark .from-slate-50 {
+  --tw-gradient-from: #0f172a !important;
+}
+html.dark .from-emerald-50 {
+  --tw-gradient-from: rgba(6, 78, 59, 0.45) !important;
+}
+html.dark .from-purple-50 {
+  --tw-gradient-from: rgba(88, 28, 135, 0.45) !important;
+}
+html.dark .via-teal-50 {
+  --tw-gradient-via: rgba(19, 78, 74, 0.35) !important;
+}
+html.dark .via-indigo-50 {
+  --tw-gradient-via: rgba(67, 56, 202, 0.35) !important;
+}
+html.dark .to-indigo-50 {
+  --tw-gradient-to: rgba(67, 56, 202, 0.45) !important;
+}
+html.dark .to-blue-50,
+html.dark .to-blue-50\/20 {
+  --tw-gradient-to: rgba(30, 58, 138, 0.35) !important;
+}
+html.dark .to-orange-50\/30 {
+  --tw-gradient-to: rgba(124, 45, 18, 0.3) !important;
+}
+
+/* Responsive Breakpoint Dark Surface Enforcements */
+@media (min-width: 640px) {
+  html.dark .sm\:bg-white {
+    background-color: #101726 !important;
+  }
+}
+@media (min-width: 768px) {
+  html.dark .md\:bg-white {
+    background-color: #101726 !important;
+  }
+  html.dark .md\:bg-slate-50\/50 {
+    background-color: #151f32 !important;
+  }
+  html.dark .md\:border-slate-100,
+  html.dark .md\:border-slate-200 {
+    border-color: #1e293b !important;
+  }
+}
+@media (min-width: 1024px) {
+  html.dark .lg\:bg-white {
+    background-color: #101726 !important;
+  }
 }
 
 /* Dark mode conversion for black tint utilities (bg-black/5, bg-black/10) */

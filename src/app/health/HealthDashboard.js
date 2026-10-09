@@ -421,47 +421,47 @@ export default function HealthDashboard() {
         </div>
 
         {/* 2. Visual Capacity & Storage Fill Level Gauge */}
-        <div className="p-4 md:p-5 rounded-xl bg-gradient-to-br from-slate-50 to-orange-50/30 border border-slate-200/80">
+        <div className="p-4 md:p-5 rounded-xl bg-gradient-to-br from-slate-50 to-orange-50/30 dark:from-slate-900 dark:to-orange-950/20 border border-slate-200/80 dark:border-slate-800">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                <Gauge size={14} className="text-orange-600" />
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <Gauge size={14} className="text-orange-600 dark:text-orange-400" />
                 Cloudflare R2 Storage Fill Level
               </span>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Live capacity percentage used out of your 10 GB (10,240 MB) monthly free limit.
               </p>
             </div>
             <div className="text-right">
-              <span className="text-sm font-bold text-slate-900">
+              <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {data?.backups.totalSizeKB || 0} KB Used
               </span>
-              <span className="text-xs font-semibold text-emerald-600 ml-1.5">
+              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 ml-1.5">
                 ({data?.backups.percentageUsed || '0.002'}% of 10 GB)
               </span>
             </div>
           </div>
 
           {/* Progress Bar */}
-          <div className="relative w-full bg-slate-200/80 rounded-full h-2.5 overflow-hidden my-3">
+          <div className="relative w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden my-3">
             <div
               className="bg-emerald-500 h-2.5 rounded-full transition-all duration-500"
               style={{ width: `${Math.max(data?.backups.percentageUsed || 0.01, 0.5)}%` }}
             />
           </div>
 
-          <div className="flex justify-between items-center text-[11px] font-semibold text-slate-500">
+          <div className="flex justify-between items-center text-[11px] font-semibold text-slate-500 dark:text-slate-400">
             <span>0 MB (0% Used)</span>
-            <span className="text-emerald-700 font-bold bg-emerald-100/70 px-2 py-0.5 rounded">
+            <span className="text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-100/70 dark:bg-emerald-950/60 px-2 py-0.5 rounded">
               {(100 - (data?.backups.percentageUsed || 0.002)).toFixed(3)}% Free Headroom ({data?.backups.remainingFreeMB || 10240} MB)
             </span>
             <span>10,240 MB (10 GB Free Limit)</span>
           </div>
 
-          <div className="mt-3 pt-3 border-t border-slate-200/60 text-xs text-slate-600 flex items-start gap-2">
-            <Info size={14} className="text-blue-600 shrink-0 mt-0.5" />
+          <div className="mt-3 pt-3 border-t border-slate-200/60 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex items-start gap-2">
+            <Info size={14} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
             <span>
-              <strong>600+ Years Free Storage Projection:</strong> With each daily database snapshot taking ~45 KB (approx. 16.4 MB per year), your 10 GB Cloudflare R2 free tier will comfortably store daily backups for <strong>over 600+ years</strong> without ever exhausting your quota or incurring any charges.
+              <strong className="text-slate-800 dark:text-slate-200">600+ Years Free Storage Projection:</strong> With each daily database snapshot taking ~45 KB (approx. 16.4 MB per year), your 10 GB Cloudflare R2 free tier will comfortably store daily backups for <strong className="text-slate-800 dark:text-slate-200">over 600+ years</strong> without ever exhausting your quota or incurring any charges.
             </span>
           </div>
         </div>
@@ -742,22 +742,22 @@ export default function HealthDashboard() {
           </div>
 
           {/* Visual Storage Gauge */}
-          <div className="p-4 rounded-xl bg-gradient-to-br from-slate-50 to-blue-50/20 border border-slate-200/80 mb-5">
-            <div className="flex justify-between text-xs font-bold text-slate-700 mb-1.5">
+          <div className="p-4 rounded-xl bg-gradient-to-br from-slate-50 to-blue-50/20 dark:from-slate-900 dark:to-blue-950/20 border border-slate-200/80 dark:border-slate-800 mb-5">
+            <div className="flex justify-between text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
               <span>Database Storage Fill Level (Render SSD)</span>
-              <span className="text-emerald-700">
+              <span className="text-emerald-700 dark:text-emerald-400">
                 {data?.database.diskPercentage || '0.53'}% Used ({data?.database.diskUsedMB || '81.4'} MB on disk)
               </span>
             </div>
-            <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden my-2">
+            <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2 overflow-hidden my-2">
               <div
                 className="bg-emerald-500 h-2 rounded-full transition-all duration-500"
                 style={{ width: `${Math.max(data?.database.diskPercentage || 0.53, 0.5)}%` }}
               />
             </div>
-            <div className="flex justify-between items-center text-[11px] text-slate-500 font-semibold">
+            <div className="flex justify-between items-center text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
               <span>0 GB (0%)</span>
-              <span className="text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded font-bold">
+              <span className="text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/60 px-2 py-0.5 rounded font-bold">
                 99.47% Free Headroom ({data?.database.diskRemainingGB || '14.92'} GB)
               </span>
               <span>15 GB SSD Storage</span>
@@ -766,60 +766,60 @@ export default function HealthDashboard() {
 
           {/* Record Volumes Grid (All 8 Database Tables) */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 mb-4">
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Vehicles</span>
-              <span className="text-lg font-bold text-slate-900">{data?.database.counts.totalVehicles || 0}</span>
-              <span className="text-[10px] text-slate-400 block">({data?.database.counts.inStockVehicles} in stock)</span>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Vehicles</span>
+              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">{data?.database.counts.totalVehicles || 0}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">({data?.database.counts.inStockVehicles} in stock)</span>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Transactions</span>
-              <span className="text-lg font-bold text-slate-900">{data?.database.counts.totalTransactions || 0}</span>
-              <span className="text-[10px] text-slate-400 block">ledger entries</span>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Transactions</span>
+              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">{data?.database.counts.totalTransactions || 0}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">ledger entries</span>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Expenses</span>
-              <span className="text-lg font-bold text-slate-900">{data?.database.counts.totalExpenses || 0}</span>
-              <span className="text-[10px] text-slate-400 block">vouchers</span>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Expenses</span>
+              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">{data?.database.counts.totalExpenses || 0}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">vouchers</span>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Tokens (Bayana)</span>
-              <span className="text-lg font-bold text-slate-900">{data?.database.counts.totalTokens || 0}</span>
-              <span className="text-[10px] text-slate-400 block">advance receipts</span>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Tokens (Bayana)</span>
+              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">{data?.database.counts.totalTokens || 0}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">advance receipts</span>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Partnerships</span>
-              <span className="text-lg font-bold text-slate-900">{data?.database.counts.totalPartnerships || 0}</span>
-              <span className="text-[10px] text-slate-400 block">investor shares</span>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Partnerships</span>
+              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">{data?.database.counts.totalPartnerships || 0}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">investor shares</span>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Accounts</span>
-              <span className="text-lg font-bold text-slate-900">{data?.database.counts.totalAccounts || 0}</span>
-              <span className="text-[10px] text-slate-400 block">cash & bank</span>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Accounts</span>
+              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">{data?.database.counts.totalAccounts || 0}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">cash & bank</span>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Models</span>
-              <span className="text-lg font-bold text-slate-900">{data?.database.counts.totalModels || 0}</span>
-              <span className="text-[10px] text-slate-400 block">car models</span>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Models</span>
+              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">{data?.database.counts.totalModels || 0}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">car models</span>
             </div>
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 block mb-1">Total Rows</span>
-              <span className="text-lg font-bold text-emerald-700">{data?.database.counts.totalRecords || 0}</span>
-              <span className="text-[10px] text-emerald-600 block">active records</span>
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-800/60 text-center">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block mb-1">Total Rows</span>
+              <span className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{data?.database.counts.totalRecords || 0}</span>
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 block">active records</span>
             </div>
           </div>
 
           {/* Table Breakdown Drawer / Grid if available */}
           {data?.database?.tableBreakdown && data.database.tableBreakdown.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/70 text-xs">
-              <div className="text-slate-500 font-bold uppercase text-[10px] tracking-wider mb-2 flex items-center gap-1.5">
-                <Layers size={13} className="text-slate-600" />
+            <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 text-xs">
+              <div className="text-slate-500 dark:text-slate-400 font-bold uppercase text-[10px] tracking-wider mb-2 flex items-center gap-1.5">
+                <Layers size={13} className="text-slate-600 dark:text-slate-400" />
                 Live PostgreSQL Table Storage Breakdown (Top Tables)
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {data.database.tableBreakdown.map((t, idx) => (
-                  <div key={idx} className="flex justify-between items-center bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/70 text-[11px]">
-                    <span className="font-mono text-slate-700">{t.name}</span>
-                    <span className="font-semibold text-emerald-700">{t.prettySize}</span>
+                  <div key={idx} className="flex justify-between items-center bg-white dark:bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-200/70 dark:border-slate-700 text-[11px]">
+                    <span className="font-mono text-slate-700 dark:text-slate-300">{t.name}</span>
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">{t.prettySize}</span>
                   </div>
                 ))}
               </div>
@@ -828,25 +828,25 @@ export default function HealthDashboard() {
         </div>
 
         {/* ── Nightly Docker Cron Job (Render) ── */}
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="p-2 rounded-lg bg-purple-100 text-purple-700 shrink-0 mt-0.5">
+            <div className="p-2 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 shrink-0 mt-0.5">
               <Clock size={18} />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-900">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
                   {data?.dockerCron?.serviceName || 'hariram-motor-nightly-backup'}
                 </span>
-                <span className="text-[10px] font-mono bg-white px-2 py-0.5 rounded border border-slate-200 text-slate-600">
+                <span className="text-[10px] font-mono bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
                   {data?.dockerCron?.serviceId || 'crn-dap86ljtqb8s73fm4ae0'}
                 </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                   Run #{data?.dockerCron?.totalRunsLogged || 5} Success
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Docker 0.5c-512mb executing <code>./backup-job/Dockerfile</code> at 08:30 PM UTC (2:00 AM IST) • Last duration: <strong>{data?.dockerCron?.lastRunDuration || '25.8s'}</strong>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Docker 0.5c-512mb executing <code className="dark:bg-slate-800 dark:text-slate-200">./backup-job/Dockerfile</code> at 08:30 PM UTC (2:00 AM IST) • Last duration: <strong className="dark:text-slate-200">{data?.dockerCron?.lastRunDuration || '25.8s'}</strong>
               </p>
             </div>
           </div>

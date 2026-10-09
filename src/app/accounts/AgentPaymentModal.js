@@ -295,14 +295,14 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
 
                 {/* Selected Vehicle Info Card */}
                 {selectedVehicle && (
-                  <div className="bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 border border-purple-200/90 rounded-xl p-3 flex flex-col gap-1.5 shadow-2xs animate-in fade-in">
+                  <div className="bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 dark:from-purple-950/40 dark:via-indigo-950/40 dark:to-blue-950/40 border border-purple-200/90 dark:border-purple-800/60 rounded-xl p-3 flex flex-col gap-1.5 shadow-2xs animate-in fade-in">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
-                        <CarFront size={14} className="text-purple-600 shrink-0" />
-                        <span className="text-xs font-black text-slate-900">
+                        <CarFront size={14} className="text-purple-600 dark:text-purple-400 shrink-0" />
+                        <span className="text-xs font-black text-slate-900 dark:text-slate-100">
                           {selectedVehicle.make} {selectedVehicle.model}
                         </span>
-                        <span className="text-[10px] uppercase font-bold text-slate-500 px-1.5 py-0.5 bg-white border border-slate-200 rounded">
+                        <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 px-1.5 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded">
                           {selectedVehicle.registration || 'UNREG'}
                         </span>
                       </div>

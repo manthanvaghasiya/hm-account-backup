@@ -7,6 +7,8 @@ import { deleteExpense } from '@/actions/expenses';
 import toast from 'react-hot-toast';
 import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 
+import EditAccountPhoneModal from './EditAccountPhoneModal';
+
 export default function AccountHistoryModal({ account, filterVehicle, children }) {
   const [isOpen, setIsOpen] = useState(false);
   const [transactions, setTransactions] = useState([]);
@@ -62,12 +64,12 @@ export default function AccountHistoryModal({ account, filterVehicle, children }
                   <h2 className="text-xl font-bold text-slate-800 m-0">
                     {account.name} {filterVehicle ? `(${filterVehicle.make} ${filterVehicle.model} - ${filterVehicle.registration})` : 'Ledger'}
                   </h2>
-                  {accountPhone && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full shadow-2xs">
-                      <Phone size={10} className="text-indigo-600" />
-                      {accountPhone}
-                    </span>
-                  )}
+                  <EditAccountPhoneModal 
+                    accountId={account.id} 
+                    accountName={account.name} 
+                    currentPhone={accountPhone} 
+                    buttonStyle="header" 
+                  />
                 </div>
                 {!filterVehicle && (
                   <p className="text-sm font-medium text-slate-500 m-0 mt-1">

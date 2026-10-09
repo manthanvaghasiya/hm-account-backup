@@ -10,6 +10,7 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/session';
 import prisma from '@/lib/prisma';
 import EditProfitShareModal from './EditProfitShareModal';
+import EditAccountPhoneModal from './EditAccountPhoneModal';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 
 export default async function AccountsPage() {
@@ -285,11 +286,13 @@ function AccountCard({ account, colorClass, creditLabel, debitLabel, balanceLogi
         <div className="flex justify-between items-center mb-2.5 border-b border-black/5 pb-2 gap-2">
           <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
             <strong className="text-sm sm:text-[15px] font-black tracking-tight truncate" title={account.name}>{account.name}</strong>
-            {account.phone && (
+            {(account.type === 'DSA_AGENT' || account.type === 'FINANCIER') ? (
+              <EditAccountPhoneModal accountId={account.id} accountName={account.name} currentPhone={account.phone} />
+            ) : account.phone ? (
               <span className="text-[10px] font-bold text-slate-600 bg-white/80 px-1.5 py-0.5 rounded-md border border-slate-200/80 shrink-0" title={`Mobile: ${account.phone}`}>
                 📞 {account.phone}
               </span>
-            )}
+            ) : null}
           </div>
           <div className="shrink-0">
             <DeleteAccountButton accountId={account.id} accountName={account.name} />

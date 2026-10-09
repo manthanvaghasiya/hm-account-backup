@@ -97,18 +97,20 @@ export default function AddAccountModal() {
                   </select>
                 </div>
 
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center justify-between">
-                    <span>Mobile Number (WhatsApp / SMS)</span>
-                    <span className="text-[10px] text-indigo-600 font-bold">For Receipts</span>
-                  </label>
-                  <input 
-                    type="tel" 
-                    name="phone" 
-                    placeholder="e.g. 9876543210" 
-                    className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white transition-all" 
-                  />
-                </div>
+                {accountType === 'DSA_AGENT' && (
+                  <div className="animate-in fade-in slide-in-from-top-2 duration-200">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-purple-700 mb-1.5 flex items-center justify-between">
+                      <span>Agent Mobile Number (WhatsApp / SMS)</span>
+                      <span className="text-[10px] text-purple-600 font-bold">For Confirmation SMS</span>
+                    </label>
+                    <input 
+                      type="tel" 
+                      name="phone" 
+                      placeholder="e.g. 9876543210" 
+                      className="w-full p-4 rounded-xl border border-purple-100 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-950 text-[15px] font-bold outline-none focus:ring-4 focus:ring-purple-500/15 focus:border-purple-500 transition-all placeholder:text-purple-300" 
+                    />
+                  </div>
+                )}
                 
                 {['CASH', 'BANK', 'DSA_AGENT'].includes(accountType) && (
                   <>

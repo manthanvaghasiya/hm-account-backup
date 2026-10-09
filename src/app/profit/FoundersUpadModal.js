@@ -80,8 +80,13 @@ export default function FoundersUpadModal({ founders, ledgerAccounts }) {
             onClick={() => { setIsOpen(false); setAmount(''); setError(null); }}
           ></div>
           
-          <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-md relative z-10 flex flex-col max-h-[90vh] animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-4 duration-300">
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between sticky top-0 z-10 rounded-t-2xl">
+          <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md relative z-10 flex flex-col max-h-[90vh] animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-4 duration-300">
+            {/* Mobile Drag Indicator */}
+            <div className="sm:hidden flex justify-center pt-3 pb-1 bg-slate-50 shrink-0">
+              <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
+            </div>
+
+            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between sticky top-0 z-10">
               <div className="flex items-center gap-2">
                 <ArrowUpRight size={18} className="text-indigo-600" />
                 <h2 className="text-lg font-bold text-slate-900 m-0">Take Upad (Founder)</h2>

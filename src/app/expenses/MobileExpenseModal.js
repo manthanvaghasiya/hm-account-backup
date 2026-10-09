@@ -36,10 +36,15 @@ export default function MobileExpenseModal({
         <div className="fixed inset-0 z-[100] flex flex-col justify-end bg-slate-900/60 backdrop-blur-md p-0 lg:hidden transition-all">
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
           
-          <div className="bg-slate-50 rounded-t-[1.5rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full duration-500 ease-out border-t border-slate-200">
+          <div className="bg-slate-50 rounded-t-[1.75rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full duration-500 ease-out border-t border-slate-200">
             
+            {/* Mobile Drag Indicator */}
+            <div className="flex justify-center pt-3 pb-1 bg-white shrink-0">
+              <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
+            </div>
+
             {/* Header */}
-            <div className="px-6 py-5 border-b border-slate-200 bg-white flex items-center justify-between sticky top-0 z-20 shrink-0">
+            <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between sticky top-0 z-20 shrink-0">
               <h2 className="text-xl font-black text-slate-900 m-0 tracking-tight">New Transaction</h2>
               <button 
                 type="button"

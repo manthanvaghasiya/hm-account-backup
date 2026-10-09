@@ -473,9 +473,13 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
   return (
     <>
       {createPortal(
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-end z-[9999] transition-all">
+    <div 
+      className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-end z-[9999] transition-all"
+      onClick={onClose}
+    >
       <div 
         className="bg-slate-50 w-full max-w-md sm:max-w-lg h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200"
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="px-6 py-5 border-b border-slate-200 bg-white flex justify-between items-start shrink-0">

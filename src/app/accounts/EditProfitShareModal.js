@@ -52,7 +52,13 @@ export default function EditProfitShareModal({ accountId, currentShare, accountN
 
       {isOpen && createPortal(
         <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
           <div className="bg-white rounded-t-3xl md:rounded-xl shadow-xl w-full max-w-sm overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:zoom-in-95 duration-200">
+            {/* Mobile Drag Handle */}
+            <div className="md:hidden flex justify-center pt-3 pb-1 bg-slate-50 shrink-0">
+              <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
+            </div>
+
             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Edit2 size={18} className="text-teal-600" />

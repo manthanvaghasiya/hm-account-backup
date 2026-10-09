@@ -98,8 +98,18 @@ export default function PendingPayablesModal({ payables = [], receivables = [], 
       </div>
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div 
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto"
+          onClick={() => setIsOpen(false)}
+        >
+          <div 
+            className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-4 duration-300"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Mobile Drag Indicator */}
+            <div className="sm:hidden flex justify-center pt-3 pb-1 bg-slate-50 shrink-0">
+              <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
+            </div>
             
             {/* MODAL HEADER WITH TABS */}
             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex flex-col gap-4 sticky top-0 z-10">

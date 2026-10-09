@@ -118,7 +118,7 @@ export default function Sidebar({ session, initialMonth }) {
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
       >
         {session?.role === 'STAFF' ? (
-          <nav className="bg-white/90 backdrop-blur-xl border border-slate-200 w-full rounded-2xl h-[4.5rem] flex justify-around items-center shadow-[0_8px_30px_rgb(0,0,0,0.08)] pointer-events-auto px-2 relative">
+          <nav className="bg-white/90 dark:bg-slate-950/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 w-full rounded-2xl h-[4.5rem] flex justify-around items-center shadow-[0_8px_30px_rgb(0,0,0,0.08)] pointer-events-auto px-2 relative">
             {[
               { name: 'Daily', path: '/expenses', icon: <Receipt size={22} strokeWidth={2.5} /> },
               { name: 'Ledger', path: '/staff-ledger', icon: <BookOpen size={22} strokeWidth={2.5} /> }
@@ -132,12 +132,12 @@ export default function Sidebar({ session, initialMonth }) {
                   className="flex flex-col items-center justify-center flex-1 h-full relative group gap-1"
                 >
                   <div className={`transition-all duration-300 flex items-center justify-center rounded-xl p-2.5 ${isActive
-                      ? 'bg-indigo-50 text-indigo-600'
-                      : 'text-slate-400 group-hover:bg-slate-50 group-hover:text-slate-600'
+                      ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400'
+                      : 'text-slate-400 dark:text-slate-500 group-hover:bg-slate-50 dark:group-hover:bg-slate-900 group-hover:text-slate-600 dark:group-hover:text-slate-300'
                     }`}>
                     {item.icon}
                   </div>
-                  <span className={`text-[11px] font-bold tracking-wide transition-all duration-300 ${isActive ? 'text-indigo-600' : 'text-slate-500'
+                  <span className={`text-[11px] font-bold tracking-wide transition-all duration-300 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
                     }`}>
                     {item.name}
                   </span>
@@ -151,14 +151,14 @@ export default function Sidebar({ session, initialMonth }) {
               className="flex flex-col items-center justify-center flex-1 h-full relative group gap-1"
             >
               <div className={`transition-all duration-300 flex items-center justify-center rounded-xl p-2.5 ${isExpanded
-                  ? 'bg-indigo-50 text-indigo-600'
-                  : 'text-slate-400 group-hover:bg-slate-50 group-hover:text-slate-600'
+                  ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400'
+                  : 'text-slate-400 dark:text-slate-500 group-hover:bg-slate-50 dark:group-hover:bg-slate-900 group-hover:text-slate-600 dark:group-hover:text-slate-300'
                 }`}>
-                <div className="w-[22px] h-[22px] rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-[10px] font-bold text-slate-600">
+                <div className="w-[22px] h-[22px] rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-600 dark:text-slate-300">
                   {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
                 </div>
               </div>
-              <span className={`text-[11px] font-bold tracking-wide transition-all duration-300 ${isExpanded ? 'text-indigo-600' : 'text-slate-500'
+              <span className={`text-[11px] font-bold tracking-wide transition-all duration-300 ${isExpanded ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
                 }`}>
                 Profile
               </span>
@@ -176,7 +176,7 @@ export default function Sidebar({ session, initialMonth }) {
                   className="flex flex-col items-center justify-center flex-1 h-full relative group"
                 >
                   <div className={`absolute transition-all duration-300 flex items-center justify-center ${isActive
-                      ? '-top-6 w-14 h-14 bg-slate-950 rounded-full border-[6px] border-slate-50 text-indigo-400 shadow-inner'
+                      ? '-top-6 w-14 h-14 bg-slate-950 rounded-full border-[6px] border-slate-50 dark:border-[#090d16] text-indigo-400 shadow-inner'
                       : 'top-3 text-slate-400 group-hover:text-slate-300 w-8 h-8'
                     }`}>
                     {item.icon}
@@ -196,7 +196,7 @@ export default function Sidebar({ session, initialMonth }) {
                 className="flex flex-col items-center justify-center flex-1 h-full relative group"
               >
                 <div className={`absolute transition-all duration-300 flex items-center justify-center ${isExpanded
-                    ? '-top-6 w-14 h-14 bg-slate-950 rounded-full border-[6px] border-slate-50 text-indigo-400 shadow-inner'
+                    ? '-top-6 w-14 h-14 bg-slate-950 rounded-full border-[6px] border-slate-50 dark:border-[#090d16] text-indigo-400 shadow-inner'
                     : 'top-3 text-slate-400 group-hover:text-slate-300 w-8 h-8'
                   }`}>
                   <Menu size={20} />

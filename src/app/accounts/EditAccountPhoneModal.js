@@ -107,6 +107,11 @@ export default function EditAccountPhoneModal({
             className="bg-white rounded-t-3xl md:rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Mobile Drag Handle */}
+            <div className="md:hidden flex justify-center pt-3 pb-1 bg-slate-50 shrink-0">
+              <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
+            </div>
+
             {/* Header */}
             <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
               <div className="flex items-center gap-2">

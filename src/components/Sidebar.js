@@ -20,7 +20,6 @@ import {
   BookOpen,
   Download,
   Activity,
-  HandCoins,
   X
 } from 'lucide-react';
 
@@ -77,7 +76,6 @@ export default function Sidebar({ session, initialMonth }) {
   const navItems = [
     { name: 'Daily Expenses', path: '/expenses', icon: <Receipt size={20} /> },
     { name: 'Vehicle Khata', path: '/inventory', icon: <Car size={20} />, role: 'ADMIN' },
-    { name: 'Car Receivables (બાકી)', path: '/receivables', icon: <HandCoins size={20} />, role: 'ADMIN' },
     { name: 'Ledger History', path: '/history', icon: <BookOpen size={20} />, role: 'ADMIN' },
     { name: 'Ledger', path: '/staff-ledger', icon: <BookOpen size={20} />, role: 'STAFF' },
     { name: 'Master Capital', path: '/accounts', icon: <Landmark size={20} />, role: 'ADMIN' },

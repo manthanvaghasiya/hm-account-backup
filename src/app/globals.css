@@ -143,3 +143,247 @@ input, textarea, select {
 .pt-safe {
   padding-top: env(safe-area-inset-top, 20px) !important;
 }
+
+/* ==========================================================================
+   PREMIUM DARK MODE THEME STYLES (Light / Dark Switcher)
+   ========================================================================== */
+
+html.dark, html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Dark mode root & body */
+html.dark,
+html.dark body {
+  background-color: #090d16 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Page background containers */
+html.dark .bg-slate-50,
+html.dark div.bg-slate-50,
+html.dark main.bg-slate-50 {
+  background-color: #090d16 !important;
+}
+
+/* Sticky top header bars */
+html.dark .bg-slate-50\/95,
+html.dark .bg-slate-50\/90,
+html.dark .bg-slate-50\/80 {
+  background-color: rgba(9, 13, 22, 0.95) !important;
+}
+
+/* Cards, White panels, and Modals */
+html.dark .bg-white,
+html.dark div.bg-white,
+html.dark form.bg-white,
+html.dark nav.bg-white {
+  background-color: #121826 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Card inner wells & secondary backgrounds */
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-100 {
+  background-color: #172033 !important;
+}
+
+html.dark .bg-slate-200 {
+  background-color: #1f2b44 !important;
+}
+
+/* Typography contrast in dark mode */
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark h1, 
+html.dark h2, 
+html.dark h3, 
+html.dark h4 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-slate-400 {
+  color: #64748b !important;
+}
+
+/* Borders in dark mode */
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/90 {
+  border-color: #1e293b !important;
+}
+
+html.dark .border-slate-300 {
+  border-color: #29354d !important;
+}
+
+html.dark .divide-slate-100 > * + *,
+html.dark .divide-slate-200 > * + * {
+  border-color: #1e293b !important;
+}
+
+/* Inputs, Select dropdowns, and Textareas */
+html.dark input[type="text"],
+html.dark input[type="number"],
+html.dark input[type="date"],
+html.dark input[type="tel"],
+html.dark input[type="password"],
+html.dark select,
+html.dark textarea {
+  background-color: #0e1422 !important;
+  color: #f8fafc !important;
+  border-color: #243048 !important;
+}
+
+html.dark select option {
+  background-color: #121826 !important;
+  color: #f8fafc !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Backdrop Blur Overlays for Modals */
+html.dark .bg-slate-900\/40,
+html.dark .bg-slate-900\/50,
+html.dark .bg-slate-900\/60 {
+  background-color: rgba(2, 6, 23, 0.8) !important;
+}
+
+/* Interactive Card Hover & Shadows */
+html.dark .interactive-card:hover {
+  background-color: #172033 !important;
+}
+
+html.dark .shadow-sm,
+html.dark .shadow-md,
+html.dark .shadow-lg,
+html.dark .shadow-xl {
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* Themed card backgrounds & colored pills in Dark Mode */
+/* 1. Emerald / Cash / Inflows */
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/20,
+html.dark .bg-emerald-50\/30,
+html.dark .bg-emerald-50\/50,
+html.dark .bg-emerald-50\/70 {
+  background-color: rgba(6, 78, 59, 0.22) !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900,
+html.dark .text-emerald-950 {
+  color: #34d399 !important;
+}
+
+/* 2. Blue / Bank */
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/20,
+html.dark .bg-blue-50\/30,
+html.dark .bg-blue-50\/50,
+html.dark .bg-blue-50\/70 {
+  background-color: rgba(30, 58, 138, 0.22) !important;
+  border-color: rgba(59, 130, 246, 0.3) !important;
+}
+html.dark .text-blue-700,
+html.dark .text-blue-800,
+html.dark .text-blue-900,
+html.dark .text-blue-950 {
+  color: #60a5fa !important;
+}
+
+/* 3. Purple / Indigo / Loan Agent */
+html.dark .bg-purple-50,
+html.dark .bg-purple-50\/20,
+html.dark .bg-purple-50\/30,
+html.dark .bg-purple-50\/40,
+html.dark .bg-purple-50\/50,
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/20,
+html.dark .bg-indigo-50\/50,
+html.dark .bg-indigo-50\/60 {
+  background-color: rgba(88, 28, 135, 0.22) !important;
+  border-color: rgba(168, 85, 247, 0.3) !important;
+}
+html.dark .text-purple-700,
+html.dark .text-purple-800,
+html.dark .text-purple-900,
+html.dark .text-indigo-700,
+html.dark .text-indigo-800,
+html.dark .text-indigo-900 {
+  color: #c084fc !important;
+}
+
+/* 4. Amber / Yellow / Market */
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/20,
+html.dark .bg-amber-50\/30,
+html.dark .bg-amber-50\/50 {
+  background-color: rgba(120, 53, 15, 0.22) !important;
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900 {
+  color: #fbbf24 !important;
+}
+
+/* 5. Red / Rose / Expense / Owed */
+html.dark .bg-red-50,
+html.dark .bg-red-50\/20,
+html.dark .bg-red-50\/50,
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/50 {
+  background-color: rgba(136, 19, 55, 0.22) !important;
+  border-color: rgba(239, 68, 68, 0.3) !important;
+}
+html.dark .text-red-700,
+html.dark .text-red-800,
+html.dark .text-rose-700,
+html.dark .text-rose-800 {
+  color: #f87171 !important;
+}
+
+/* 6. Pink / Staff */
+html.dark .bg-pink-50,
+html.dark .bg-pink-50\/30 {
+  background-color: rgba(131, 24, 67, 0.22) !important;
+  border-color: rgba(236, 72, 153, 0.3) !important;
+}
+html.dark .text-pink-800 {
+  color: #f472b6 !important;
+}
+
+/* 7. Teal / Partner */
+html.dark .bg-teal-50,
+html.dark .bg-teal-50\/50 {
+  background-color: rgba(19, 78, 74, 0.22) !important;
+  border-color: rgba(20, 184, 166, 0.3) !important;
+}
+html.dark .text-teal-700,
+html.dark .text-teal-800 {
+  color: #2dd4bf !important;
+}
+
+/* Dark mode scrollbars */
+html.dark ::-webkit-scrollbar-thumb {
+  background: #243048 !important;
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #334155 !important;
+}

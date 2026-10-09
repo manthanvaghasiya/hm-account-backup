@@ -55,13 +55,40 @@ export default async function RootLayout({ children }) {
   const session = await getSession();
   const cookieStore = await cookies();
   const { dateString: initialMonth } = getEffectiveGlobalMonth(cookieStore);
+  const theme = cookieStore.get('theme')?.value || 'light';
 
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full bg-slate-50`}>
-      <body className="flex flex-col md:flex-row h-[100dvh] md:h-screen w-full overflow-hidden text-slate-900 m-0 relative bg-slate-50">
+    <html 
+      lang="en" 
+      className={`${geistSans.variable} ${geistMono.variable} h-full bg-slate-50 ${theme === 'dark' ? 'dark' : ''}`}
+      data-theme={theme}
+      suppressHydrationWarning
+    >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                try {
+                  var stored = localStorage.getItem('theme');
+                  var isDark = stored === 'dark' || (!stored && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                  if (isDark) {
+                    document.documentElement.classList.add('dark');
+                    document.documentElement.setAttribute('data-theme', 'dark');
+                  } else {
+                    document.documentElement.classList.remove('dark');
+                    document.documentElement.setAttribute('data-theme', 'light');
+                  }
+                } catch(e) {}
+              })();
+            `
+          }}
+        />
+      </head>
+      <body className="flex flex-col md:flex-row h-[100dvh] md:h-screen w-full overflow-hidden text-slate-900 m-0 relative bg-slate-50 transition-colors duration-200">
         <ToastProvider />
         <Sidebar session={session} initialMonth={initialMonth} />
-        <div className="flex-1 overflow-y-auto bg-slate-50 pb-28 pb-safe md:pb-0 relative scroll-smooth">
+        <div className="flex-1 overflow-y-auto bg-slate-50 pb-28 pb-safe md:pb-0 relative scroll-smooth transition-colors duration-200">
           {children}
         </div>
       </body>

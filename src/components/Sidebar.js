@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { logout } from '@/actions/auth';
 import GlobalMonthSelector from './GlobalMonthSelector';
 import DownloadDataButton from './DownloadDataButton';
+import ThemeToggle from './ThemeToggle';
 import {
   LayoutDashboard,
   Car,
@@ -245,6 +246,14 @@ export default function Sidebar({ session, initialMonth }) {
 
               <div className="h-px bg-slate-800 my-3 mx-2"></div>
 
+              {/* Display Theme (Light / Dark) */}
+              <div className="px-1 py-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Display Mode</div>
+                <ThemeToggle isExpanded={true} />
+              </div>
+
+              <div className="h-px bg-slate-800 my-3 mx-2"></div>
+
               <GlobalMonthSelector isExpanded={true} currentDate={globalMonth} onChangeMonth={handleMonthChange} />
 
               <form action={logout} className="mt-2">
@@ -328,14 +337,19 @@ export default function Sidebar({ session, initialMonth }) {
           {/* User Info / Settings Footer */}
           <div className="mt-auto pt-3 border-t border-slate-800/60 bg-[#0A0F1C]/80 backdrop-blur-sm -mx-4 px-4 -mb-5 pb-5 rounded-b-[1.5rem]">
             <div className={`flex items-center gap-3 mb-3 ${isExpanded ? 'px-1 justify-start' : 'justify-center'}`}>
-            <div className="flex items-center justify-center w-10 h-10 rounded-full bg-slate-800 border border-slate-700 text-indigo-400 font-bold flex-shrink-0 text-sm shadow-inner">
-              {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
+              <div className="flex items-center justify-center w-10 h-10 rounded-full bg-slate-800 border border-slate-700 text-indigo-400 font-bold flex-shrink-0 text-sm shadow-inner">
+                {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
+              </div>
+              <div className={`overflow-hidden flex-1 ${!isExpanded ? 'hidden' : ''}`}>
+                <div className="text-sm font-bold text-slate-200 truncate">{session?.name}</div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">{session?.role}</div>
+              </div>
             </div>
-            <div className={`overflow-hidden flex-1 ${!isExpanded ? 'hidden' : ''}`}>
-              <div className="text-sm font-bold text-slate-200 truncate">{session?.name}</div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">{session?.role}</div>
+
+            {/* Display Mode (Light / Dark) */}
+            <div className="mb-2.5">
+              <ThemeToggle isExpanded={isExpanded} />
             </div>
-          </div>
           
           <form action={logout}>
             <button 

@@ -4,13 +4,10 @@ import { useState } from 'react';
 import { UserCheck, Car, Phone, HandCoins, History, CheckCircle2, Archive, ChevronDown, ChevronUp } from 'lucide-react';
 import AccountHistoryModal from './AccountHistoryModal';
 import DeleteAccountButton from './DeleteAccountButton';
-import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
 
 export default function CustomerAccountsSection({ customerAccounts = [], vehicles = [], ledgerAccounts = [] }) {
   const [settleVehicle, setSettleVehicle] = useState(null);
-  const [receiptData, setReceiptData] = useState(null);
-  const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
   // Group accounts with their linked vehicles and 7-day auto-removal calculation
@@ -57,31 +54,6 @@ export default function CustomerAccountsSection({ customerAccounts = [], vehicle
   const activeCustomers = enrichedCustomers.filter(c => !c.isArchived);
   const archivedCustomers = enrichedCustomers.filter(c => c.isArchived);
   const totalReceivable = activeCustomers.reduce((sum, c) => sum + c.effectivePending, 0);
-
-  const handleOpenReceipt = (customer) => {
-    const v = customer.primaryVehicle;
-    const salePrice = Number(v?.salePrice || 0);
-    const loanAmount = customer.effectivePending;
-    const downPayment = Math.max(0, salePrice - loanAmount);
-
-    setReceiptData({
-      accountId: customer.account.id,
-      partyName: customer.cleanName,
-      partyType: 'Customer Account',
-      phone: customer.phone,
-      amount: loanAmount,
-      salePrice,
-      downPayment,
-      customerName: customer.cleanName,
-      customerMobile: customer.phone,
-      date: v?.saleDate || new Date(),
-      isLoanBooking: false,
-      vehicleInfo: v ? `${v.make} ${v.model} (${v.registration || 'Unregistered'})` : 'Vehicle Sale',
-      type: 'DEBIT',
-      description: `Pending Customer Receivable`
-    });
-    setShowReceiptModal(true);
-  };
 
   const handleOpenSettle = (customer) => {
     if (customer.primaryVehicle) {
@@ -223,49 +195,37 @@ export default function CustomerAccountsSection({ customerAccounts = [], vehicle
                   )}
                 </div>
 
-                {/* Action Buttons Row */}
-                <div className="grid grid-cols-3 gap-1.5">
+                {/* Action Buttons Row: Settle Pay & View Ledger History */}
+                <div className="grid grid-cols-2 gap-2">
                   {!isSettled ? (
                     <button
                       type="button"
                       onClick={() => handleOpenSettle(customer)}
-                      className="col-span-2 py-1.5 px-2 bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-bold text-[11px] rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                      className="py-2 px-2.5 bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-bold text-xs rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                       title="Settle pending payment from customer"
                     >
-                      <HandCoins size={13} />
+                      <HandCoins size={14} />
                       <span>Settle Pay</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled
-                      className="col-span-2 py-1.5 px-2 bg-emerald-100/50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] rounded-lg flex items-center justify-center gap-1 border border-emerald-200/60 dark:border-emerald-800/40"
+                      className="py-2 px-2.5 bg-emerald-100/50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 border border-emerald-200/60 dark:border-emerald-800/40"
                     >
-                      <CheckCircle2 size={12} />
+                      <CheckCircle2 size={13} />
                       <span>Fully Paid</span>
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => handleOpenReceipt(customer)}
-                    className="py-1.5 px-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-[11px] rounded-lg shadow-sm flex items-center justify-center gap-1 transition-all cursor-pointer"
-                    title="Send WhatsApp Loan Voucher"
-                  >
-                    <span>🟢</span>
-                    <span className="hidden sm:inline">Voucher</span>
-                  </button>
-                </div>
-
-                {/* Ledger History Link */}
-                <div className="mt-2 text-center">
                   <AccountHistoryModal account={customer.account} ledgerAccounts={ledgerAccounts}>
                     <button
                       type="button"
-                      className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="w-full py-2 px-2.5 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 active:scale-95 text-indigo-700 dark:text-indigo-300 font-bold text-xs rounded-lg border border-indigo-200 dark:border-indigo-800/60 shadow-2xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                      title="View Customer Ledger History"
                     >
-                      <History size={10} />
-                      <span>View Ledger History</span>
+                      <History size={14} className="text-indigo-600 dark:text-indigo-400" />
+                      <span>View Ledger</span>
                     </button>
                   </AccountHistoryModal>
                 </div>
@@ -354,18 +314,6 @@ export default function CustomerAccountsSection({ customerAccounts = [], vehicle
           onSuccess={() => {
             setSettleVehicle(null);
           }}
-        />
-      )}
-
-      {/* WhatsApp Receipt Modal */}
-      {showReceiptModal && receiptData && (
-        <TransactionReceiptModal
-          isOpen={showReceiptModal}
-          onClose={() => {
-            setShowReceiptModal(false);
-            setReceiptData(null);
-          }}
-          receiptData={receiptData}
         />
       )}
     </div>

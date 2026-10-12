@@ -775,24 +775,50 @@ export async function deleteExpense(expenseId, isRawTx = false) {
               const vehicle = await tx.vehicle.findUnique({ where: { id: txToDelete.referenceId }});
               if (vehicle) {
                 if (txToDelete.category === 'VEHICLE_SALE') {
-                  const isSettlementAgentLeg = txToDelete.description.includes('Payment Settled');
-                  const isSettlementBankLeg = txToDelete.description.includes('Received Pending Payment');
+                  const descLower = (txToDelete.description || '').toLowerCase();
+                  const isSettlement = 
+                    descLower.includes('payment settled') ||
+                    descLower.includes('received pending payment') ||
+                    descLower.includes('payment received for pending') ||
+                    descLower.includes('payment received from') ||
+                    descLower.includes('transferred to loan agent') ||
+                    descLower.includes('payment received via loan agent') ||
+                    descLower.includes('loan agent');
                   
-                  if (isSettlementAgentLeg || isSettlementBankLeg) {
-                    const pairedTx = await tx.transaction.findFirst({
+                  if (isSettlement) {
+                    const pairedTxs = await tx.transaction.findMany({
                       where: {
                         referenceId: vehicle.id,
                         amount: txToDelete.amount,
                         category: 'VEHICLE_SALE',
-                        id: { not: txToDelete.id },
-                        description: isSettlementAgentLeg 
-                          ? { contains: 'Received Pending Payment' } 
-                          : { contains: 'Payment Settled' }
+                        id: { not: txToDelete.id }
                       }
                     });
-                    if (pairedTx) {
-                      await tx.transaction.delete({ where: { id: pairedTx.id } });
+
+                    for (const pt of pairedTxs) {
+                      const pDesc = (pt.description || '').toLowerCase();
+                      if (
+                        pDesc.includes('payment settled') ||
+                        pDesc.includes('received pending payment') ||
+                        pDesc.includes('payment received for pending') ||
+                        pDesc.includes('payment received from') ||
+                        pDesc.includes('transferred to loan agent') ||
+                        pDesc.includes('payment received via loan agent') ||
+                        pDesc.includes('loan agent')
+                      ) {
+                        await tx.transaction.delete({ where: { id: pt.id } });
+                      }
                     }
+
+                    // Restore pending balance on the vehicle
+                    await tx.vehicle.update({
+                      where: { id: vehicle.id },
+                      data: {
+                        salePendingBalance: {
+                          increment: txToDelete.amount
+                        }
+                      }
+                    });
                   }
 
                   await tx.transaction.delete({ where: { id: expenseId } });

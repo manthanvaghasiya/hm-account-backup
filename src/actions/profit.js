@@ -370,25 +370,27 @@ export async function payPendingBalance(formData) {
             });
           }
 
-          // 2. Debit the Loan Agent account (Loan Agent now owes Hariram Motors this amount)
+          // 2. CREDIT the Loan Agent account (Loan Agent gave/paid money for this car loan: + amount)
           await tx.transaction.create({
             data: {
               date: paymentDate,
               transactionMode: 'BANK',
-              type: 'DEBIT',
+              type: 'CREDIT',
               amount: amount,
               accountId: agentAcc.id,
               category: 'VEHICLE_SALE',
               referenceId: vehicleId,
-              description: `Auto-Entry: Transferred Loan Receivable for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) [Customer: ${customerDisplayName}]`
+              description: `Payment Received via Loan Agent (${agentAcc.name}) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) [Customer: ${customerDisplayName}]`
             }
           });
 
-          // 3. Update the vehicle to transfer the receivable account to the Loan Agent
+          // 3. Clear the pending balance on the vehicle (the loan agent has paid the car's bill)
           await tx.vehicle.update({
             where: { id: vehicleId },
             data: {
-              receivableAccountId: agentAcc.id
+              salePendingBalance: {
+                decrement: amount
+              }
             }
           });
 

@@ -328,10 +328,10 @@ export default function SettleCustomerPendingModal({
             <div className="p-3 sm:p-3.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800/60 text-purple-900 dark:text-purple-300 text-xs">
               <div className="font-bold flex items-center gap-1.5 mb-1 text-purple-700 dark:text-purple-300">
                 <BriefcaseBusiness size={14} className="shrink-0" />
-                <span>Transfer Customer Bill to Loan Agent</span>
+                <span>Settle via Loan Agent (Loan Money Received)</span>
               </div>
               <p className="text-[11px] text-purple-700/90 dark:text-purple-300/80 m-0 leading-relaxed">
-                Customer <strong>{customerName}</strong> will be marked <strong>Fully Settled (₹0)</strong>. The pending bill of <strong>₹{(parseFloat(amount) || 0).toLocaleString('en-IN')}</strong> will be transferred to the selected Loan Agent's ledger to be tracked and received when the loan disburses in the future.
+                Customer <strong>{customerName}</strong> will be marked <strong>Fully Settled (₹0)</strong>. The loan payout of <strong>₹{(parseFloat(amount) || 0).toLocaleString('en-IN')}</strong> will be credited (+) to the selected Loan Agent's ledger, reducing their balance.
               </p>
             </div>
           )}
@@ -430,7 +430,7 @@ export default function SettleCustomerPendingModal({
                 {isSubmitting 
                   ? 'Processing...' 
                   : mode === 'AGENT' 
-                    ? `Transfer ₹${(parseFloat(amount) || 0).toLocaleString('en-IN')} to Loan Agent`
+                    ? `Settle ₹${(parseFloat(amount) || 0).toLocaleString('en-IN')} via Loan Agent`
                     : `Settle & Receive ₹${(parseFloat(amount) || 0).toLocaleString('en-IN')}`
                 }
               </span>

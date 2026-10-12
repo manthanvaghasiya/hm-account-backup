@@ -56,7 +56,8 @@ export function classifyVehicleTransaction(t) {
       desc.includes('customer payment settled') || 
       desc.includes('agent car payment settled') || 
       desc.includes('payment received for pending sale') ||
-      desc.includes('transferred to loan agent');
+      desc.includes('transferred to loan agent') ||
+      desc.includes('payment received via loan agent');
 
     if (mode === 'PENDING') {
       if (type === 'DEBIT') {

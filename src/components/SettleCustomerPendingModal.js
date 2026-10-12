@@ -36,7 +36,7 @@ export default function SettleCustomerPendingModal({
     if (isOpen && car) {
       setAmount(pendingAmount.toString());
       setDate(new Date().toISOString().split('T')[0]);
-      setDescription(`Payment received from ${customerName} for ${vehicleTitle}`);
+      setDescription(`Received Pending Payment for ${vehicleTitle} from ${customerName}`);
       setError(null);
       setSuccessMsg(null);
 

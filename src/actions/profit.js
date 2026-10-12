@@ -350,7 +350,9 @@ export async function payPendingBalance(formData) {
             accountId: paymentAccountId,
             category: 'VEHICLE_SALE',
             referenceId: vehicleId,
-            description: customNote || `Received Pending Payment for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+            description: customNote 
+              ? (customNote.toLowerCase().includes('pending') ? customNote : `Received Pending Payment: ${customNote}`)
+              : `Received Pending Payment for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
           }
         });
 

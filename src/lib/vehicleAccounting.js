@@ -45,6 +45,18 @@ export function classifyVehicleTransaction(t) {
       result.purchasePriceDelta = amt;
     }
   } else if (category === 'VEHICLE_SALE') {
+    const isBankOrCash = t.account ? (t.account.type === 'BANK' || t.account.type === 'CASH') : (mode === 'BANK' || mode === 'CASH');
+    const isSettlement = 
+      desc.includes('received pending payment') || 
+      desc.includes('received pending') || 
+      desc.includes('payment received for pending') || 
+      desc.includes('payment received from') ||
+      desc.includes('payment settled') || 
+      desc.includes('car payment settled') || 
+      desc.includes('customer payment settled') || 
+      desc.includes('agent car payment settled') ||
+      desc.includes('payment received for pending sale');
+
     if (mode === 'PENDING') {
       if (type === 'DEBIT') {
         result.salePriceDelta = amt;
@@ -53,13 +65,16 @@ export function classifyVehicleTransaction(t) {
         result.salePriceDelta = -amt;
         result.salePendingDelta = -amt;
       }
-    } else if (type === 'CREDIT' && (desc.includes('received pending payment') || desc.includes('received pending') || desc.includes('payment received for pending'))) {
-      result.salePendingDelta = -amt;
-    } else if (type === 'CREDIT' && (desc.includes('payment settled') || desc.includes('car payment settled') || desc.includes('customer payment settled') || desc.includes('payment received for pending sale'))) {
-      // Contra offset entry on Loan Agent or Customer ledger when a pending balance is settled.
-      // Must NOT inflate vehicle sale price and does NOT double-decrement pending (already reduced by the cash/bank leg).
-      result.salePriceDelta = 0;
-      result.salePendingDelta = 0;
+    } else if (type === 'CREDIT' && isSettlement) {
+      if (isBankOrCash) {
+        // Bank or Cash leg: money received against the pending balance
+        result.salePriceDelta = 0;
+        result.salePendingDelta = -amt;
+      } else {
+        // Customer or Loan Agent contra ledger leg: balances the initial debit
+        result.salePriceDelta = 0;
+        result.salePendingDelta = 0;
+      }
     } else if (type === 'CREDIT') {
       // Handles both "Advance Received" and generic sale credits
       result.salePriceDelta = amt;

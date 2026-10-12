@@ -255,7 +255,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                             ₹{customerSummary.alreadyPaid.toLocaleString('en-IN')}
                           </span>
                           <span className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 font-medium mt-0.5">
-                            Token + Initial Received
+                            {customerSummary.isSettled ? 'Token + All Payments Received' : 'Token + Payments Received'}
                           </span>
                         </div>
 

@@ -317,6 +317,10 @@ export async function payPendingBalance(formData) {
     const paymentAccountId = formData.get('paymentAccountId');
     const paymentType = formData.get('paymentType') || 'PAYABLE';
 
+    const rawDate = formData.get('date');
+    const paymentDate = rawDate ? new Date(rawDate) : new Date();
+    const customNote = formData.get('description');
+
     if (!vehicleId || isNaN(amount) || amount <= 0 || !mode || !paymentAccountId) {
       return { success: false, error: 'Invalid payment details.' };
     }
@@ -339,14 +343,14 @@ export async function payPendingBalance(formData) {
         // Add to our cash/bank (CREDIT because we are receiving money)
         await tx.transaction.create({
           data: {
-            date: new Date(),
+            date: paymentDate,
             transactionMode: mode,
             type: 'CREDIT', 
             amount: amount,
             accountId: paymentAccountId,
             category: 'VEHICLE_SALE',
             referenceId: vehicleId,
-            description: `Received Pending Payment for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+            description: customNote || `Received Pending Payment for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
           }
         });
 
@@ -354,12 +358,13 @@ export async function payPendingBalance(formData) {
         if (vehicle.receivableAccountId) {
           await tx.transaction.create({
             data: {
-              date: new Date(),
+              date: paymentDate,
               transactionMode: mode,
               type: 'CREDIT',
               amount: amount,
               accountId: vehicle.receivableAccountId,
               category: 'VEHICLE_SALE',
+              referenceId: vehicleId,
               description: `Payment Received for Pending Sale of ${vehicle.make} ${vehicle.model}`
             }
           });

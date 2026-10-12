@@ -2,12 +2,13 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, User, IndianRupee, MapPin, Wrench, Calendar, Banknote, ShieldCheck, PenSquare, Trash2, CheckCircle2, FileText, BadgeCent, Handshake, AlertCircle, Pencil, ArrowRightLeft, CreditCard } from 'lucide-react';
+import { X, User, IndianRupee, MapPin, Wrench, Calendar, Banknote, ShieldCheck, PenSquare, Trash2, CheckCircle2, FileText, BadgeCent, Handshake, AlertCircle, Pencil, ArrowRightLeft, CreditCard, HandCoins } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { payVehiclePendingBalance, payPartnerPendingInvestment, payPartnerProfit, updateVehicleDocuments, editVehicleAdvanced, deleteVehicleAction, updateVehicleSaleAction } from '@/actions/inventory';
 import { forfeitToken, editToken, deleteToken, reactivateToken } from '@/actions/tokens';
 import { FolderCheck } from 'lucide-react';
 import TransactionReceiptModal from '@/components/TransactionReceiptModal';
+import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
 
 const REQUIRED_DOCS = [
   'RC Book',
@@ -26,6 +27,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
   const [newPartnershipCount, setNewPartnershipCount] = useState(0);
   const [receiptData, setReceiptData] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [showSettleModal, setShowSettleModal] = useState(false);
 
   const handleOpenReceipt = (c) => {
     if (!c) return;
@@ -834,15 +836,26 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                     {car.receivableAccount && (
                       <div className="text-[9px] font-medium text-amber-200 mt-0.5">Owed by: {car.receivableAccount.name}</div>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => handleOpenReceipt(car)}
-                      className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md shadow-emerald-900/40 transition-all cursor-pointer"
-                      title="Send WhatsApp Loan Voucher"
-                    >
-                      <span>🟢</span>
-                      <span>WhatsApp {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'DSA Voucher' : 'Voucher'}</span>
-                    </button>
+                    <div className="mt-2 flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenReceipt(car)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md shadow-emerald-900/40 transition-all cursor-pointer"
+                        title="Send WhatsApp Loan Voucher"
+                      >
+                        <span>🟢</span>
+                        <span>WhatsApp {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'DSA Voucher' : 'Voucher'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowSettleModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all cursor-pointer"
+                        title="Settle Customer Pending Balance"
+                      >
+                        <HandCoins size={14} />
+                        <span>Settle / Receive Pay</span>
+                      </button>
+                    </div>
                   </div>
                 )}
                 
@@ -1633,6 +1646,19 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
         setReceiptData(null);
       }}
       receiptData={receiptData}
+    />
+  )}
+
+  {showSettleModal && car && (
+    <SettleCustomerPendingModal
+      isOpen={showSettleModal}
+      onClose={() => setShowSettleModal(false)}
+      car={car}
+      accounts={accounts}
+      onSuccess={(res) => {
+        car.salePendingBalance = res.newPending;
+        router.refresh();
+      }}
     />
   )}
 </>

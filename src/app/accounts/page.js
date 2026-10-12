@@ -12,6 +12,7 @@ import prisma from '@/lib/prisma';
 import EditProfitShareModal from './EditProfitShareModal';
 import EditAccountPhoneModal from './EditAccountPhoneModal';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
+import CustomerAccountsSection from './CustomerAccountsSection';
 
 export default async function AccountsPage() {
   const session = await getSession();
@@ -53,7 +54,12 @@ export default async function AccountsPage() {
   const cashAccounts = accounts?.filter(a => a.type === 'CASH') || [];
   const bankAccounts = accounts?.filter(a => a.type === 'BANK') || [];
   const agentAccounts = accounts?.filter(a => a.type === 'DSA_AGENT' || a.type === 'FINANCIER') || [];
-  const ughraniAccounts = accounts?.filter(a => a.type === 'UGHRANI') || [];
+  
+  const customerAccountIds = new Set(vehicles.map(v => v.receivableAccountId).filter(Boolean));
+  const isCustomerAccount = (a) => a.name.includes('(Customer)') || customerAccountIds.has(a.id);
+
+  const customerAccounts = accounts?.filter(a => a.type === 'UGHRANI' && isCustomerAccount(a)) || [];
+  const ughraniAccounts = accounts?.filter(a => a.type === 'UGHRANI' && !isCustomerAccount(a)) || [];
   const staffAccounts = accounts?.filter(a => a.type === 'STAFF') || [];
   const partnerAccounts = accounts?.filter(a => a.type === 'PARTNER') || [];
   
@@ -148,6 +154,13 @@ export default async function AccountsPage() {
             {agentAccounts.length === 0 && <p className="text-slate-400 text-xs sm:text-sm font-medium italic col-span-full">No loan agents added.</p>}
           </div>
         </div>
+
+        {/* CUSTOMER RECEIVABLES */}
+        <CustomerAccountsSection 
+          customerAccounts={customerAccounts} 
+          vehicles={vehicles} 
+          ledgerAccounts={[...cashAccounts, ...bankAccounts]} 
+        />
 
         {/* MARKET PLACE */}
         <div className="bg-white p-3.5 sm:p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col w-full">

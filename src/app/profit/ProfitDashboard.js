@@ -33,10 +33,14 @@ export default async function ProfitDashboard() {
   if (balancesResult.accounts) {
     const cash = balancesResult.accounts.filter(a => a.type === 'CASH').reduce((sum, a) => sum + a.currentBalance, 0);
     const bank = balancesResult.accounts.filter(a => a.type === 'BANK').reduce((sum, a) => sum + a.currentBalance, 0);
-    const ughrani = balancesResult.accounts.filter(a => a.type === 'UGHRANI').reduce((sum, a) => sum + a.currentBalance, 0);
-    capitalMetrics = { cash, bank, total: cash + bank + ughrani };
+    capitalMetrics = { cash, bank, total: cash + bank };
 
-    udhariAccounts = balancesResult.accounts.filter(a => ['UGHRANI', 'FINANCIER', 'DSA_AGENT'].includes(a.type) && Math.abs(a.currentBalance) > 0);
+    const isCustomerAccount = (a) => a.name.includes('(Customer)');
+    udhariAccounts = balancesResult.accounts.filter(a => 
+      ['UGHRANI', 'FINANCIER', 'DSA_AGENT'].includes(a.type) && 
+      !isCustomerAccount(a) && 
+      Math.abs(a.currentBalance) > 0
+    );
   }
 
   const totalMarketplacePending = udhariAccounts.reduce((sum, a) => sum + Math.abs(a.currentBalance), 0);

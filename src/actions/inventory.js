@@ -697,6 +697,7 @@ export async function sellVehicle(formData) {
           data: {
             name: `${customerName || 'Direct Customer'} (Customer)`,
             type: 'UGHRANI',
+            phone: customerMobile || null,
             openingBalance: 0
           }
         });

@@ -1,15 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, HandCoins } from 'lucide-react';
 import VehicleDetailsModal from './VehicleDetailsModal';
 import TransactionReceiptModal from '@/components/TransactionReceiptModal';
+import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
 
 export default function SoldHistoryClientList({ sold, accounts = [] }) {
   const [selectedCar, setSelectedCar] = useState(null);
   const [page, setPage] = useState(1);
   const [receiptData, setReceiptData] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [settleCar, setSettleCar] = useState(null);
   const ITEMS_PER_PAGE = 50;
 
   const handleOpenReceipt = (car) => {
@@ -102,18 +104,32 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
                         <span>{car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}:</span>
                         <span>₹{car.salePendingBalance.toLocaleString('en-IN')}</span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenReceipt(car);
-                        }}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all"
-                        title="Send WhatsApp Loan Voucher"
-                      >
-                        <span>🟢</span>
-                        <span>WhatsApp DSA</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenReceipt(car);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all"
+                          title="Send WhatsApp Loan Voucher"
+                        >
+                          <span>🟢</span>
+                          <span>WhatsApp DSA</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSettleCar(car);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all cursor-pointer"
+                          title="Settle Pending Amount"
+                        >
+                          <HandCoins size={11} />
+                          <span>Settle</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                   {(!car.isLegacy && car.purchasePendingBalance > 0) && (
@@ -179,6 +195,18 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
                           <span>🟢</span>
                           <span>WhatsApp DSA</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSettleCar(car);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all ml-1 cursor-pointer"
+                          title="Settle Pending Amount"
+                        >
+                          <HandCoins size={11} />
+                          <span>Settle</span>
+                        </button>
                       </div>
                     )}
                     {(!car.isLegacy && car.purchasePendingBalance > 0) && (
@@ -236,6 +264,21 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
             setReceiptData(null);
           }}
           receiptData={receiptData}
+        />
+      )}
+
+      {settleCar && (
+        <SettleCustomerPendingModal
+          isOpen={!!settleCar}
+          onClose={() => setSettleCar(null)}
+          car={settleCar}
+          accounts={accounts}
+          onSuccess={(res) => {
+            settleCar.salePendingBalance = res.newPending;
+            if (selectedCar && selectedCar.id === settleCar.id) {
+              selectedCar.salePendingBalance = res.newPending;
+            }
+          }}
         />
       )}
     

@@ -26,6 +26,9 @@ export default function CustomerAccountsSection({ customerAccounts = [], vehicle
     const vehiclePendingTotal = linkedVehicles.reduce((sum, v) => v.receivableAccountId === acc.id ? sum + Number(v.salePendingBalance || 0) : sum, 0);
     const effectivePending = isCustomerOwedVehicle && vehiclePendingTotal > 0 ? vehiclePendingTotal : balancePending;
 
+    const primaryVehicle = linkedVehicles[0] || null;
+    const phone = acc.phone || primaryVehicle?.customerMobile || '';
+
     // 7-day auto-removal rule:
     // When customer has given all payment (effectivePending === 0), they remain visible
     // for 7 days, and then are automatically hidden/removed from the active list.

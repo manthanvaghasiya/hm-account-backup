@@ -38,7 +38,8 @@ export default async function AccountsPage() {
       customerName: true,
       customerMobile: true,
       salePrice: true,
-      saleDate: true
+      saleDate: true,
+      updatedAt: true
     },
     orderBy: [
       { salePendingBalance: 'desc' },
@@ -48,7 +49,8 @@ export default async function AccountsPage() {
   const vehicles = rawVehicles.map(v => ({
     ...v,
     salePendingBalance: Number(v.salePendingBalance || 0),
-    salePrice: Number(v.salePrice || 0)
+    salePrice: Number(v.salePrice || 0),
+    updatedAt: v.updatedAt
   }));
 
   const cashAccounts = accounts?.filter(a => a.type === 'CASH') || [];

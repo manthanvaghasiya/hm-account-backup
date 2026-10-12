@@ -748,6 +748,9 @@ export async function sellVehicle(formData) {
         const isInternalAgent = finalReceivableAccountId !== newCustomerAccountId;
         const receivablePaymentMode = isInternalAgent ? formData.get('receivablePaymentMode') || 'CASH' : 'CASH';
         
+        const initialPaid = Math.max(0, Number(salePrice) - Number(pendingReceivable));
+        const breakdownNote = `[Total: ₹${Number(salePrice).toLocaleString('en-IN')} | Paid: ₹${initialPaid.toLocaleString('en-IN')} | Need to Pay: ₹${Number(pendingReceivable).toLocaleString('en-IN')}]`;
+        
         await tx.transaction.create({
           data: {
             date: saleDate,
@@ -757,7 +760,7 @@ export async function sellVehicle(formData) {
             accountId: finalReceivableAccountId,
             category: 'VEHICLE_SALE',
             referenceId: vehicleId,
-            description: `Auto-Entry: ${pendingReceivable > 0 ? 'Pending Receivable' : 'Advance Received'} from sale of ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+            description: `Auto-Entry: ${pendingReceivable > 0 ? 'Pending Receivable' : 'Advance Received'} from sale of ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) ${breakdownNote}`
           }
         });
       }

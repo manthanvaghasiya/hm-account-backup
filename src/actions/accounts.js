@@ -368,14 +368,21 @@ export async function deleteAccount(formData) {
 export async function getAccountTransactions(accountId) {
   try {
     await requireAdmin();
-    const account = await prisma.account.findUnique({
-      where: { id: accountId },
-      select: { id: true, name: true, phone: true, type: true }
-    });
-    const transactions = await prisma.transaction.findMany({
-      where: { accountId },
-      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
-    });
+    const [account, transactions, ledgerAccounts] = await Promise.all([
+      prisma.account.findUnique({
+        where: { id: accountId },
+        select: { id: true, name: true, phone: true, type: true }
+      }),
+      prisma.transaction.findMany({
+        where: { accountId },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
+      }),
+      prisma.account.findMany({
+        where: { type: { in: ['CASH', 'BANK'] } },
+        select: { id: true, name: true, type: true },
+        orderBy: { name: 'asc' }
+      })
+    ]);
 
     const vehicleIds = [
       ...new Set(
@@ -385,28 +392,73 @@ export async function getAccountTransactions(accountId) {
       )
     ];
 
-    const vehicles = vehicleIds.length > 0
-      ? await prisma.vehicle.findMany({
-          where: { id: { in: vehicleIds } },
-          select: {
-            id: true,
-            make: true,
-            model: true,
-            registration: true,
-            salePrice: true,
-            customerName: true,
-            customerMobile: true
-          }
-        })
-      : [];
+    const customerVehicles = await prisma.vehicle.findMany({
+      where: {
+        OR: [
+          { receivableAccountId: accountId },
+          ...(vehicleIds.length > 0 ? [{ id: { in: vehicleIds } }] : [])
+        ]
+      },
+      select: {
+        id: true,
+        make: true,
+        model: true,
+        registration: true,
+        salePrice: true,
+        salePendingBalance: true,
+        customerName: true,
+        customerMobile: true,
+        saleDate: true,
+        updatedAt: true
+      }
+    });
 
-    const vehicleMap = new Map(vehicles.map(v => [v.id, v]));
+    const vehicleMap = new Map(customerVehicles.map(v => [v.id, v]));
+
+    let customerSummary = null;
+    const isCustomerAccount = account?.name?.includes('(Customer)') || customerVehicles.some(v => v.receivableAccountId === accountId);
+    
+    if (isCustomerAccount && customerVehicles.length > 0) {
+      const primaryV = customerVehicles.find(v => v.receivableAccountId === accountId) || customerVehicles[0];
+      const salePrice = Number(primaryV.salePrice || 0);
+      const pendingBalance = Number(primaryV.salePendingBalance || 0);
+      const alreadyPaid = Math.max(0, salePrice - pendingBalance);
+
+      customerSummary = {
+        vehicleId: primaryV.id,
+        vehicleTitle: `${primaryV.make} ${primaryV.model} (${primaryV.registration || 'UNREG'})`,
+        salePrice,
+        alreadyPaid,
+        pendingBalance,
+        paidPercentage: salePrice > 0 ? Math.min(100, Math.round((alreadyPaid / salePrice) * 100)) : 100,
+        customerName: primaryV.customerName || account?.name,
+        customerMobile: primaryV.customerMobile || account?.phone,
+        saleDate: primaryV.saleDate,
+        updatedAt: primaryV.updatedAt,
+        isSettled: pendingBalance === 0
+      };
+    }
 
     const processed = transactions.map(t => {
       const v = t.referenceId ? vehicleMap.get(t.referenceId) : null;
+      let dealBreakdown = null;
+      const targetV = v || (isCustomerAccount && customerVehicles.length > 0 ? customerVehicles[0] : null);
+      if (targetV && Number(targetV.salePrice || 0) > 0) {
+        const sPrice = Number(targetV.salePrice || 0);
+        const pBal = Number(targetV.salePendingBalance || 0);
+        const aPaid = Math.max(0, sPrice - pBal);
+        dealBreakdown = {
+          salePrice: sPrice,
+          pendingBalance: pBal,
+          alreadyPaid: aPaid,
+          paidPercentage: sPrice > 0 ? Math.min(100, Math.round((aPaid / sPrice) * 100)) : 100
+        };
+      }
+
       return {
         ...t,
         amount: Number(t.amount),
+        dealBreakdown,
         vehicle: v ? {
           ...v,
           salePrice: Number(v.salePrice || 0)
@@ -414,7 +466,16 @@ export async function getAccountTransactions(accountId) {
       };
     });
 
-    return { success: true, transactions: processed, account };
+    const totalPaid = transactions.filter(t => t.type === 'CREDIT').reduce((s, t) => s + Number(t.amount), 0);
+    const totalExpenses = transactions.filter(t => t.type === 'DEBIT').reduce((s, t) => s + Number(t.amount), 0);
+    const liveBalance = totalPaid - totalExpenses;
+
+    const enrichedAccount = {
+      ...account,
+      currentBalance: liveBalance
+    };
+
+    return { success: true, transactions: processed, account: enrichedAccount, customerSummary, ledgerAccounts };
   } catch (error) {
     console.error('Failed to load transactions:', error);
     return { success: false, error: error.message || 'Failed to load transactions.' };

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ArrowUpRight, ArrowDownRight, Clock, FileText, Trash2, MessageSquare, Car, HandCoins, CheckCircle2 } from 'lucide-react';
 import { getAccountTransactions } from '@/actions/accounts';
 import { deleteExpense } from '@/actions/expenses';
@@ -11,6 +12,7 @@ import EditAccountPhoneModal from './EditAccountPhoneModal';
 
 export default function AccountHistoryModal({ account, filterVehicle, children, ledgerAccounts = [] }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [transactions, setTransactions] = useState([]);
   const [customerSummary, setCustomerSummary] = useState(null);
   const [modalLedgerAccounts, setModalLedgerAccounts] = useState(ledgerAccounts);
@@ -19,6 +21,31 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
   const [receiptTx, setReceiptTx] = useState(null);
   const [accountPhone, setAccountPhone] = useState(account.phone || '');
   const [isSettleOpen, setIsSettleOpen] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
 
   const openModal = async () => {
     setIsOpen(true);
@@ -94,10 +121,10 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
         {children}
       </div>
 
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm">
+      {isOpen && mounted && createPortal(
+        <div className="fixed inset-0 z-[99999] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
-          <div className="bg-white dark:bg-[#101726] rounded-t-3xl md:rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[92vh] md:max-h-[88vh] relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300 border border-slate-200 dark:border-slate-800">
+          <div className="bg-white dark:bg-[#101726] rounded-t-3xl md:rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[92vh] md:max-h-[88vh] relative z-10 animate-in slide-in-from-bottom-6 md:zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800">
             {/* Mobile Drag Handle */}
             <div className="md:hidden flex justify-center pt-3 pb-1 bg-slate-50 dark:bg-slate-900/80">
               <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
@@ -435,7 +462,8 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Settle Modal directly from Ledger */}

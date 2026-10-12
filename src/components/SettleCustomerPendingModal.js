@@ -140,7 +140,7 @@ export default function SettleCustomerPendingModal({
             vehicleId: car.id,
             amount: numAmount,
             mode,
-            newPending: mode === 'AGENT' ? pendingAmount : Math.max(0, pendingAmount - numAmount)
+            newPending: Math.max(0, pendingAmount - numAmount)
           });
         }
         router.refresh();

@@ -68,12 +68,19 @@ export function classifyVehicleTransaction(t) {
         result.salePendingDelta = -amt;
       }
     } else if (type === 'CREDIT' && isSettlement) {
-      if (isBankOrCash) {
-        // Bank or Cash leg: money received against the pending balance
+      const isPaymentReceivedLeg = 
+        isBankOrCash || 
+        desc.includes('payment received via loan agent') ||
+        desc.includes('payment received via financier') ||
+        desc.includes('received via loan agent') ||
+        desc.includes('received via financier');
+
+      if (isPaymentReceivedLeg) {
+        // Bank, Cash, Loan Agent, or Financier leg: money received against the pending balance
         result.salePriceDelta = 0;
         result.salePendingDelta = -amt;
       } else {
-        // Customer or Loan Agent contra ledger leg: balances the initial debit
+        // Customer contra ledger leg: balances the initial debit
         result.salePriceDelta = 0;
         result.salePendingDelta = 0;
       }

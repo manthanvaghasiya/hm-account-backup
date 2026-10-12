@@ -365,7 +365,9 @@ export async function payPendingBalance(formData) {
                 accountId: vehicle.receivableAccountId,
                 category: 'VEHICLE_SALE',
                 referenceId: vehicleId,
-                description: customNote || `Transferred to Loan Agent (${agentAcc.name}) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+                description: customNote 
+                  ? (customNote.toLowerCase().includes('loan agent') ? customNote : `Transferred to Loan Agent (${agentAcc.name}): ${customNote}`)
+                  : `Transferred to Loan Agent (${agentAcc.name}) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
               }
             });
           }

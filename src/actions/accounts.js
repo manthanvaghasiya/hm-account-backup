@@ -392,7 +392,7 @@ export async function getAccountTransactions(accountId) {
       )
     ];
 
-    const customerVehicles = await prisma.vehicle.findMany({
+    const rawCustomerVehicles = await prisma.vehicle.findMany({
       where: {
         OR: [
           { receivableAccountId: accountId },
@@ -412,6 +412,12 @@ export async function getAccountTransactions(accountId) {
         updatedAt: true
       }
     });
+
+    const customerVehicles = rawCustomerVehicles.map(v => ({
+      ...v,
+      salePrice: Number(v.salePrice || 0),
+      salePendingBalance: Number(v.salePendingBalance || 0)
+    }));
 
     const vehicleMap = new Map(customerVehicles.map(v => [v.id, v]));
 
@@ -461,7 +467,8 @@ export async function getAccountTransactions(accountId) {
         dealBreakdown,
         vehicle: v ? {
           ...v,
-          salePrice: Number(v.salePrice || 0)
+          salePrice: Number(v.salePrice || 0),
+          salePendingBalance: Number(v.salePendingBalance || 0)
         } : null
       };
     });

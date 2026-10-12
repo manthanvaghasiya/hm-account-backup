@@ -54,8 +54,9 @@ export function classifyVehicleTransaction(t) {
       desc.includes('payment settled') || 
       desc.includes('car payment settled') || 
       desc.includes('customer payment settled') || 
-      desc.includes('agent car payment settled') ||
-      desc.includes('payment received for pending sale');
+      desc.includes('agent car payment settled') || 
+      desc.includes('payment received for pending sale') ||
+      desc.includes('transferred to loan agent');
 
     if (mode === 'PENDING') {
       if (type === 'DEBIT') {
@@ -78,6 +79,10 @@ export function classifyVehicleTransaction(t) {
     } else if (type === 'CREDIT') {
       // Handles both "Advance Received" and generic sale credits
       result.salePriceDelta = amt;
+    } else if (type === 'DEBIT' && desc.includes('transferred')) {
+      // Transfer of existing receivable between ledgers; does NOT add to car sale price or pending balance
+      result.salePriceDelta = 0;
+      result.salePendingDelta = 0;
     } else if (type === 'DEBIT' && desc.includes('pending receivable')) {
       result.salePriceDelta = amt;
       result.salePendingDelta = amt;

@@ -6,23 +6,25 @@ import AccountHistoryModal from './AccountHistoryModal';
 import DeleteAccountButton from './DeleteAccountButton';
 import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
 
-export default function CustomerAccountsSection({ customerAccounts = [], vehicles = [], ledgerAccounts = [] }) {
+export default function CustomerAccountsSection({ customerAccounts = [], vehicles = [], ledgerAccounts = [], agentAccounts = [] }) {
   const [settleVehicle, setSettleVehicle] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
 
   // Group accounts with their linked vehicles and 7-day auto-removal calculation
   const enrichedCustomers = customerAccounts.map(acc => {
-    // Find vehicle linked to this account
-    const linkedVehicles = vehicles.filter(v => v.receivableAccountId === acc.id);
-    
-    // Total pending balance from linked vehicles or from account balance
-    const vehiclePendingTotal = linkedVehicles.reduce((sum, v) => sum + Number(v.salePendingBalance || 0), 0);
-    const balancePending = Math.abs(Number(acc.currentBalance || 0));
-    const effectivePending = vehiclePendingTotal > 0 ? vehiclePendingTotal : balancePending;
-
-    const primaryVehicle = linkedVehicles[0] || null;
-    const phone = acc.phone || primaryVehicle?.customerMobile || '';
     const cleanName = acc.name.replace(/\s*\(Customer\)\s*/i, '').trim();
+    // Find vehicle linked to this account directly or by customer name
+    const linkedVehicles = vehicles.filter(v => 
+      v.receivableAccountId === acc.id || 
+      (v.customerName && cleanName && v.customerName.toLowerCase().trim() === cleanName.toLowerCase().trim())
+    );
+    
+    // Balance owed directly on this customer's account ledger
+    const balancePending = Math.abs(Number(acc.currentBalance || 0));
+    // If vehicle is owed by this customer account, track vehicle pending; otherwise customer ledger balance
+    const isCustomerOwedVehicle = linkedVehicles.some(v => v.receivableAccountId === acc.id);
+    const vehiclePendingTotal = linkedVehicles.reduce((sum, v) => v.receivableAccountId === acc.id ? sum + Number(v.salePendingBalance || 0) : sum, 0);
+    const effectivePending = isCustomerOwedVehicle && vehiclePendingTotal > 0 ? vehiclePendingTotal : balancePending;
 
     // 7-day auto-removal rule:
     // When customer has given all payment (effectivePending === 0), they remain visible
@@ -310,7 +312,7 @@ export default function CustomerAccountsSection({ customerAccounts = [], vehicle
           isOpen={!!settleVehicle}
           onClose={() => setSettleVehicle(null)}
           car={settleVehicle}
-          accounts={ledgerAccounts}
+          accounts={[...ledgerAccounts, ...agentAccounts]}
           onSuccess={() => {
             setSettleVehicle(null);
           }}

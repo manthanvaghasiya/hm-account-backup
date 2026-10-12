@@ -378,8 +378,8 @@ export async function getAccountTransactions(accountId) {
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
       }),
       prisma.account.findMany({
-        where: { type: { in: ['CASH', 'BANK'] } },
-        select: { id: true, name: true, type: true },
+        where: { type: { in: ['CASH', 'BANK', 'DSA_AGENT', 'FINANCIER'] } },
+        select: { id: true, name: true, type: true, phone: true },
         orderBy: { name: 'asc' }
       })
     ]);

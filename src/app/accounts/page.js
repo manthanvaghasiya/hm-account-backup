@@ -172,6 +172,7 @@ export default async function AccountsPage() {
           customerAccounts={customerAccounts} 
           vehicles={vehicles} 
           ledgerAccounts={[...cashAccounts, ...bankAccounts]} 
+          agentAccounts={agentAccounts}
         />
 
         {/* MARKET PLACE */}

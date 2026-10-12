@@ -340,49 +340,104 @@ export async function payPendingBalance(formData) {
           throw new Error('Payment amount cannot exceed pending balance');
         }
 
-        // Add to our cash/bank (CREDIT because we are receiving money)
-        await tx.transaction.create({
-          data: {
-            date: paymentDate,
-            transactionMode: mode,
-            type: 'CREDIT', 
-            amount: amount,
-            accountId: paymentAccountId,
-            category: 'VEHICLE_SALE',
-            referenceId: vehicleId,
-            description: customNote 
-              ? (customNote.toLowerCase().includes('pending') ? customNote : `Received Pending Payment: ${customNote}`)
-              : `Received Pending Payment for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+        if (mode === 'AGENT') {
+          // Transfer pending balance from Customer to Loan Agent
+          const agentAcc = await tx.account.findUnique({
+            where: { id: paymentAccountId }
+          });
+          if (!agentAcc || !['DSA_AGENT', 'FINANCIER'].includes(agentAcc.type)) {
+            throw new Error('Please select a valid Loan Agent or Financier account.');
           }
-        });
 
-        // If the vehicle was linked to a receivable account (e.g. agent or customer), credit that ledger to balance it
-        if (vehicle.receivableAccountId) {
+          const customerAccount = vehicle.receivableAccountId
+            ? await tx.account.findUnique({ where: { id: vehicle.receivableAccountId } })
+            : null;
+          const customerDisplayName = vehicle.customerName || customerAccount?.name?.replace(/\s*\(Customer\)/i, '') || 'Customer';
+
+          // 1. Credit the customer ledger to balance out their pending receivable
+          if (vehicle.receivableAccountId) {
+            await tx.transaction.create({
+              data: {
+                date: paymentDate,
+                transactionMode: 'BANK',
+                type: 'CREDIT',
+                amount: amount,
+                accountId: vehicle.receivableAccountId,
+                category: 'VEHICLE_SALE',
+                referenceId: vehicleId,
+                description: customNote || `Transferred to Loan Agent (${agentAcc.name}) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+              }
+            });
+          }
+
+          // 2. Debit the Loan Agent account (Loan Agent now owes Hariram Motors this amount)
+          await tx.transaction.create({
+            data: {
+              date: paymentDate,
+              transactionMode: 'BANK',
+              type: 'DEBIT',
+              amount: amount,
+              accountId: agentAcc.id,
+              category: 'VEHICLE_SALE',
+              referenceId: vehicleId,
+              description: `Auto-Entry: Transferred Loan Receivable for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) [Customer: ${customerDisplayName}]`
+            }
+          });
+
+          // 3. Update the vehicle to transfer the receivable account to the Loan Agent
+          await tx.vehicle.update({
+            where: { id: vehicleId },
+            data: {
+              receivableAccountId: agentAcc.id
+            }
+          });
+
+          await syncVehicleState(tx, vehicleId);
+        } else {
+          // Add to our cash/bank (CREDIT because we are receiving money)
           await tx.transaction.create({
             data: {
               date: paymentDate,
               transactionMode: mode,
-              type: 'CREDIT',
+              type: 'CREDIT', 
               amount: amount,
-              accountId: vehicle.receivableAccountId,
+              accountId: paymentAccountId,
               category: 'VEHICLE_SALE',
               referenceId: vehicleId,
-              description: `Payment Received for Pending Sale of ${vehicle.make} ${vehicle.model}`
+              description: customNote 
+                ? (customNote.toLowerCase().includes('pending') ? customNote : `Received Pending Payment: ${customNote}`)
+                : `Received Pending Payment for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
             }
           });
-        }
 
-        // Reduce the pending sale balance on the vehicle
-        await tx.vehicle.update({
-          where: { id: vehicleId },
-          data: {
-            salePendingBalance: {
-              decrement: amount
-            }
+          // If the vehicle was linked to a receivable account (e.g. agent or customer), credit that ledger to balance it
+          if (vehicle.receivableAccountId) {
+            await tx.transaction.create({
+              data: {
+                date: paymentDate,
+                transactionMode: mode,
+                type: 'CREDIT',
+                amount: amount,
+                accountId: vehicle.receivableAccountId,
+                category: 'VEHICLE_SALE',
+                referenceId: vehicleId,
+                description: `Payment Received for Pending Sale of ${vehicle.make} ${vehicle.model}`
+              }
+            });
           }
-        });
 
-        await syncVehicleState(tx, vehicleId);
+          // Reduce the pending sale balance on the vehicle
+          await tx.vehicle.update({
+            where: { id: vehicleId },
+            data: {
+              salePendingBalance: {
+                decrement: amount
+              }
+            }
+          });
+
+          await syncVehicleState(tx, vehicleId);
+        }
       } else {
         const currentPending = Number(vehicle.purchasePendingBalance);
         if (amount > currentPending) {

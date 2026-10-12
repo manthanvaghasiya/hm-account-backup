@@ -2,10 +2,11 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, User, IndianRupee, MapPin, Wrench, Calendar, Banknote, ShieldCheck, PenSquare, Trash2, CheckCircle2, FileText, BadgeCent, Handshake, AlertCircle, Pencil, ArrowRightLeft, CreditCard, HandCoins } from 'lucide-react';
+import { X, User, IndianRupee, MapPin, Wrench, Calendar, Banknote, ShieldCheck, PenSquare, Trash2, CheckCircle2, FileText, BadgeCent, Handshake, AlertCircle, Pencil, ArrowRightLeft, CreditCard, HandCoins, Landmark, Wallet } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { payVehiclePendingBalance, payPartnerPendingInvestment, payPartnerProfit, updateVehicleDocuments, editVehicleAdvanced, deleteVehicleAction, updateVehicleSaleAction } from '@/actions/inventory';
 import { forfeitToken, editToken, deleteToken, reactivateToken } from '@/actions/tokens';
+import { payPendingBalance } from '@/actions/profit';
 import { FolderCheck } from 'lucide-react';
 import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
@@ -28,6 +29,101 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
   const [receiptData, setReceiptData] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [showSettleModal, setShowSettleModal] = useState(false);
+  
+  // Inline Settlement Form State
+  const [isSettlingSale, setIsSettlingSale] = useState(false);
+  const [settleAmount, setSettleAmount] = useState('');
+  const [settleMode, setSettleMode] = useState('BANK');
+  const [settleAccountId, setSettleAccountId] = useState('');
+  const [settleDate, setSettleDate] = useState('');
+  const [settleNote, setSettleNote] = useState('');
+  const [isSubmittingSettle, setIsSubmittingSettle] = useState(false);
+  const [settleError, setSettleError] = useState(null);
+  const [settleSuccess, setSettleSuccess] = useState(null);
+
+  const handleOpenInlineSettle = () => {
+    if (!isSettlingSale) {
+      const pending = Number(car?.salePendingBalance || 0);
+      setSettleAmount(pending.toString());
+      setSettleDate(new Date().toISOString().split('T')[0]);
+      setSettleNote(`Payment received from ${car?.customerName || 'Customer'} for ${car?.make} ${car?.model}`);
+      setSettleError(null);
+      setSettleSuccess(null);
+
+      const defaultBank = accounts.find(a => a.type === 'BANK' && a.name.includes('KOTAK')) || accounts.find(a => a.type === 'BANK');
+      if (defaultBank) {
+        setSettleMode('BANK');
+        setSettleAccountId(defaultBank.id);
+      } else {
+        const defaultCash = accounts.find(a => a.type === 'CASH');
+        setSettleMode('CASH');
+        setSettleAccountId(defaultCash ? defaultCash.id : '');
+      }
+    }
+    setIsSettlingSale(prev => !prev);
+  };
+
+  const handleSettleModeChange = (newMode) => {
+    setSettleMode(newMode);
+    if (newMode === 'CASH') {
+      const defaultCash = accounts.find(a => a.type === 'CASH');
+      setSettleAccountId(defaultCash ? defaultCash.id : '');
+    } else {
+      const defaultBank = accounts.find(a => a.type === 'BANK' && a.name.includes('KOTAK')) || accounts.find(a => a.type === 'BANK');
+      setSettleAccountId(defaultBank ? defaultBank.id : '');
+    }
+  };
+
+  const handleInlineSettleSubmit = async (e) => {
+    e.preventDefault();
+    setSettleError(null);
+    setSettleSuccess(null);
+
+    const numAmount = parseFloat(settleAmount.toString().replace(/,/g, ''));
+    const pending = Number(car?.salePendingBalance || 0);
+
+    if (isNaN(numAmount) || numAmount <= 0) {
+      setSettleError('Please enter a valid amount.');
+      return;
+    }
+    if (numAmount > pending) {
+      setSettleError(`Amount cannot exceed pending balance of ₹${pending.toLocaleString('en-IN')}`);
+      return;
+    }
+    if (!settleAccountId) {
+      setSettleError('Please select a destination account.');
+      return;
+    }
+
+    setIsSubmittingSettle(true);
+    try {
+      const formData = new FormData();
+      formData.append('vehicleId', car.id);
+      formData.append('amount', numAmount.toString());
+      formData.append('mode', settleMode);
+      formData.append('paymentAccountId', settleAccountId);
+      formData.append('paymentType', 'RECEIVABLE');
+      if (settleDate) formData.append('date', settleDate);
+      if (settleNote) formData.append('description', settleNote);
+
+      const res = await payPendingBalance(formData);
+      if (res.success) {
+        setSettleSuccess(`Payment of ₹${numAmount.toLocaleString('en-IN')} received successfully!`);
+        car.salePendingBalance = Math.max(0, pending - numAmount);
+        router.refresh();
+        setTimeout(() => {
+          setIsSettlingSale(false);
+          setSettleSuccess(null);
+        }, 1500);
+      } else {
+        setSettleError(res.error || 'Failed to record payment.');
+      }
+    } catch (err) {
+      setSettleError(err.message || 'An error occurred.');
+    } finally {
+      setIsSubmittingSettle(false);
+    }
+  };
 
   const handleOpenReceipt = (c) => {
     if (!c) return;
@@ -822,40 +918,222 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                 </div>
               )}
               
-              <div className="bg-indigo-950 p-4 border-b border-indigo-800/50 grid grid-cols-2 gap-4">
-                <div>
-                  <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider mb-1">Received from Client</div>
-                  <div className="font-bold text-sm text-emerald-400">₹{(Number(car.salePrice) - Number(car.salePendingBalance)).toLocaleString('en-IN')}</div>
-                </div>
-                {Number(car.salePendingBalance) > 0 && (
+              <div className="bg-indigo-950 p-4 border-b border-indigo-800/50">
+                <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider mb-1">
-                      {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}
+                    <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider mb-1">Received from Client</div>
+                    <div className="font-bold text-sm text-emerald-400">₹{(Number(car.salePrice) - Number(car.salePendingBalance)).toLocaleString('en-IN')}</div>
+                  </div>
+                  {Number(car.salePendingBalance) > 0 && (
+                    <div>
+                      <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider mb-1">
+                        {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}
+                      </div>
+                      <div className="font-bold text-sm text-amber-400">₹{Number(car.salePendingBalance).toLocaleString('en-IN')}</div>
+                      {car.receivableAccount && (
+                        <div className="text-[9px] font-medium text-amber-200 mt-0.5 truncate" title={car.receivableAccount.name}>
+                          Owed by: {car.receivableAccount.name}
+                        </div>
+                      )}
                     </div>
-                    <div className="font-bold text-sm text-amber-400">₹{Number(car.salePendingBalance).toLocaleString('en-IN')}</div>
-                    {car.receivableAccount && (
-                      <div className="text-[9px] font-medium text-amber-200 mt-0.5">Owed by: {car.receivableAccount.name}</div>
-                    )}
-                    <div className="mt-2 flex items-center gap-2 flex-wrap">
+                  )}
+                </div>
+
+                {Number(car.salePendingBalance) > 0 && (
+                  <div className="mt-3 pt-3 border-t border-indigo-800/50 flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[10px] text-amber-300/80 font-medium">
+                      Customer balance pending: <span className="font-bold text-amber-400">₹{Number(car.salePendingBalance).toLocaleString('en-IN')}</span>
+                    </span>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleOpenReceipt(car)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md shadow-emerald-900/40 transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md shadow-emerald-900/40 transition-all cursor-pointer"
                         title="Send WhatsApp Loan Voucher"
                       >
                         <span>🟢</span>
-                        <span>WhatsApp {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'DSA Voucher' : 'Voucher'}</span>
+                        <span>WhatsApp {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'DSA' : 'Voucher'}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => setShowSettleModal(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all cursor-pointer"
+                        onClick={handleOpenInlineSettle}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all cursor-pointer"
                         title="Settle Customer Pending Balance"
                       >
                         <HandCoins size={14} />
-                        <span>Settle / Receive Pay</span>
+                        <span>{isSettlingSale ? 'Close Settle' : 'Settle / Receive Pay'}</span>
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {/* Inline Settlement Form: background car details stay fully visible */}
+                {isSettlingSale && Number(car.salePendingBalance) > 0 && (
+                  <div className="bg-indigo-900/70 p-4 rounded-xl border border-indigo-700 mt-3 space-y-3 animate-in fade-in duration-200">
+                    <div className="flex items-center justify-between border-b border-indigo-800/80 pb-2">
+                      <div className="flex items-center gap-2">
+                        <HandCoins size={16} className="text-amber-400" />
+                        <h4 className="text-xs font-bold text-white uppercase tracking-wider m-0">
+                          Settle Pending Customer Payment
+                        </h4>
+                      </div>
+                      <button 
+                        type="button" 
+                        onClick={() => setIsSettlingSale(false)}
+                        className="text-indigo-300 hover:text-white p-1 rounded hover:bg-indigo-800 transition-colors"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+
+                    {settleError && (
+                      <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-800 text-red-200 text-xs font-medium flex items-center gap-1.5">
+                        <AlertCircle size={14} className="shrink-0" />
+                        <span>{settleError}</span>
+                      </div>
+                    )}
+
+                    {settleSuccess && (
+                      <div className="p-2.5 rounded-lg bg-emerald-950/60 border border-emerald-800 text-emerald-200 text-xs font-medium flex items-center gap-1.5">
+                        <CheckCircle2 size={14} className="shrink-0" />
+                        <span>{settleSuccess}</span>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleInlineSettleSubmit} className="space-y-3">
+                      <div>
+                        <div className="flex justify-between items-center mb-1">
+                          <label className="text-[10px] font-bold text-indigo-200 uppercase tracking-wider">
+                            Amount Received (₹) *
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setSettleAmount(Number(car.salePendingBalance).toString())}
+                            className="text-[10px] font-bold text-amber-300 hover:underline"
+                          >
+                            Pay Full (₹{Number(car.salePendingBalance).toLocaleString('en-IN')})
+                          </button>
+                        </div>
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-400 font-bold text-sm">₹</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max={Number(car.salePendingBalance)}
+                            step="any"
+                            required
+                            value={settleAmount}
+                            onChange={(e) => setSettleAmount(e.target.value)}
+                            className="w-full pl-7 pr-3 py-2 bg-indigo-950/80 border border-indigo-700 rounded-lg text-white font-bold text-sm focus:ring-2 focus:ring-amber-400 outline-none"
+                            placeholder="0"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-indigo-200 uppercase tracking-wider mb-1">
+                          Payment Mode *
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleSettleModeChange('BANK')}
+                            className={`py-2 px-3 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 transition-all ${
+                              settleMode === 'BANK'
+                                ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
+                                : 'bg-indigo-950/50 text-indigo-300 border-indigo-800 hover:bg-indigo-900'
+                            }`}
+                          >
+                            <Landmark size={14} />
+                            <span>Bank Account</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSettleModeChange('CASH')}
+                            className={`py-2 px-3 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 transition-all ${
+                              settleMode === 'CASH'
+                                ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                                : 'bg-indigo-950/50 text-indigo-300 border-indigo-800 hover:bg-indigo-900'
+                            }`}
+                          >
+                            <Wallet size={14} />
+                            <span>Cash Drawer</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-indigo-200 uppercase tracking-wider mb-1">
+                          Deposit Into Account *
+                        </label>
+                        <select
+                          required
+                          value={settleAccountId}
+                          onChange={(e) => setSettleAccountId(e.target.value)}
+                          className="w-full p-2 bg-indigo-950/80 border border-indigo-700 rounded-lg text-white text-xs font-medium focus:ring-2 focus:ring-amber-400 outline-none"
+                        >
+                          <option value="">Select destination account...</option>
+                          {settleMode === 'BANK' ? (
+                            accounts.filter(a => a.type === 'BANK').map(acc => (
+                              <option key={acc.id} value={acc.id}>
+                                🏦 {acc.name} (Bal: ₹{Number(acc.currentBalance ?? acc.openingBalance ?? 0).toLocaleString('en-IN')})
+                              </option>
+                            ))
+                          ) : (
+                            accounts.filter(a => a.type === 'CASH').map(acc => (
+                              <option key={acc.id} value={acc.id}>
+                                💵 {acc.name} (Bal: ₹{Number(acc.currentBalance ?? acc.openingBalance ?? 0).toLocaleString('en-IN')})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-bold text-indigo-200 uppercase tracking-wider mb-1">
+                            Payment Date
+                          </label>
+                          <input
+                            type="date"
+                            required
+                            value={settleDate}
+                            onChange={(e) => setSettleDate(e.target.value)}
+                            className="w-full p-2 bg-indigo-950/80 border border-indigo-700 rounded-lg text-white text-xs font-medium focus:ring-2 focus:ring-amber-400 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-indigo-200 uppercase tracking-wider mb-1">
+                            Notes / Reference
+                          </label>
+                          <input
+                            type="text"
+                            value={settleNote}
+                            onChange={(e) => setSettleNote(e.target.value)}
+                            placeholder="Reference..."
+                            className="w-full p-2 bg-indigo-950/80 border border-indigo-700 rounded-lg text-white text-xs font-medium focus:ring-2 focus:ring-amber-400 outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setIsSettlingSale(false)}
+                          className="px-3 py-1.5 bg-indigo-950 hover:bg-indigo-900 text-indigo-300 text-xs font-bold rounded-lg transition-colors"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isSubmittingSettle || !settleAmount || !settleAccountId}
+                          className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-xs rounded-lg shadow transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <HandCoins size={14} />
+                          <span>{isSubmittingSettle ? 'Recording...' : `Confirm & Receive ₹${(parseFloat(settleAmount) || 0).toLocaleString('en-IN')}`}</span>
+                        </button>
+                      </div>
+                    </form>
                   </div>
                 )}
                 

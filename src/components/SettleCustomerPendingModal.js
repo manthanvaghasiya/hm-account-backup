@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, HandCoins, CheckCircle2, AlertCircle, Building2, Landmark, Wallet, Calendar, FileText } from 'lucide-react';
 import { payPendingBalance } from '@/actions/profit';
 import { useRouter } from 'next/navigation';
@@ -13,6 +14,7 @@ export default function SettleCustomerPendingModal({
   onSuccess 
 }) {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState('BANK');
   const [paymentAccountId, setPaymentAccountId] = useState('');
@@ -50,7 +52,11 @@ export default function SettleCustomerPendingModal({
     }
   }, [isOpen, car]);
 
-  if (!isOpen || !car) return null;
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!isOpen || !car || !mounted) return null;
 
   const handleModeChange = (newMode) => {
     setMode(newMode);
@@ -119,8 +125,11 @@ export default function SettleCustomerPendingModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+  return createPortal(
+    <div 
+      onClick={onClose}
+      className="fixed inset-0 z-[100000] flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[2px] animate-in fade-in duration-200"
+    >
       <div 
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden max-h-[92vh]"
@@ -341,6 +350,7 @@ export default function SettleCustomerPendingModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

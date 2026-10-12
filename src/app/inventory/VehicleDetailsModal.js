@@ -945,15 +945,17 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                       Customer balance pending: <span className="font-bold text-amber-400">₹{Number(car.salePendingBalance).toLocaleString('en-IN')}</span>
                     </span>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenReceipt(car)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md shadow-emerald-900/40 transition-all cursor-pointer"
-                        title="Send WhatsApp Loan Voucher"
-                      >
-                        <span>🟢</span>
-                        <span>WhatsApp {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'DSA' : 'Voucher'}</span>
-                      </button>
+                      {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenReceipt(car)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md shadow-emerald-900/40 transition-all cursor-pointer"
+                          title="Send WhatsApp Loan File Voucher"
+                        >
+                          <span>🟢</span>
+                          <span>WhatsApp DSA</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={handleOpenInlineSettle}

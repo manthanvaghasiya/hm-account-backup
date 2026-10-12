@@ -105,18 +105,20 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
                         <span>₹{car.salePendingBalance.toLocaleString('en-IN')}</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenReceipt(car);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all"
-                          title="Send WhatsApp Loan Voucher"
-                        >
-                          <span>🟢</span>
-                          <span>WhatsApp DSA</span>
-                        </button>
+                        {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenReceipt(car);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all"
+                            title="Send WhatsApp Loan File Voucher"
+                          >
+                            <span>🟢</span>
+                            <span>WhatsApp DSA</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -183,18 +185,20 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
                         <span>
                           {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) ? 'Loan Agent Pay' : 'Pending Amount'}: ₹{car.salePendingBalance.toLocaleString('en-IN')} {car.receivableAccount ? `(${car.receivableAccount.name})` : ''}
                         </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenReceipt(car);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all ml-1"
-                          title="Send WhatsApp Loan Voucher"
-                        >
-                          <span>🟢</span>
-                          <span>WhatsApp DSA</span>
-                        </button>
+                        {car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenReceipt(car);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] font-bold shadow-xs transition-all ml-1"
+                            title="Send WhatsApp Loan File Voucher"
+                          >
+                            <span>🟢</span>
+                            <span>WhatsApp DSA</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => {

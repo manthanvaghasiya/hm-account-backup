@@ -23,7 +23,7 @@ export default function DeleteAccountButton({ accountId, accountName }) {
   return (
     <button 
       onClick={handleDelete}
-      className="text-slate-300 hover:text-red-500 hover:bg-red-50 p-1.5 rounded transition-colors"
+      className="text-slate-300 dark:text-slate-600 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 p-1.5 rounded transition-colors"
       title={`Delete ${accountName}`}
     >
       <Trash2 size={14} />

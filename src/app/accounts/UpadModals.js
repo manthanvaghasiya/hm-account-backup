@@ -192,14 +192,14 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
       <>
         <button 
           onClick={() => setActiveModal('advance')}
-          className="flex-shrink-0 flex items-center justify-center gap-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 py-2 md:py-2.5 px-3 md:px-4 rounded-lg font-bold shadow-sm transition-colors text-[13px] md:text-sm border border-blue-200 whitespace-nowrap"
+          className="flex-shrink-0 flex items-center justify-center gap-1.5 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 py-2 md:py-2.5 px-3 md:px-4 rounded-lg font-bold shadow-sm transition-colors text-[13px] md:text-sm border border-blue-200 dark:border-blue-800/60 whitespace-nowrap"
         >
           <ArrowUpRight size={16} />
           Give Advance
         </button>
         <button 
           onClick={() => setActiveModal('settle')}
-          className="flex-shrink-0 flex items-center justify-center gap-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 py-2 md:py-2.5 px-3 md:px-4 rounded-lg font-bold shadow-sm transition-colors text-[13px] md:text-sm border border-emerald-200 whitespace-nowrap"
+          className="flex-shrink-0 flex items-center justify-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 py-2 md:py-2.5 px-3 md:px-4 rounded-lg font-bold shadow-sm transition-colors text-[13px] md:text-sm border border-emerald-200 dark:border-emerald-800/60 whitespace-nowrap"
         >
           <ArrowUpRight size={16} />
           Pay Bill

@@ -39,6 +39,10 @@ export function classifyVehicleTransaction(t) {
     if (!isBankOrCash && !isPaid && ((mode === 'PENDING' && type === 'CREDIT') || (type === 'CREDIT' && (desc.includes('pending udhari') || desc.includes('legacy pending udhari'))))) {
       result.purchasePriceDelta = amt;
       result.purchasePendingDelta = amt;
+    } else if (desc.includes('received payment for udhari')) {
+      // Vendor contra ledger leg: balances vendor account without adding to car purchase price or pending balance
+      result.purchasePriceDelta = 0;
+      result.purchasePendingDelta = 0;
     } else if (isPaid) {
       result.purchasePendingDelta = -amt;
     } else if (type === 'DEBIT') {

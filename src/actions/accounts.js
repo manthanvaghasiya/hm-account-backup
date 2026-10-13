@@ -342,13 +342,18 @@ export async function deleteAccount(formData) {
       return { success: false, error: 'Cannot delete account because it is linked to active partnerships on vehicles.' };
     }
 
-    // Check if used in vehicles (payableAccountId)
+    // Check if used in vehicles (payableAccountId or receivableAccountId)
     const vehicleCount = await prisma.vehicle.count({
-      where: { payableAccountId: id }
+      where: {
+        OR: [
+          { payableAccountId: id },
+          { receivableAccountId: id }
+        ]
+      }
     });
 
     if (vehicleCount > 0) {
-      return { success: false, error: 'Cannot delete account because it is linked to pending vehicle purchases.' };
+      return { success: false, error: 'Cannot delete account because it is linked to active vehicles (receivable or payable).' };
     }
 
     await prisma.account.delete({
@@ -358,6 +363,9 @@ export async function deleteAccount(formData) {
     revalidatePath('/accounts');
     revalidatePath('/rojmel');
     revalidatePath('/inventory');
+    revalidatePath('/dashboard');
+    revalidatePath('/history');
+    revalidatePath('/profit');
     return { success: true };
   } catch (error) {
     console.error('Failed to delete account:', error);

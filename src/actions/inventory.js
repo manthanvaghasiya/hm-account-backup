@@ -889,6 +889,9 @@ export async function updateVehicleSaleAction(formData) {
     revalidatePath('/history');
     revalidatePath('/profit');
     revalidatePath('/expenses');
+    revalidatePath('/accounts');
+    revalidatePath('/rojmel');
+    revalidatePath('/dashboard');
     revalidatePath('/');
     return { success: true };
   } catch (error) {
@@ -1473,17 +1476,20 @@ export async function editVehicleAdvanced(formData) {
           });
       }
 
-      await syncVehicleState(tx, vehicleId);
-
       await tx.vehicle.update({
         where: { id: vehicleId },
         data: dataToUpdate
       });
+
+      await syncVehicleState(tx, vehicleId);
     });
 
     revalidatePath('/inventory');
     revalidatePath('/history');
     revalidatePath('/profit');
+    revalidatePath('/accounts');
+    revalidatePath('/dashboard');
+    revalidatePath('/rojmel');
     return { success: true };
   } catch (err) {
     console.error('editVehicleAdvanced error:', err);
@@ -1505,6 +1511,8 @@ export async function deleteVehicleAction(input) {
     if (!vehicleId) return { success: false, error: 'Vehicle ID is required' };
 
     await prisma.$transaction(async (tx) => {
+      const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
+
       // Find all linked expenses to delete their specific transactions
       const expenses = await tx.expense.findMany({
         where: { vehicleId }
@@ -1524,6 +1532,18 @@ export async function deleteVehicleAction(input) {
           referenceId: { in: refIds }
         }
       });
+
+      // Also clean up orphan transactions that missed referenceId
+      if (vehicle) {
+        await tx.transaction.deleteMany({
+          where: {
+            referenceId: null,
+            description: {
+              contains: `for ${vehicle.make} ${vehicle.model}`
+            }
+          }
+        });
+      }
 
       // Delete all linked tokens
       await tx.vehicleToken.deleteMany({
@@ -1550,6 +1570,9 @@ export async function deleteVehicleAction(input) {
     revalidatePath('/history');
     revalidatePath('/profit');
     revalidatePath('/rojmel');
+    revalidatePath('/accounts');
+    revalidatePath('/dashboard');
+    revalidatePath('/expenses');
     return { success: true };
   } catch (err) {
     console.error('deleteVehicleAction error:', err);

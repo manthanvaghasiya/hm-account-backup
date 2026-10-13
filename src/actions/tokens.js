@@ -3,6 +3,7 @@
 import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/authGuard';
 import { revalidatePath } from 'next/cache';
+import { syncVehicleState } from './syncVehicle';
 
 /**
  * Record a new Advance Booking Token
@@ -354,6 +355,11 @@ export async function editToken(formData) {
           });
         }
       }
+
+      await syncVehicleState(tx, vehicleId);
+      if (existingToken.vehicleId && existingToken.vehicleId !== vehicleId) {
+        await syncVehicleState(tx, existingToken.vehicleId);
+      }
     });
 
     revalidatePath('/inventory');
@@ -362,6 +368,7 @@ export async function editToken(formData) {
     revalidatePath('/accounts');
     revalidatePath('/rojmel');
     revalidatePath('/dashboard');
+    revalidatePath('/profit');
     return { success: true };
   } catch (error) {
     console.error('Failed to edit token:', error);
@@ -405,6 +412,10 @@ export async function deleteToken(tokenId) {
       await tx.vehicleToken.delete({
         where: { id: tokenId }
       });
+
+      if (token.vehicleId) {
+        await syncVehicleState(tx, token.vehicleId);
+      }
     });
 
     revalidatePath('/inventory');
@@ -413,6 +424,7 @@ export async function deleteToken(tokenId) {
     revalidatePath('/accounts');
     revalidatePath('/rojmel');
     revalidatePath('/dashboard');
+    revalidatePath('/profit');
     return { success: true };
   } catch (error) {
     console.error('Failed to delete token:', error);

@@ -1,6 +1,7 @@
 'use server';
 
 import prisma from '@/lib/prisma';
+import crypto from 'crypto';
 import { syncVehicleState } from './syncVehicle';
 import { revalidatePath } from 'next/cache';
 import { checkSufficientBalance } from '@/lib/balanceCheck';
@@ -658,7 +659,7 @@ export async function addTransfer(formData) {
     
     const fromAcc = await prisma.account.findUnique({ where: { id: fromAccountId } });
     const toAcc = await prisma.account.findUnique({ where: { id: toAccountId } });
-    const transferRef = fromAcc && toAcc ? `${fromAcc.name} → ${toAcc.name}` : null;
+    const batchId = `TRANSFER_${crypto.randomUUID()}`;
     
     await prisma.$transaction(async (tx) => {
       // 1. DEBIT from the source account (Money OUT)
@@ -672,7 +673,7 @@ export async function addTransfer(formData) {
           amount,
           accountId: fromAccountId,
           category: 'INTERNAL_TRANSFER',
-          referenceId: transferRef,
+          referenceId: batchId,
           description: `Transfer Out: ${description}`
         }
       });
@@ -686,7 +687,7 @@ export async function addTransfer(formData) {
           amount,
           accountId: toAccountId,
           category: 'INTERNAL_TRANSFER',
-          referenceId: transferRef,
+          referenceId: batchId,
           description: `Transfer In: ${description}`
         }
       });
@@ -699,6 +700,8 @@ export async function addTransfer(formData) {
     revalidatePath('/dashboard');
     revalidatePath('/accounts');
     revalidatePath('/rojmel');
+    revalidatePath('/inventory');
+    revalidatePath('/export');
     return { success: true };
   } catch (error) {
     console.error('Failed to add transfer:', error);
@@ -712,247 +715,349 @@ export async function deleteExpense(expenseId, isRawTx = false) {
     if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
 
     await prisma.$transaction(async (tx) => {
-      if (isRawTx) {
+      // Smart Auto-detection: confirm if expenseId belongs to a raw Transaction or an Expense entity
+      let isRaw = isRawTx;
+      if (!isRaw) {
+        const expCheck = await tx.expense.findUnique({ where: { id: expenseId } });
+        if (!expCheck) {
+          const txCheck = await tx.transaction.findUnique({ where: { id: expenseId } });
+          if (txCheck) isRaw = true;
+        }
+      } else {
+        const txCheck = await tx.transaction.findUnique({ where: { id: expenseId } });
+        if (!txCheck) {
+          const expCheck = await tx.expense.findUnique({ where: { id: expenseId } });
+          if (expCheck) isRaw = false;
+        }
+      }
+
+      if (isRaw) {
         const txToDelete = await tx.transaction.findUnique({ where: { id: expenseId } });
-        if (txToDelete) {
-          if (txToDelete.category === 'INTERNAL_TRANSFER') {
-            // Delete DEBIT leg
-            await tx.transaction.delete({ where: { id: expenseId } });
-            
-            // Delete matching CREDIT leg
-            const matchingCredit = await tx.transaction.findFirst({
+        if (!txToDelete) return;
+
+        // 1. Truly Symmetric INTERNAL_TRANSFER Deletion (handles both DEBIT and CREDIT views)
+        if (txToDelete.category === 'INTERNAL_TRANSFER') {
+          const oppositeType = txToDelete.type === 'DEBIT' ? 'CREDIT' : 'DEBIT';
+          let pairedLeg = null;
+
+          if (txToDelete.referenceId && !txToDelete.referenceId.includes('→')) {
+            pairedLeg = await tx.transaction.findFirst({
               where: {
-                type: 'CREDIT',
+                referenceId: txToDelete.referenceId,
+                id: { not: txToDelete.id },
+                category: 'INTERNAL_TRANSFER'
+              }
+            });
+          }
+
+          if (!pairedLeg) {
+            const timeWindowStart = new Date(new Date(txToDelete.createdAt).getTime() - 15 * 60 * 1000);
+            const timeWindowEnd = new Date(new Date(txToDelete.createdAt).getTime() + 15 * 60 * 1000);
+            pairedLeg = await tx.transaction.findFirst({
+              where: {
+                type: oppositeType,
+                category: 'INTERNAL_TRANSFER',
+                amount: txToDelete.amount,
+                id: { not: txToDelete.id },
+                createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
+              }
+            });
+          }
+
+          if (!pairedLeg) {
+            pairedLeg = await tx.transaction.findFirst({
+              where: {
+                type: oppositeType,
                 category: 'INTERNAL_TRANSFER',
                 amount: txToDelete.amount,
                 date: txToDelete.date,
-                description: txToDelete.description.replace('Transfer Out:', 'Transfer In:')
+                id: { not: txToDelete.id }
               }
             });
-            if (matchingCredit) {
-              await tx.transaction.delete({ where: { id: matchingCredit.id } });
+          }
+
+          if (pairedLeg) {
+            await tx.transaction.delete({ where: { id: pairedLeg.id } });
+          }
+          await tx.transaction.delete({ where: { id: expenseId } });
+          return;
+        }
+
+        // 2. Symmetric UPAD / SALARY / REPAYMENT Deletion
+        if (txToDelete.category === 'UPAD_WITHDRAWAL' || txToDelete.category === 'UPAD_REPAYMENT' || txToDelete.category === 'SALARY') {
+          let pairedLeg = null;
+          if (txToDelete.referenceId) {
+            pairedLeg = await tx.transaction.findFirst({
+              where: {
+                referenceId: txToDelete.referenceId,
+                id: { not: txToDelete.id }
+              }
+            });
+          }
+
+          if (!pairedLeg) {
+            const timeWindowStart = new Date(new Date(txToDelete.createdAt).getTime() - 15 * 60 * 1000);
+            const timeWindowEnd = new Date(new Date(txToDelete.createdAt).getTime() + 15 * 60 * 1000);
+            pairedLeg = await tx.transaction.findFirst({
+              where: {
+                category: txToDelete.category,
+                amount: txToDelete.amount,
+                id: { not: txToDelete.id },
+                createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
+              }
+            });
+          }
+
+          if (!pairedLeg) {
+            pairedLeg = await tx.transaction.findFirst({
+              where: {
+                category: txToDelete.category,
+                amount: txToDelete.amount,
+                date: txToDelete.date,
+                id: { not: txToDelete.id }
+              }
+            });
+          }
+
+          if (pairedLeg) {
+            await tx.transaction.delete({ where: { id: pairedLeg.id } });
+          }
+          await tx.transaction.delete({ where: { id: expenseId } });
+          return;
+        }
+
+        // 3. Reversal logic for dynamically linked entities
+        if (txToDelete.referenceId) {
+          // Check if referenceId is a linked Expense
+          const linkedExpense = await tx.expense.findUnique({
+            where: { id: txToDelete.referenceId }
+          });
+          if (linkedExpense) {
+            await tx.transaction.deleteMany({ where: { referenceId: linkedExpense.id } });
+            await tx.expense.delete({ where: { id: linkedExpense.id } });
+            if (linkedExpense.vehicleId) {
+              await syncVehicleState(tx, linkedExpense.vehicleId);
             }
-          } else if (txToDelete.category === 'UPAD_WITHDRAWAL' || txToDelete.category === 'UPAD_REPAYMENT' || txToDelete.category === 'SALARY') {
-            // Smart Cascade for UPAD / SALARY / BILL SETTLEMENT Delete
-            let pairedLeg = null;
-            if (txToDelete.referenceId) {
-              pairedLeg = await tx.transaction.findFirst({
-                where: {
-                  referenceId: txToDelete.referenceId,
-                  id: { not: txToDelete.id }
-                }
-              });
-            }
+            return;
+          }
 
-            if (!pairedLeg) {
-              // Backward compatibility for existing records: match by category, amount, within 5 minutes of creation
-              const timeWindowStart = new Date(new Date(txToDelete.createdAt).getTime() - 5 * 60 * 1000);
-              const timeWindowEnd = new Date(new Date(txToDelete.createdAt).getTime() + 5 * 60 * 1000);
+          // Check if referenceId is a linked VehicleToken
+          const linkedToken = await tx.vehicleToken.findUnique({
+            where: { id: txToDelete.referenceId },
+            include: { vehicle: true }
+          });
+          if (linkedToken) {
+            await tx.expense.deleteMany({
+              where: {
+                expenseType: 'INCOME',
+                customerName: linkedToken.customerName,
+                description: { contains: 'Forfeited' }
+              }
+            });
+            await tx.vehicleToken.delete({ where: { id: linkedToken.id } });
+            await tx.transaction.deleteMany({ where: { referenceId: linkedToken.id } });
+            await syncVehicleState(tx, linkedToken.vehicleId);
+            return;
+          }
 
-              pairedLeg = await tx.transaction.findFirst({
-                where: {
-                  category: txToDelete.category,
-                  amount: txToDelete.amount,
-                  id: { not: txToDelete.id },
-                  createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
-                }
-              });
+          // Check if referenceId is a linked Vehicle
+          const vehicle = await tx.vehicle.findUnique({ where: { id: txToDelete.referenceId } });
+          if (vehicle) {
+            const descLower = (txToDelete.description || '').toLowerCase();
 
-              // Fallback to same date and same amount
-              if (!pairedLeg) {
-                pairedLeg = await tx.transaction.findFirst({
+            // 3a. VEHICLE_SALE settlements & loan agent transfers
+            if (txToDelete.category === 'VEHICLE_SALE') {
+              const isSettlement = 
+                descLower.includes('payment settled') ||
+                descLower.includes('received pending payment') ||
+                descLower.includes('payment received for pending') ||
+                descLower.includes('payment received from') ||
+                descLower.includes('transferred to loan agent') ||
+                descLower.includes('payment received via loan agent') ||
+                descLower.includes('payment received via financier') ||
+                descLower.includes('loan agent');
+
+              if (isSettlement) {
+                const timeWindowStart = new Date(new Date(txToDelete.createdAt).getTime() - 15 * 60 * 1000);
+                const timeWindowEnd = new Date(new Date(txToDelete.createdAt).getTime() + 15 * 60 * 1000);
+
+                let pairedLeg = await tx.transaction.findFirst({
                   where: {
-                    category: txToDelete.category,
+                    referenceId: vehicle.id,
                     amount: txToDelete.amount,
-                    date: txToDelete.date,
-                    id: { not: txToDelete.id }
+                    category: 'VEHICLE_SALE',
+                    id: { not: txToDelete.id },
+                    createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
                   }
                 });
-              }
-            }
 
-            if (pairedLeg) {
-              await tx.transaction.delete({ where: { id: pairedLeg.id } });
-            }
-
-            await tx.transaction.delete({ where: { id: expenseId } });
-          } else {
-            // Delete standard raw transaction (e.g. VEHICLE_PURCHASE or VehicleToken)
-            
-            // Reversal logic for dynamically linked entities
-            if (txToDelete.referenceId) {
-              // Check if referenceId is a linked Expense
-              const linkedExpense = await tx.expense.findUnique({
-                where: { id: txToDelete.referenceId }
-              });
-              if (linkedExpense) {
-                await tx.transaction.deleteMany({ where: { referenceId: linkedExpense.id } });
-                await tx.expense.delete({ where: { id: linkedExpense.id } });
-                if (linkedExpense.vehicleId) {
-                  await syncVehicleState(tx, linkedExpense.vehicleId);
-                }
-                return;
-              }
-
-              // 1. Smart Cascade for Token Delete (referenceId is a VehicleToken)
-              const linkedToken = await tx.vehicleToken.findUnique({
-                where: { id: txToDelete.referenceId },
-                include: { vehicle: true }
-              });
-
-              if (linkedToken) {
-                // Delete any linked forfeited expense
-                await tx.expense.deleteMany({
-                  where: {
-                    expenseType: 'INCOME',
-                    customerName: linkedToken.customerName,
-                    description: { contains: 'Forfeited' }
-                  }
-                });
-                await tx.vehicleToken.delete({ where: { id: linkedToken.id } });
-                await tx.transaction.deleteMany({ where: { referenceId: linkedToken.id } });
-                await syncVehicleState(tx, linkedToken.vehicleId);
-                return;
-              }
-
-              // 2. Smart Cascade for Vehicle linked entities
-              const vehicle = await tx.vehicle.findUnique({ where: { id: txToDelete.referenceId }});
-              if (vehicle) {
-                if (txToDelete.category === 'VEHICLE_SALE') {
-                  const descLower = (txToDelete.description || '').toLowerCase();
-                  const isSettlement = 
-                    descLower.includes('payment settled') ||
-                    descLower.includes('received pending payment') ||
-                    descLower.includes('payment received for pending') ||
-                    descLower.includes('payment received from') ||
-                    descLower.includes('transferred to loan agent') ||
-                    descLower.includes('payment received via loan agent') ||
-                    descLower.includes('loan agent');
-                  
-                  if (isSettlement) {
-                    const pairedTxs = await tx.transaction.findMany({
-                      where: {
-                        referenceId: vehicle.id,
-                        amount: txToDelete.amount,
-                        category: 'VEHICLE_SALE',
-                        id: { not: txToDelete.id }
-                      }
-                    });
-
-                    for (const pt of pairedTxs) {
-                      const pDesc = (pt.description || '').toLowerCase();
-                      if (
-                        pDesc.includes('payment settled') ||
-                        pDesc.includes('received pending payment') ||
-                        pDesc.includes('payment received for pending') ||
-                        pDesc.includes('payment received from') ||
-                        pDesc.includes('transferred to loan agent') ||
-                        pDesc.includes('payment received via loan agent') ||
-                        pDesc.includes('loan agent')
-                      ) {
-                        await tx.transaction.delete({ where: { id: pt.id } });
-                      }
-                    }
-
-                    // Restore pending balance on the vehicle
-                    await tx.vehicle.update({
-                      where: { id: vehicle.id },
-                      data: {
-                        salePendingBalance: {
-                          increment: txToDelete.amount
-                        }
-                      }
-                    });
-                  }
-
-                  await tx.transaction.delete({ where: { id: expenseId } });
-                  await syncVehicleState(tx, vehicle.id);
-                  return;
-                }
-                // Smart Cascade for Partner Investment Delete
-                const possibleLegs = await tx.transaction.findMany({
-                    where: { 
-                      referenceId: vehicle.id, 
+                if (!pairedLeg) {
+                  pairedLeg = await tx.transaction.findFirst({
+                    where: {
+                      referenceId: vehicle.id,
                       amount: txToDelete.amount,
+                      category: 'VEHICLE_SALE',
+                      id: { not: txToDelete.id },
                       date: txToDelete.date
                     }
-                });
-                
-                const leg1 = possibleLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Partnership Investment') || t.description.includes('Paid Pending Investment Share')));
-                const leg2 = possibleLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Income: Received from') || t.description.includes('Received Pending Capital')));
-                const leg3 = possibleLegs.find(t => t.category === 'VEHICLE_PURCHASE' && (t.description.includes('from Partner Capital') || (t.description.includes('Purchased car') && t.description.includes('Payment'))));
-
-                if (leg1 && leg2 && leg3 && (txToDelete.id === leg1.id || txToDelete.id === leg2.id || txToDelete.id === leg3.id)) {
-                    // Delete all 3 legs
-                    await tx.transaction.deleteMany({
-                        where: { id: { in: [leg1.id, leg2.id, leg3.id] } }
-                    });
-
-                    // Update Partnership table
-                    const partnership = await tx.partnership.findFirst({
-                        where: { vehicleId: vehicle.id, partnerAccountId: leg1.accountId }
-                    });
-                    if (partnership) {
-                        const newPaidAmount = Math.max(0, Number(partnership.paidAmount) - Number(txToDelete.amount));
-                        const isInitial = leg1.description.includes('Partnership Investment');
-                        const newInvestmentAmount = isInitial ? Math.max(0, Number(partnership.investmentAmount) - Number(txToDelete.amount)) : partnership.investmentAmount;
-                        
-                        await tx.partnership.update({
-                            where: { id: partnership.id },
-                            data: {
-                                paidAmount: newPaidAmount,
-                                investmentAmount: newInvestmentAmount,
-                                isInvestmentPaid: newPaidAmount >= newInvestmentAmount
-                            }
-                        });
-                    }
-                } else {
-                    // Smart Cascade for Settlement Delete
-                    if (txToDelete.category === 'GENERAL' && txToDelete.description.includes('Paid Full Settlement (Capital + Profit Share)')) {
-                        const partnerLedgerDebit = await tx.transaction.findFirst({
-                            where: {
-                                category: 'GENERAL',
-                                type: 'DEBIT',
-                                amount: txToDelete.amount,
-                                referenceId: txToDelete.referenceId,
-                                description: { contains: 'Received Full Settlement' }
-                            }
-                        });
-                        if (partnerLedgerDebit) {
-                            await tx.transaction.delete({ where: { id: partnerLedgerDebit.id } });
-                            const profitCredit = await tx.transaction.findFirst({
-                                where: {
-                                    category: 'GENERAL',
-                                    type: 'CREDIT',
-                                    referenceId: txToDelete.referenceId,
-                                    description: { contains: 'Profit Earned from sale' },
-                                    accountId: partnerLedgerDebit.accountId
-                                }
-                            });
-                            if (profitCredit) {
-                                await tx.transaction.delete({ where: { id: profitCredit.id } });
-                            }
-                        }
-                    }
-                    // Smart Cascade for Token Delete
-                    if (txToDelete.category === 'GENERAL' && txToDelete.description.startsWith('Token Received:') && txToDelete.referenceId) {
-                        try {
-                            await tx.vehicleToken.delete({ where: { id: txToDelete.referenceId } });
-                            await tx.transaction.deleteMany({ where: { referenceId: txToDelete.referenceId } });
-                        } catch(e) {
-                            // Ignored if already deleted
-                        }
-                    }
-                    await tx.transaction.delete({ where: { id: expenseId } });
+                  });
                 }
+
+                if (pairedLeg) {
+                  await tx.transaction.delete({ where: { id: pairedLeg.id } });
+                }
+
+                // Restore pending balance on the vehicle
+                await tx.vehicle.update({
+                  where: { id: vehicle.id },
+                  data: {
+                    salePendingBalance: {
+                      increment: txToDelete.amount
+                    }
+                  }
+                });
+              }
+
+              await tx.transaction.delete({ where: { id: expenseId } });
+              await syncVehicleState(tx, vehicle.id);
+              return;
+            }
+
+            // 3b. VEHICLE_PURCHASE Paid Pending Udhari payments
+            if (txToDelete.category === 'VEHICLE_PURCHASE') {
+              const isUdhariPayment =
+                descLower.includes('paid pending udhari') ||
+                descLower.includes('received payment for udhari');
+
+              if (isUdhariPayment) {
+                const timeWindowStart = new Date(new Date(txToDelete.createdAt).getTime() - 15 * 60 * 1000);
+                const timeWindowEnd = new Date(new Date(txToDelete.createdAt).getTime() + 15 * 60 * 1000);
+
+                let pairedLeg = await tx.transaction.findFirst({
+                  where: {
+                    referenceId: vehicle.id,
+                    amount: txToDelete.amount,
+                    category: 'VEHICLE_PURCHASE',
+                    id: { not: txToDelete.id },
+                    createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
+                  }
+                });
+
+                if (!pairedLeg) {
+                  pairedLeg = await tx.transaction.findFirst({
+                    where: {
+                      referenceId: vehicle.id,
+                      amount: txToDelete.amount,
+                      category: 'VEHICLE_PURCHASE',
+                      id: { not: txToDelete.id },
+                      date: txToDelete.date
+                    }
+                  });
+                }
+
+                if (pairedLeg) {
+                  await tx.transaction.delete({ where: { id: pairedLeg.id } });
+                }
+
+                // Restore purchase pending balance on the vehicle
+                await tx.vehicle.update({
+                  where: { id: vehicle.id },
+                  data: {
+                    purchasePendingBalance: {
+                      increment: txToDelete.amount
+                    }
+                  }
+                });
+              }
+
+              await tx.transaction.delete({ where: { id: expenseId } });
+              await syncVehicleState(tx, vehicle.id);
+              return;
+            }
+
+            // 3c. Partner Investment Delete (3 legs)
+            const possibleLegs = await tx.transaction.findMany({
+              where: { 
+                referenceId: vehicle.id, 
+                amount: txToDelete.amount,
+                date: txToDelete.date
+              }
+            });
+            const leg1 = possibleLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Partnership Investment') || t.description.includes('Paid Pending Investment Share')));
+            const leg2 = possibleLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Income: Received from') || t.description.includes('Received Pending Capital')));
+            const leg3 = possibleLegs.find(t => t.category === 'VEHICLE_PURCHASE' && (t.description.includes('from Partner Capital') || (t.description.includes('Purchased car') && t.description.includes('Payment'))));
+
+            if (leg1 && leg2 && leg3 && (txToDelete.id === leg1.id || txToDelete.id === leg2.id || txToDelete.id === leg3.id)) {
+              await tx.transaction.deleteMany({
+                where: { id: { in: [leg1.id, leg2.id, leg3.id] } }
+              });
+
+              const partnership = await tx.partnership.findFirst({
+                where: { vehicleId: vehicle.id, partnerAccountId: leg1.accountId }
+              });
+              if (partnership) {
+                const newPaidAmount = Math.max(0, Number(partnership.paidAmount) - Number(txToDelete.amount));
+                const isInitial = leg1.description.includes('Partnership Investment');
+                const newInvestmentAmount = isInitial ? Math.max(0, Number(partnership.investmentAmount) - Number(txToDelete.amount)) : partnership.investmentAmount;
                 
-                await syncVehicleState(tx, vehicle.id);
+                await tx.partnership.update({
+                  where: { id: partnership.id },
+                  data: {
+                    paidAmount: newPaidAmount,
+                    investmentAmount: newInvestmentAmount,
+                    isInvestmentPaid: newPaidAmount >= newInvestmentAmount
+                  }
+                });
               }
             } else {
+              // 3d. Partner Full Settlement Delete
+              if (txToDelete.category === 'GENERAL' && txToDelete.description.includes('Paid Full Settlement (Capital + Profit Share)')) {
+                const partnerLedgerDebit = await tx.transaction.findFirst({
+                  where: {
+                    category: 'GENERAL',
+                    type: 'DEBIT',
+                    amount: txToDelete.amount,
+                    referenceId: txToDelete.referenceId,
+                    description: { contains: 'Received Full Settlement' }
+                  }
+                });
+                if (partnerLedgerDebit) {
+                  await tx.transaction.delete({ where: { id: partnerLedgerDebit.id } });
+                  const profitCredit = await tx.transaction.findFirst({
+                    where: {
+                      category: 'GENERAL',
+                      type: 'CREDIT',
+                      referenceId: txToDelete.referenceId,
+                      description: { contains: 'Profit Earned from sale' },
+                      accountId: partnerLedgerDebit.accountId
+                    }
+                  });
+                  if (profitCredit) {
+                    await tx.transaction.delete({ where: { id: profitCredit.id } });
+                  }
+                }
+              }
+
+              // 3e. Token Delete fallback
+              if (txToDelete.category === 'GENERAL' && txToDelete.description.startsWith('Token Received:') && txToDelete.referenceId) {
+                try {
+                  await tx.vehicleToken.delete({ where: { id: txToDelete.referenceId } });
+                  await tx.transaction.deleteMany({ where: { referenceId: txToDelete.referenceId } });
+                } catch(e) {
+                  // Ignored if already deleted
+                }
+              }
+
               await tx.transaction.delete({ where: { id: expenseId } });
             }
+
+            await syncVehicleState(tx, vehicle.id);
+            return;
           }
         }
+
+        // Generic raw transaction fallback delete
+        await tx.transaction.delete({ where: { id: expenseId } });
       } else {
         // Standard expense deletion
         const expToDelete = await tx.expense.findUnique({ where: { id: expenseId } });
@@ -964,7 +1069,7 @@ export async function deleteExpense(expenseId, isRawTx = false) {
         });
         
         if (expToDelete && expToDelete.vehicleId) {
-            await syncVehicleState(tx, expToDelete.vehicleId);
+          await syncVehicleState(tx, expToDelete.vehicleId);
         }
       }
     }, { maxWait: 15000, timeout: 30000 });
@@ -977,6 +1082,7 @@ export async function deleteExpense(expenseId, isRawTx = false) {
     revalidatePath('/accounts');
     revalidatePath('/rojmel');
     revalidatePath('/inventory');
+    revalidatePath('/export');
     return { success: true };
   } catch (error) {
     console.error('Failed to delete expense:', error);
@@ -990,371 +1096,560 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
     if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
 
     await prisma.$transaction(async (tx) => {
-      if (isRawTx) {
+      // Smart Auto-detection: confirm if expenseId belongs to a raw Transaction or an Expense entity
+      let isRaw = isRawTx;
+      if (!isRaw) {
+        const expCheck = await tx.expense.findUnique({ where: { id: expenseId } });
+        if (!expCheck) {
+          const txCheck = await tx.transaction.findUnique({ where: { id: expenseId } });
+          if (txCheck) isRaw = true;
+        }
+      } else {
+        const txCheck = await tx.transaction.findUnique({ where: { id: expenseId } });
+        if (!txCheck) {
+          const expCheck = await tx.expense.findUnique({ where: { id: expenseId } });
+          if (expCheck) isRaw = false;
+        }
+      }
+
+      if (isRaw) {
         const txToUpdate = await tx.transaction.findUnique({ where: { id: expenseId } });
-        if (txToUpdate) {
-          if (txToUpdate.category === 'INTERNAL_TRANSFER') {
-            // Update DEBIT leg
-            await tx.transaction.update({
-              where: { id: expenseId },
-              data: {
-                amount: Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100,
-                date: new Date(data.date),
-                description: `Transfer Out: ${data.description.replace(/^Transfer Out:\s*/, '')}`
+        if (!txToUpdate) return;
+
+        // 1. Truly Symmetric INTERNAL_TRANSFER Update (handles both DEBIT and CREDIT views)
+        if (txToUpdate.category === 'INTERNAL_TRANSFER') {
+          const newAmount = Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100;
+          const newDate = new Date(data.date);
+          const cleanDesc = (data.description || txToUpdate.description || '')
+            .replace(/^Transfer (Out|In):\s*/i, '')
+            .trim();
+
+          const isDebit = txToUpdate.type === 'DEBIT';
+          const oppositeType = isDebit ? 'CREDIT' : 'DEBIT';
+
+          let pairedLeg = null;
+          if (txToUpdate.referenceId && !txToUpdate.referenceId.includes('→')) {
+            pairedLeg = await tx.transaction.findFirst({
+              where: {
+                referenceId: txToUpdate.referenceId,
+                id: { not: txToUpdate.id },
+                category: 'INTERNAL_TRANSFER'
               }
             });
-            
-            // Update matching CREDIT leg
-            const matchingCredit = await tx.transaction.findFirst({
+          }
+
+          if (!pairedLeg) {
+            const timeWindowStart = new Date(new Date(txToUpdate.createdAt).getTime() - 15 * 60 * 1000);
+            const timeWindowEnd = new Date(new Date(txToUpdate.createdAt).getTime() + 15 * 60 * 1000);
+            pairedLeg = await tx.transaction.findFirst({
               where: {
-                type: 'CREDIT',
+                type: oppositeType,
+                category: 'INTERNAL_TRANSFER',
+                amount: txToUpdate.amount,
+                id: { not: txToUpdate.id },
+                createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
+              }
+            });
+          }
+
+          if (!pairedLeg) {
+            pairedLeg = await tx.transaction.findFirst({
+              where: {
+                type: oppositeType,
                 category: 'INTERNAL_TRANSFER',
                 amount: txToUpdate.amount,
                 date: txToUpdate.date,
-                description: txToUpdate.description.replace('Transfer Out:', 'Transfer In:')
+                id: { not: txToUpdate.id }
               }
             });
-            if (matchingCredit) {
-              await checkSufficientBalance(tx, txToUpdate.accountId, Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100, txToUpdate.id);
-              await tx.transaction.update({
-                where: { id: matchingCredit.id },
-                data: {
-                  amount: Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100,
-                  date: new Date(data.date),
-                  description: `Transfer In: ${data.description.replace(/^Transfer Out:\s*/, '').replace(/^Transfer In:\s*/, '')}`
-                }
-              });
-            }
-          } else {
-            // Check if this is a Token Transaction
-            let token = null;
-            if (txToUpdate.referenceId) {
-              token = await tx.vehicleToken.findUnique({
-                where: { id: txToUpdate.referenceId },
-                include: { vehicle: true }
-              });
-            }
+          }
 
-            if (token) {
-              if (token.status === 'APPLIED') {
-                throw new Error('Cannot edit this token because the vehicle has already been sold. Please adjust the vehicle\'s pending balance directly if needed.');
-              }
+          // Balance check on the paying DEBIT leg
+          const debitAccountId = isDebit ? (data.accountId || txToUpdate.accountId) : (pairedLeg ? pairedLeg.accountId : null);
+          if (debitAccountId) {
+            await checkSufficientBalance(tx, debitAccountId, newAmount, isDebit ? txToUpdate.id : (pairedLeg ? pairedLeg.id : undefined));
+          }
 
-              const newAmount = Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100;
-              
-              let newAccountId = token.paymentAccountId;
-              let newPaymentMode = token.paymentMode;
-              if (data.accountId && data.accountId !== txToUpdate.accountId) {
-                const newAcc = await tx.account.findUnique({ where: { id: data.accountId }});
-                if (newAcc) {
-                  newAccountId = data.accountId;
-                  newPaymentMode = newAcc.type === 'BANK' ? 'BANK' : 'CASH';
-                }
-              }
-
-              // Support transferring token to a different vehicle
-              let targetVehicleId = token.vehicleId;
-              let targetVehicle = token.vehicle;
-              if (data.vehicleId && data.vehicleId !== token.vehicleId) {
-                const veh = await tx.vehicle.findUnique({ where: { id: data.vehicleId } });
-                if (veh) {
-                  targetVehicleId = data.vehicleId;
-                  targetVehicle = veh;
-                }
-              }
-
-              const newCustomerName = data.customerName?.toString().trim() || token.customerName;
-              const newCustomerMobile = data.customerMobile !== undefined ? data.customerMobile?.toString().trim() || null : token.customerMobile;
-
-              // 1. Sync the VehicleToken with new vehicle, amount, date, and customer info
-              await tx.vehicleToken.update({
-                where: { id: token.id },
-                data: {
-                  vehicleId: targetVehicleId,
-                  customerName: newCustomerName,
-                  customerMobile: newCustomerMobile,
-                  amount: newAmount,
-                  date: new Date(data.date),
-                  paymentAccountId: newAccountId,
-                  paymentMode: newPaymentMode
-                }
-              });
-
-              // Format clean transaction description
-              data.description = `Token Received: ${newCustomerName} for ${targetVehicle.make} ${targetVehicle.model} (${targetVehicle.registration || 'UNREG'})`;
-
-              // 2. If FORFEITED, sync the corresponding firm INCOME Expense
-              if (token.status === 'FORFEITED') {
-                const expenseMatches = await tx.expense.findMany({
-                  where: { expenseType: 'INCOME' }
-                });
-                const targetExpense = expenseMatches.find(e => 
-                  e.description.includes(token.customerName) &&
-                  e.description.includes('Forfeited')
-                );
-                if (targetExpense) {
-                  await tx.expense.update({
-                    where: { id: targetExpense.id },
-                    data: {
-                      amount: newAmount,
-                      date: new Date(data.date),
-                      description: `Forfeited Token Income: ${newCustomerName} (Ref: ${targetVehicle.make} ${targetVehicle.registration || 'UNREG'})`,
-                      customerName: newCustomerName,
-                      customerMobile: newCustomerMobile,
-                      requestedAccountId: newAccountId,
-                      requestedMode: newPaymentMode
-                    }
-                  });
-                }
-              }
-
-              if (targetVehicleId !== token.vehicleId) {
-                await syncVehicleState(tx, token.vehicleId);
-                await syncVehicleState(tx, targetVehicleId);
-              }
-            }
-
-            // Update standard raw transaction (e.g. VEHICLE_PURCHASE or the Token Transaction itself)
-            const updateData = {
-              amount: Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100,
-              date: new Date(data.date),
-              description: data.description
-            };
-            if (txToUpdate.type === 'DEBIT') {
-              const checkAccountId = data.accountId || txToUpdate.accountId;
-              if (checkAccountId) {
-                await checkSufficientBalance(tx, checkAccountId, updateData.amount, txToUpdate.id);
-              }
-            }
-            if (data.accountId && data.accountId !== txToUpdate.accountId) {
-              const newAcc = await tx.account.findUnique({ where: { id: data.accountId }});
-              if (newAcc) {
-                updateData.accountId = data.accountId;
-                updateData.transactionMode = newAcc.type === 'BANK' ? 'BANK' : 'CASH';
-              }
-            }
-            
-            // If it's a direct firm vehicle purchase, sync the difference to the vehicle's purchase price and date
-            if (txToUpdate.category === 'VEHICLE_PURCHASE' && txToUpdate.referenceId && !txToUpdate.description.includes('Partner')) {
-               const diff = updateData.amount - txToUpdate.amount;
-               const oldDate = new Date(txToUpdate.date);
-               const newDate = updateData.date;
-               const dateChanged = oldDate.toISOString().slice(0, 10) !== newDate.toISOString().slice(0, 10);
-
-               const vehicle = await tx.vehicle.findUnique({ where: { id: txToUpdate.referenceId }});
-               if (vehicle) {
-                 const vehicleUpdateData = {};
-                 if (diff !== 0) {
-                   vehicleUpdateData.purchasePrice = Number(vehicle.purchasePrice) + diff;
-                 }
-                 // Only update vehicle purchaseDate if it's the primary purchase entry (not an udhari settlement)
-                 if (dateChanged && !txToUpdate.description.includes('Paid Pending Udhari')) {
-                   vehicleUpdateData.purchaseDate = newDate;
-                 }
-                 if (Object.keys(vehicleUpdateData).length > 0) {
-                   await tx.vehicle.update({
-                     where: { id: vehicle.id },
-                     data: vehicleUpdateData
-                   });
-                 }
-               }
-            }
-            
-            // If it's a vehicle sale transaction (payment or pending receivable), sync date and cascade to siblings!
-            if (txToUpdate.category === 'VEHICLE_SALE' && txToUpdate.referenceId) {
-               const diff = updateData.amount - txToUpdate.amount;
-               const oldDate = new Date(txToUpdate.date);
-               const newDate = updateData.date;
-               const dateChanged = oldDate.toISOString().slice(0, 10) !== newDate.toISOString().slice(0, 10);
-
-               const vehicle = await tx.vehicle.findUnique({ where: { id: txToUpdate.referenceId }});
-               if (vehicle) {
-                 const vehicleUpdateData = {};
-                 const vehicleSaleDateStr = vehicle.saleDate ? new Date(vehicle.saleDate).toISOString().slice(0, 10) : '';
-                 const newDateStr = newDate.toISOString().slice(0, 10);
-                 const shouldSyncSaleDate = dateChanged || (vehicleSaleDateStr !== newDateStr);
-
-                 if (shouldSyncSaleDate) {
-                   vehicleUpdateData.saleDate = newDate;
-                 }
-                 if (diff !== 0 && txToUpdate.description.includes('Auto-Entry: Sold')) {
-                   vehicleUpdateData.salePrice = (Number(vehicle.salePrice) || 0) + diff;
-                   vehicleUpdateData.profit = (Number(vehicle.profit) || 0) + diff;
-                 }
-
-                 if (Object.keys(vehicleUpdateData).length > 0) {
-                   await tx.vehicle.update({
-                     where: { id: vehicle.id },
-                     data: vehicleUpdateData
-                   });
-                 }
-
-                 // Automatically cascade date change to all sibling sale transactions and partner shares
-                 if (shouldSyncSaleDate) {
-                   await tx.transaction.updateMany({
-                     where: {
-                       referenceId: vehicle.id,
-                       category: 'VEHICLE_SALE',
-                       id: { not: txToUpdate.id }
-                     },
-                     data: { date: newDate }
-                   });
-
-                   await tx.transaction.updateMany({
-                     where: {
-                       referenceId: vehicle.id,
-                       category: 'GENERAL',
-                       OR: [
-                         { description: { startsWith: 'Auto-Entry: Profit Share' } },
-                         { description: { startsWith: 'Auto-Entry: Loss Share' } }
-                       ]
-                     },
-                     data: { date: newDate }
-                   });
-                 }
-               }
-            }
-
-            // Smart Cascade for Settlement Payout Edits
-            if (txToUpdate.category === 'GENERAL' && txToUpdate.description.includes('Paid Full Settlement (Capital + Profit Share)')) {
-                const diff = updateData.amount - txToUpdate.amount;
-                const partnerLedgerDebit = await tx.transaction.findFirst({
-                    where: {
-                        category: 'GENERAL',
-                        type: 'DEBIT',
-                        amount: txToUpdate.amount,
-                        referenceId: txToUpdate.referenceId,
-                        description: { contains: 'Received Full Settlement' }
-                    }
-                });
-
-                if (partnerLedgerDebit) {
-                    await tx.transaction.update({
-                        where: { id: partnerLedgerDebit.id },
-                        data: { amount: updateData.amount, date: updateData.date }
-                    });
-
-                    const profitCredit = await tx.transaction.findFirst({
-                        where: {
-                            category: 'GENERAL',
-                            type: 'CREDIT',
-                            referenceId: txToUpdate.referenceId,
-                            description: { contains: 'Profit Earned from sale' },
-                            accountId: partnerLedgerDebit.accountId
-                        }
-                    });
-
-                    if (profitCredit) {
-                        const newProfit = Math.max(0, profitCredit.amount + diff);
-                        await tx.transaction.update({
-                            where: { id: profitCredit.id },
-                            data: { amount: newProfit, date: updateData.date }
-                        });
-                    }
-                }
-            }
-            
-            // Smart Cascade for UPAD / SALARY
-            if (txToUpdate.category === 'UPAD_WITHDRAWAL' || txToUpdate.category === 'UPAD_REPAYMENT' || txToUpdate.category === 'SALARY') {
-                let partnerLeg = null;
-                if (txToUpdate.referenceId) {
-                  partnerLeg = await tx.transaction.findFirst({
-                    where: {
-                      referenceId: txToUpdate.referenceId,
-                      id: { not: txToUpdate.id }
-                    }
-                  });
-                }
-                if (!partnerLeg) {
-                  partnerLeg = await tx.transaction.findFirst({
-                    where: {
-                        category: txToUpdate.category,
-                        amount: txToUpdate.amount,
-                        date: txToUpdate.date,
-                        id: { not: txToUpdate.id }
-                    }
-                  });
-                }
-                if (partnerLeg) {
-                    await tx.transaction.update({
-                        where: { id: partnerLeg.id },
-                        data: { amount: updateData.amount, date: updateData.date }
-                    });
-                }
-            }
-            
-            let isPartnerInvestment = false;
-            let partnerLegs = [];
-            
-            if (txToUpdate.referenceId) {
-                const extractPaymentSuffix = (desc) => {
-                  const match = desc.match(/- Payment (\d+)$/);
-                  return match ? match[0] : '';
-                };
-                const suffix = extractPaymentSuffix(txToUpdate.description);
-                
-                const possibleLegs = await tx.transaction.findMany({
-                    where: { 
-                      referenceId: txToUpdate.referenceId, 
-                      amount: txToUpdate.amount,
-                      description: { contains: suffix }
-                    }
-                });
-                
-                const leg1 = possibleLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Partnership Capital Investment') || t.description.includes('Paid Pending Investment Share') || t.description.includes('Partnership Investment')));
-                const leg2 = possibleLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Income: Received from') || t.description.includes('Received Pending Capital')));
-                const leg3 = possibleLegs.find(t => t.category === 'VEHICLE_PURCHASE' && (t.description.includes('from Partner Capital') || (t.description.includes('Purchased car') && t.description.includes('Payment'))));
-                
-                if (leg1 && leg2 && leg3 && (txToUpdate.id === leg1.id || txToUpdate.id === leg2.id || txToUpdate.id === leg3.id)) {
-                    isPartnerInvestment = true;
-                    partnerLegs = [leg1, leg2, leg3];
-                }
-            }
-
-            if (isPartnerInvestment) {
-                for (const leg of partnerLegs) {
-                    await tx.transaction.update({
-                        where: { id: leg.id },
-                        data: { amount: updateData.amount, date: updateData.date }
-                    });
-                }
-                
-                await tx.transaction.update({
-                    where: { id: expenseId },
-                    data: updateData
-                });
-                
-                const leg1 = partnerLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Partnership Investment') || t.description.includes('Paid Pending Investment Share')));
-                const partnership = await tx.partnership.findFirst({
-                    where: { vehicleId: txToUpdate.referenceId, partnerAccountId: leg1.accountId }
-                });
-                
-                if (partnership) {
-                    const diff = Number(updateData.amount) - Number(txToUpdate.amount);
-                    const isInitial = leg1.description.includes('Partnership Investment');
-                    const newPaid = Number(partnership.paidAmount) + diff;
-                    const newInvestment = isInitial ? Number(partnership.investmentAmount) + diff : partnership.investmentAmount;
-                    
-                    await tx.partnership.update({
-                        where: { id: partnership.id },
-                        data: {
-                            paidAmount: newPaid,
-                            investmentAmount: newInvestment,
-                            isInvestmentPaid: newPaid >= newInvestment
-                        }
-                    });
-                }
-            } else {
-                await tx.transaction.update({
-                    where: { id: expenseId },
-                    data: updateData
-                });
-            }
-              
-            if (txToUpdate.referenceId) {
-                await syncVehicleState(tx, txToUpdate.referenceId);
+          // Update current leg
+          const currentUpdateData = {
+            amount: newAmount,
+            date: newDate,
+            description: isDebit ? `Transfer Out: ${cleanDesc}` : `Transfer In: ${cleanDesc}`
+          };
+          if (data.accountId && data.accountId !== txToUpdate.accountId) {
+            const newAcc = await tx.account.findUnique({ where: { id: data.accountId } });
+            if (newAcc) {
+              currentUpdateData.accountId = data.accountId;
+              currentUpdateData.transactionMode = newAcc.type === 'BANK' ? 'BANK' : 'CASH';
             }
           }
+          await tx.transaction.update({
+            where: { id: txToUpdate.id },
+            data: currentUpdateData
+          });
+
+          // Update paired leg
+          if (pairedLeg) {
+            await tx.transaction.update({
+              where: { id: pairedLeg.id },
+              data: {
+                amount: newAmount,
+                date: newDate,
+                description: pairedLeg.type === 'DEBIT' ? `Transfer Out: ${cleanDesc}` : `Transfer In: ${cleanDesc}`
+              }
+            });
+          }
+          return;
+        }
+
+        // 2. Token Transaction Handling
+        let token = null;
+        if (txToUpdate.referenceId) {
+          token = await tx.vehicleToken.findUnique({
+            where: { id: txToUpdate.referenceId },
+            include: { vehicle: true }
+          });
+        }
+
+        if (token) {
+          if (token.status === 'APPLIED') {
+            throw new Error('Cannot edit this token because the vehicle has already been sold. Please adjust the vehicle\'s pending balance directly if needed.');
+          }
+
+          const newAmount = Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100;
+          
+          let newAccountId = token.paymentAccountId;
+          let newPaymentMode = token.paymentMode;
+          if (data.accountId && data.accountId !== txToUpdate.accountId) {
+            const newAcc = await tx.account.findUnique({ where: { id: data.accountId }});
+            if (newAcc) {
+              newAccountId = data.accountId;
+              newPaymentMode = newAcc.type === 'BANK' ? 'BANK' : 'CASH';
+            }
+          }
+
+          // Support transferring token to a different vehicle
+          let targetVehicleId = token.vehicleId;
+          let targetVehicle = token.vehicle;
+          if (data.vehicleId && data.vehicleId !== token.vehicleId) {
+            const veh = await tx.vehicle.findUnique({ where: { id: data.vehicleId } });
+            if (veh) {
+              targetVehicleId = data.vehicleId;
+              targetVehicle = veh;
+            }
+          }
+
+          const newCustomerName = data.customerName?.toString().trim() || token.customerName;
+          const newCustomerMobile = data.customerMobile !== undefined ? data.customerMobile?.toString().trim() || null : token.customerMobile;
+
+          // Sync the VehicleToken
+          await tx.vehicleToken.update({
+            where: { id: token.id },
+            data: {
+              vehicleId: targetVehicleId,
+              customerName: newCustomerName,
+              customerMobile: newCustomerMobile,
+              amount: newAmount,
+              date: new Date(data.date),
+              paymentAccountId: newAccountId,
+              paymentMode: newPaymentMode
+            }
+          });
+
+          data.description = `Token Received: ${newCustomerName} for ${targetVehicle.make} ${targetVehicle.model} (${targetVehicle.registration || 'UNREG'})`;
+
+          // If FORFEITED, sync corresponding firm INCOME Expense
+          if (token.status === 'FORFEITED') {
+            const expenseMatches = await tx.expense.findMany({
+              where: { expenseType: 'INCOME' }
+            });
+            const targetExpense = expenseMatches.find(e => 
+              e.description.includes(token.customerName) &&
+              e.description.includes('Forfeited')
+            );
+            if (targetExpense) {
+              await tx.expense.update({
+                where: { id: targetExpense.id },
+                data: {
+                  amount: newAmount,
+                  date: new Date(data.date),
+                  description: `Forfeited Token Income: ${newCustomerName} (Ref: ${targetVehicle.make} ${targetVehicle.registration || 'UNREG'})`,
+                  customerName: newCustomerName,
+                  customerMobile: newCustomerMobile,
+                  requestedAccountId: newAccountId,
+                  requestedMode: newPaymentMode
+                }
+              });
+            }
+          }
+
+          if (targetVehicleId !== token.vehicleId) {
+            await syncVehicleState(tx, token.vehicleId);
+            await syncVehicleState(tx, targetVehicleId);
+          }
+        }
+
+        // Standard raw transaction update data
+        const updateData = {
+          amount: Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100,
+          date: new Date(data.date),
+          description: data.description
+        };
+        if (txToUpdate.type === 'DEBIT') {
+          const checkAccountId = data.accountId || txToUpdate.accountId;
+          if (checkAccountId) {
+            await checkSufficientBalance(tx, checkAccountId, updateData.amount, txToUpdate.id);
+          }
+        }
+        if (data.accountId && data.accountId !== txToUpdate.accountId) {
+          const newAcc = await tx.account.findUnique({ where: { id: data.accountId }});
+          if (newAcc) {
+            updateData.accountId = data.accountId;
+            updateData.transactionMode = newAcc.type === 'BANK' ? 'BANK' : 'CASH';
+          }
+        }
+        
+        // 3. VEHICLE_PURCHASE: Handle initial vehicle purchase vs udhari payment
+        if (txToUpdate.category === 'VEHICLE_PURCHASE' && txToUpdate.referenceId && !txToUpdate.description.includes('Partner')) {
+          const diff = updateData.amount - txToUpdate.amount;
+          const oldDate = new Date(txToUpdate.date);
+          const newDate = updateData.date;
+          const dateChanged = oldDate.toISOString().slice(0, 10) !== newDate.toISOString().slice(0, 10);
+
+          const vehicle = await tx.vehicle.findUnique({ where: { id: txToUpdate.referenceId }});
+          if (vehicle) {
+            const isUdhariPayment =
+              txToUpdate.description.includes('Paid Pending Udhari') ||
+              txToUpdate.description.includes('Received Payment for Udhari');
+
+            if (isUdhariPayment) {
+              // 1. Sync paired udhari transaction
+              const timeWindowStart = new Date(new Date(txToUpdate.createdAt).getTime() - 15 * 60 * 1000);
+              const timeWindowEnd = new Date(new Date(txToUpdate.createdAt).getTime() + 15 * 60 * 1000);
+              let pairedLeg = await tx.transaction.findFirst({
+                where: {
+                  referenceId: vehicle.id,
+                  amount: txToUpdate.amount,
+                  category: 'VEHICLE_PURCHASE',
+                  id: { not: txToUpdate.id },
+                  createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
+                }
+              });
+              if (!pairedLeg) {
+                pairedLeg = await tx.transaction.findFirst({
+                  where: {
+                    referenceId: vehicle.id,
+                    amount: txToUpdate.amount,
+                    category: 'VEHICLE_PURCHASE',
+                    id: { not: txToUpdate.id },
+                    date: txToUpdate.date
+                  }
+                });
+              }
+              if (pairedLeg) {
+                await tx.transaction.update({
+                  where: { id: pairedLeg.id },
+                  data: {
+                    amount: updateData.amount,
+                    date: updateData.date
+                  }
+                });
+              }
+
+              // 2. Adjust pending balance, never purchasePrice!
+              if (diff !== 0) {
+                await tx.vehicle.update({
+                  where: { id: vehicle.id },
+                  data: {
+                    purchasePendingBalance: {
+                      decrement: diff
+                    }
+                  }
+                });
+              }
+            } else {
+              // Direct firm vehicle purchase
+              const vehicleUpdateData = {};
+              if (diff !== 0) {
+                vehicleUpdateData.purchasePrice = Number(vehicle.purchasePrice) + diff;
+              }
+              if (dateChanged) {
+                vehicleUpdateData.purchaseDate = newDate;
+              }
+              if (Object.keys(vehicleUpdateData).length > 0) {
+                await tx.vehicle.update({
+                  where: { id: vehicle.id },
+                  data: vehicleUpdateData
+                });
+              }
+            }
+          }
+        }
+        
+        // 4. VEHICLE_SALE: Handle initial vehicle sale vs settlement payment
+        if (txToUpdate.category === 'VEHICLE_SALE' && txToUpdate.referenceId) {
+          const diff = updateData.amount - txToUpdate.amount;
+          const oldDate = new Date(txToUpdate.date);
+          const newDate = updateData.date;
+          const dateChanged = oldDate.toISOString().slice(0, 10) !== newDate.toISOString().slice(0, 10);
+
+          const vehicle = await tx.vehicle.findUnique({ where: { id: txToUpdate.referenceId }});
+          if (vehicle) {
+            const descLower = (txToUpdate.description || '').toLowerCase();
+            const isSettlement = 
+              descLower.includes('payment settled') ||
+              descLower.includes('received pending payment') ||
+              descLower.includes('payment received for pending') ||
+              descLower.includes('payment received from') ||
+              descLower.includes('transferred to loan agent') ||
+              descLower.includes('payment received via loan agent') ||
+              descLower.includes('payment received via financier') ||
+              descLower.includes('loan agent');
+
+            if (isSettlement) {
+              // 1. Sync paired settlement transaction
+              const timeWindowStart = new Date(new Date(txToUpdate.createdAt).getTime() - 15 * 60 * 1000);
+              const timeWindowEnd = new Date(new Date(txToUpdate.createdAt).getTime() + 15 * 60 * 1000);
+              let pairedLeg = await tx.transaction.findFirst({
+                where: {
+                  referenceId: vehicle.id,
+                  amount: txToUpdate.amount,
+                  category: 'VEHICLE_SALE',
+                  id: { not: txToUpdate.id },
+                  createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
+                }
+              });
+              if (!pairedLeg) {
+                pairedLeg = await tx.transaction.findFirst({
+                  where: {
+                    referenceId: vehicle.id,
+                    amount: txToUpdate.amount,
+                    category: 'VEHICLE_SALE',
+                    id: { not: txToUpdate.id },
+                    date: txToUpdate.date
+                  }
+                });
+              }
+              if (pairedLeg) {
+                await tx.transaction.update({
+                  where: { id: pairedLeg.id },
+                  data: {
+                    amount: updateData.amount,
+                    date: updateData.date
+                  }
+                });
+              }
+
+              // 2. Adjust pending balance, never salePrice!
+              if (diff !== 0) {
+                await tx.vehicle.update({
+                  where: { id: vehicle.id },
+                  data: {
+                    salePendingBalance: {
+                      decrement: diff
+                    }
+                  }
+                });
+              }
+            } else {
+              // Direct vehicle sale entry
+              const vehicleUpdateData = {};
+              const vehicleSaleDateStr = vehicle.saleDate ? new Date(vehicle.saleDate).toISOString().slice(0, 10) : '';
+              const newDateStr = newDate.toISOString().slice(0, 10);
+              const shouldSyncSaleDate = dateChanged || (vehicleSaleDateStr !== newDateStr);
+
+              if (shouldSyncSaleDate) {
+                vehicleUpdateData.saleDate = newDate;
+              }
+              if (diff !== 0 && txToUpdate.description.includes('Auto-Entry: Sold')) {
+                vehicleUpdateData.salePrice = (Number(vehicle.salePrice) || 0) + diff;
+                vehicleUpdateData.profit = (Number(vehicle.profit) || 0) + diff;
+              }
+
+              if (Object.keys(vehicleUpdateData).length > 0) {
+                await tx.vehicle.update({
+                  where: { id: vehicle.id },
+                  data: vehicleUpdateData
+                });
+              }
+
+              // Cascade date change to all sibling sale transactions and partner shares
+              if (shouldSyncSaleDate) {
+                await tx.transaction.updateMany({
+                  where: {
+                    referenceId: vehicle.id,
+                    category: 'VEHICLE_SALE',
+                    id: { not: txToUpdate.id }
+                  },
+                  data: { date: newDate }
+                });
+
+                await tx.transaction.updateMany({
+                  where: {
+                    referenceId: vehicle.id,
+                    category: 'GENERAL',
+                    OR: [
+                      { description: { startsWith: 'Auto-Entry: Profit Share' } },
+                      { description: { startsWith: 'Auto-Entry: Loss Share' } }
+                    ]
+                  },
+                  data: { date: newDate }
+                });
+              }
+            }
+          }
+        }
+
+        // 5. Smart Cascade for Settlement Payout Edits
+        if (txToUpdate.category === 'GENERAL' && txToUpdate.description.includes('Paid Full Settlement (Capital + Profit Share)')) {
+          const diff = updateData.amount - txToUpdate.amount;
+          const partnerLedgerDebit = await tx.transaction.findFirst({
+            where: {
+              category: 'GENERAL',
+              type: 'DEBIT',
+              amount: txToUpdate.amount,
+              referenceId: txToUpdate.referenceId,
+              description: { contains: 'Received Full Settlement' }
+            }
+          });
+
+          if (partnerLedgerDebit) {
+            await tx.transaction.update({
+              where: { id: partnerLedgerDebit.id },
+              data: { amount: updateData.amount, date: updateData.date }
+            });
+
+            const profitCredit = await tx.transaction.findFirst({
+              where: {
+                category: 'GENERAL',
+                type: 'CREDIT',
+                referenceId: txToUpdate.referenceId,
+                description: { contains: 'Profit Earned from sale' },
+                accountId: partnerLedgerDebit.accountId
+              }
+            });
+
+            if (profitCredit) {
+              const newProfit = Math.max(0, profitCredit.amount + diff);
+              await tx.transaction.update({
+                where: { id: profitCredit.id },
+                data: { amount: newProfit, date: updateData.date }
+              });
+            }
+          }
+        }
+        
+        // 6. Smart Cascade for UPAD / SALARY
+        if (txToUpdate.category === 'UPAD_WITHDRAWAL' || txToUpdate.category === 'UPAD_REPAYMENT' || txToUpdate.category === 'SALARY') {
+          let partnerLeg = null;
+          if (txToUpdate.referenceId) {
+            partnerLeg = await tx.transaction.findFirst({
+              where: {
+                referenceId: txToUpdate.referenceId,
+                id: { not: txToUpdate.id }
+              }
+            });
+          }
+          if (!partnerLeg) {
+            const timeWindowStart = new Date(new Date(txToUpdate.createdAt).getTime() - 15 * 60 * 1000);
+            const timeWindowEnd = new Date(new Date(txToUpdate.createdAt).getTime() + 15 * 60 * 1000);
+            partnerLeg = await tx.transaction.findFirst({
+              where: {
+                category: txToUpdate.category,
+                amount: txToUpdate.amount,
+                id: { not: txToUpdate.id },
+                createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
+              }
+            });
+          }
+          if (!partnerLeg) {
+            partnerLeg = await tx.transaction.findFirst({
+              where: {
+                category: txToUpdate.category,
+                amount: txToUpdate.amount,
+                date: txToUpdate.date,
+                id: { not: txToUpdate.id }
+              }
+            });
+          }
+          if (partnerLeg) {
+            await tx.transaction.update({
+              where: { id: partnerLeg.id },
+              data: { amount: updateData.amount, date: updateData.date }
+            });
+          }
+        }
+        
+        let isPartnerInvestment = false;
+        let partnerLegs = [];
+        
+        if (txToUpdate.referenceId) {
+          const extractPaymentSuffix = (desc) => {
+            const match = desc.match(/- Payment (\d+)$/);
+            return match ? match[0] : '';
+          };
+          const suffix = extractPaymentSuffix(txToUpdate.description);
+          
+          const possibleLegs = await tx.transaction.findMany({
+            where: { 
+              referenceId: txToUpdate.referenceId, 
+              amount: txToUpdate.amount,
+              description: { contains: suffix }
+            }
+          });
+          
+          const leg1 = possibleLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Partnership Capital Investment') || t.description.includes('Paid Pending Investment Share') || t.description.includes('Partnership Investment')));
+          const leg2 = possibleLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Income: Received from') || t.description.includes('Received Pending Capital')));
+          const leg3 = possibleLegs.find(t => t.category === 'VEHICLE_PURCHASE' && (t.description.includes('from Partner Capital') || (t.description.includes('Purchased car') && t.description.includes('Payment'))));
+          
+          if (leg1 && leg2 && leg3 && (txToUpdate.id === leg1.id || txToUpdate.id === leg2.id || txToUpdate.id === leg3.id)) {
+            isPartnerInvestment = true;
+            partnerLegs = [leg1, leg2, leg3];
+          }
+        }
+
+        if (isPartnerInvestment) {
+          for (const leg of partnerLegs) {
+            await tx.transaction.update({
+              where: { id: leg.id },
+              data: { amount: updateData.amount, date: updateData.date }
+            });
+          }
+          
+          await tx.transaction.update({
+            where: { id: expenseId },
+            data: updateData
+          });
+          
+          const leg1 = partnerLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Partnership Investment') || t.description.includes('Paid Pending Investment Share')));
+          const partnership = await tx.partnership.findFirst({
+            where: { vehicleId: txToUpdate.referenceId, partnerAccountId: leg1.accountId }
+          });
+          
+          if (partnership) {
+            const diff = Number(updateData.amount) - Number(txToUpdate.amount);
+            const isInitial = leg1.description.includes('Partnership Investment');
+            const newPaid = Number(partnership.paidAmount) + diff;
+            const newInvestment = isInitial ? Number(partnership.investmentAmount) + diff : partnership.investmentAmount;
+            
+            await tx.partnership.update({
+              where: { id: partnership.id },
+              data: {
+                paidAmount: newPaid,
+                investmentAmount: newInvestment,
+                isInvestmentPaid: newPaid >= newInvestment
+              }
+            });
+          }
+        } else {
+          await tx.transaction.update({
+            where: { id: expenseId },
+            data: updateData
+          });
+        }
+          
+        if (txToUpdate.referenceId) {
+          await syncVehicleState(tx, txToUpdate.referenceId);
         }
       } else {
         // Standard expense update

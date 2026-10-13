@@ -453,14 +453,16 @@ export async function payPendingBalance(formData) {
         // Deduct from our cash/bank (DEBIT to the payment account because we are spending money)
         await tx.transaction.create({
           data: {
-            date: new Date(),
+            date: paymentDate,
             transactionMode: mode,
             type: 'DEBIT', 
             amount: amount,
             accountId: paymentAccountId, 
             category: 'VEHICLE_PURCHASE',
             referenceId: vehicleId,
-            description: `Auto-Entry: Paid Pending Udhari for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+            description: customNote 
+              ? (customNote.toLowerCase().includes('udhari') ? customNote : `Auto-Entry: Paid Pending Udhari: ${customNote}`)
+              : `Auto-Entry: Paid Pending Udhari for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
           }
         });
 
@@ -468,12 +470,13 @@ export async function payPendingBalance(formData) {
         if (vehicle.payableAccountId) {
           await tx.transaction.create({
             data: {
-              date: new Date(),
+              date: paymentDate,
               transactionMode: mode,
               type: 'DEBIT',
               amount: amount,
               accountId: vehicle.payableAccountId,
               category: 'VEHICLE_PURCHASE',
+              referenceId: vehicleId,
               description: `Auto-Entry: Received Payment for Udhari on ${vehicle.make} ${vehicle.model}`
             }
           });

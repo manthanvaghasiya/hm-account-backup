@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { requireAdmin } from '@/lib/authGuard';
 import { syncVehicleState } from './syncVehicle';
+import crypto from 'crypto';
 
 export async function giveAdvance(formData) {
   try {
@@ -37,6 +38,8 @@ export async function giveAdvance(formData) {
     await prisma.$transaction(async (tx) => {
       await checkSufficientBalance(tx, sourceAccountId, amount);
       
+      const batchId = crypto.randomUUID();
+
       // 1. DEBIT STAFF/UPAD Account 
       // If it's salary, we still debit them but mark it as SALARY so it doesn't affect their Upad balance
       await tx.transaction.create({
@@ -47,6 +50,7 @@ export async function giveAdvance(formData) {
           amount,
           accountId, // The STAFF / UPAD person
           category: isSalary ? 'SALARY' : 'UPAD_WITHDRAWAL',
+          referenceId: batchId,
           description: finalDescription1
         }
       });
@@ -61,6 +65,7 @@ export async function giveAdvance(formData) {
           amount,
           accountId: sourceAccountId, // The Bank/Cash account
           category: isSalary ? 'SALARY' : 'UPAD_WITHDRAWAL',
+          referenceId: batchId,
           description: finalDescription2
         }
       });
@@ -112,6 +117,8 @@ export async function settleBill(formData) {
       const isNegativeDebt = vendorAcc.type === 'DSA_AGENT' || vendorAcc.type === 'FINANCIER' || Number(vendorAcc.openingBalance) < 0;
       const targetType = isNegativeDebt ? 'CREDIT' : 'DEBIT';
 
+      const batchId = crypto.randomUUID();
+
       await tx.transaction.create({
         data: {
           date: dateStr ? new Date(dateStr) : new Date(),
@@ -120,6 +127,7 @@ export async function settleBill(formData) {
           amount,
           accountId, // The UPAD / Agent person
           category: 'UPAD_REPAYMENT',
+          referenceId: batchId,
           description: finalDescription
         }
       });
@@ -133,6 +141,7 @@ export async function settleBill(formData) {
           amount,
           accountId: sourceAccountId, // The Bank/Cash account
           category: 'UPAD_REPAYMENT',
+          referenceId: batchId,
           description: finalDescription
         }
       });
@@ -307,6 +316,8 @@ export async function receiveAdvancePayment(formData) {
       
       if (!upadAcc || !destAcc) throw new Error('Account not found');
 
+      const batchId = crypto.randomUUID();
+
       // 1. CREDIT Destination Account (Money enters our bank/cash)
       await tx.transaction.create({
         data: {
@@ -316,6 +327,7 @@ export async function receiveAdvancePayment(formData) {
           amount,
           accountId: destinationAccountId,
           category: 'UPAD_REPAYMENT',
+          referenceId: batchId,
           description: description || `Payment Received from ${upadAcc.name}`
         }
       });
@@ -329,6 +341,7 @@ export async function receiveAdvancePayment(formData) {
           amount,
           accountId: accountId,
           category: 'UPAD_REPAYMENT',
+          referenceId: batchId,
           description: `Payment Received (Money In)`
         }
       });

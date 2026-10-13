@@ -732,6 +732,50 @@ export async function deleteExpense(expenseId, isRawTx = false) {
             if (matchingCredit) {
               await tx.transaction.delete({ where: { id: matchingCredit.id } });
             }
+          } else if (txToDelete.category === 'UPAD_WITHDRAWAL' || txToDelete.category === 'UPAD_REPAYMENT' || txToDelete.category === 'SALARY') {
+            // Smart Cascade for UPAD / SALARY / BILL SETTLEMENT Delete
+            let pairedLeg = null;
+            if (txToDelete.referenceId) {
+              pairedLeg = await tx.transaction.findFirst({
+                where: {
+                  referenceId: txToDelete.referenceId,
+                  id: { not: txToDelete.id }
+                }
+              });
+            }
+
+            if (!pairedLeg) {
+              // Backward compatibility for existing records: match by category, amount, within 5 minutes of creation
+              const timeWindowStart = new Date(new Date(txToDelete.createdAt).getTime() - 5 * 60 * 1000);
+              const timeWindowEnd = new Date(new Date(txToDelete.createdAt).getTime() + 5 * 60 * 1000);
+
+              pairedLeg = await tx.transaction.findFirst({
+                where: {
+                  category: txToDelete.category,
+                  amount: txToDelete.amount,
+                  id: { not: txToDelete.id },
+                  createdAt: { gte: timeWindowStart, lte: timeWindowEnd }
+                }
+              });
+
+              // Fallback to same date and same amount
+              if (!pairedLeg) {
+                pairedLeg = await tx.transaction.findFirst({
+                  where: {
+                    category: txToDelete.category,
+                    amount: txToDelete.amount,
+                    date: txToDelete.date,
+                    id: { not: txToDelete.id }
+                  }
+                });
+              }
+            }
+
+            if (pairedLeg) {
+              await tx.transaction.delete({ where: { id: pairedLeg.id } });
+            }
+
+            await tx.transaction.delete({ where: { id: expenseId } });
           } else {
             // Delete standard raw transaction (e.g. VEHICLE_PURCHASE or VehicleToken)
             
@@ -890,20 +934,6 @@ export async function deleteExpense(expenseId, isRawTx = false) {
                             }
                         }
                     }
-                    // Smart Cascade for UPAD / SALARY Delete
-                    if (txToDelete.category === 'UPAD_WITHDRAWAL' || txToDelete.category === 'UPAD_REPAYMENT' || txToDelete.category === 'SALARY') {
-                        const partnerLeg = await tx.transaction.findFirst({
-                            where: {
-                                category: txToDelete.category,
-                                amount: txToDelete.amount,
-                                date: txToDelete.date,
-                                id: { not: txToDelete.id }
-                            }
-                        });
-                        if (partnerLeg) {
-                            await tx.transaction.delete({ where: { id: partnerLeg.id } });
-                        }
-                    }
                     // Smart Cascade for Token Delete
                     if (txToDelete.category === 'GENERAL' && txToDelete.description.startsWith('Token Received:') && txToDelete.referenceId) {
                         try {
@@ -944,6 +974,7 @@ export async function deleteExpense(expenseId, isRawTx = false) {
     revalidatePath('/');
     revalidatePath('/profit');
     revalidatePath('/dashboard');
+    revalidatePath('/accounts');
     revalidatePath('/rojmel');
     revalidatePath('/inventory');
     return { success: true };
@@ -1225,14 +1256,25 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
             
             // Smart Cascade for UPAD / SALARY
             if (txToUpdate.category === 'UPAD_WITHDRAWAL' || txToUpdate.category === 'UPAD_REPAYMENT' || txToUpdate.category === 'SALARY') {
-                const partnerLeg = await tx.transaction.findFirst({
+                let partnerLeg = null;
+                if (txToUpdate.referenceId) {
+                  partnerLeg = await tx.transaction.findFirst({
+                    where: {
+                      referenceId: txToUpdate.referenceId,
+                      id: { not: txToUpdate.id }
+                    }
+                  });
+                }
+                if (!partnerLeg) {
+                  partnerLeg = await tx.transaction.findFirst({
                     where: {
                         category: txToUpdate.category,
                         amount: txToUpdate.amount,
                         date: txToUpdate.date,
                         id: { not: txToUpdate.id }
                     }
-                });
+                  });
+                }
                 if (partnerLeg) {
                     await tx.transaction.update({
                         where: { id: partnerLeg.id },
@@ -1525,6 +1567,7 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
     revalidatePath('/');
     revalidatePath('/profit');
     revalidatePath('/dashboard');
+    revalidatePath('/accounts');
     revalidatePath('/rojmel');
     revalidatePath('/inventory');
     revalidatePath('/export');

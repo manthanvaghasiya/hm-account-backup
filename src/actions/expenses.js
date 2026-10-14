@@ -1010,31 +1010,22 @@ export async function deleteExpense(expenseId, isRawTx = false) {
                 });
               }
             } else {
-              // 3d. Partner Full Settlement Delete
-              if (txToDelete.category === 'GENERAL' && txToDelete.description.includes('Paid Full Settlement (Capital + Profit Share)')) {
+              // 3d. Partner Settlement Payout Delete
+              if (txToDelete.category === 'GENERAL' && (txToDelete.description.includes('Paid Full Settlement') || txToDelete.description.includes('Paid Settlement'))) {
                 const partnerLedgerDebit = await tx.transaction.findFirst({
                   where: {
                     category: 'GENERAL',
                     type: 'DEBIT',
                     amount: txToDelete.amount,
                     referenceId: txToDelete.referenceId,
-                    description: { contains: 'Received Full Settlement' }
+                    OR: [
+                      { description: { contains: 'Received Full Settlement' } },
+                      { description: { contains: 'Received Settlement' } }
+                    ]
                   }
                 });
                 if (partnerLedgerDebit) {
                   await tx.transaction.delete({ where: { id: partnerLedgerDebit.id } });
-                  const profitCredit = await tx.transaction.findFirst({
-                    where: {
-                      category: 'GENERAL',
-                      type: 'CREDIT',
-                      referenceId: txToDelete.referenceId,
-                      description: { contains: 'Profit Earned from sale' },
-                      accountId: partnerLedgerDebit.accountId
-                    }
-                  });
-                  if (profitCredit) {
-                    await tx.transaction.delete({ where: { id: profitCredit.id } });
-                  }
                 }
               }
 
@@ -1501,15 +1492,17 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
         }
 
         // 5. Smart Cascade for Settlement Payout Edits
-        if (txToUpdate.category === 'GENERAL' && txToUpdate.description.includes('Paid Full Settlement (Capital + Profit Share)')) {
-          const diff = updateData.amount - txToUpdate.amount;
+        if (txToUpdate.category === 'GENERAL' && (txToUpdate.description.includes('Paid Full Settlement') || txToUpdate.description.includes('Paid Settlement'))) {
           const partnerLedgerDebit = await tx.transaction.findFirst({
             where: {
               category: 'GENERAL',
               type: 'DEBIT',
               amount: txToUpdate.amount,
               referenceId: txToUpdate.referenceId,
-              description: { contains: 'Received Full Settlement' }
+              OR: [
+                { description: { contains: 'Received Full Settlement' } },
+                { description: { contains: 'Received Settlement' } }
+              ]
             }
           });
 
@@ -1518,24 +1511,6 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
               where: { id: partnerLedgerDebit.id },
               data: { amount: updateData.amount, date: updateData.date }
             });
-
-            const profitCredit = await tx.transaction.findFirst({
-              where: {
-                category: 'GENERAL',
-                type: 'CREDIT',
-                referenceId: txToUpdate.referenceId,
-                description: { contains: 'Profit Earned from sale' },
-                accountId: partnerLedgerDebit.accountId
-              }
-            });
-
-            if (profitCredit) {
-              const newProfit = Math.max(0, profitCredit.amount + diff);
-              await tx.transaction.update({
-                where: { id: profitCredit.id },
-                data: { amount: newProfit, date: updateData.date }
-              });
-            }
           }
         }
         

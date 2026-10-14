@@ -79,9 +79,13 @@ export async function getInventory(year, month) {
         referenceId: { in: allVehicleIds },
         category: 'GENERAL',
         type: 'DEBIT',
-        description: { contains: 'Paid Full Settlement' }
+        OR: [
+          { description: { contains: 'Paid Full Settlement' } },
+          { description: { contains: 'Paid Settlement' } }
+        ]
       },
-      include: { account: true }
+      include: { account: true },
+      orderBy: { date: 'asc' }
     });
 
     const partnerTransactions = await prisma.transaction.findMany({
@@ -147,7 +151,9 @@ export async function getInventory(year, month) {
         })),
         profitPayouts: profitPayouts.filter(t => t.referenceId === v.id).map(t => ({
           id: t.id,
+          date: t.date,
           amount: Number(t.amount),
+          accountId: t.accountId,
           accountName: t.account ? t.account.name : null,
           transactionMode: t.transactionMode,
           description: t.description
@@ -1072,40 +1078,21 @@ export async function payPartnerProfit(formData) {
       });
       if (!partnership) throw new Error('Partnership not found');
       
-      const capitalInvested = Number(partnership.paidAmount || 0);
-      const actualProfitPaid = amount - capitalInvested;
-
-      // 1. Credit the partner's ledger for the actual profit they earned from this settlement
-      if (actualProfitPaid > 0) {
-        await tx.transaction.create({
-          data: {
-            date: new Date(),
-            transactionMode: 'CASH',
-            type: 'CREDIT',
-            amount: actualProfitPaid,
-            accountId: partnership.partnerAccountId,
-            category: 'GENERAL',
-            referenceId: partnership.vehicleId,
-            description: `Auto-Entry: Profit Earned from sale of ${partnership.vehicle.make} ${partnership.vehicle.model}`
-          }
-        });
-      }
-
-      // 2. DEBIT the Partner's Ledger for the total payout to reduce the firm's debt to them
+      // 1. DEBIT the Partner's Ledger for this settlement installment to reduce what the firm owes them
       await tx.transaction.create({
         data: {
           date: new Date(),
-          transactionMode: 'CASH',
+          transactionMode: sourceAcc.type === 'BANK' ? 'BANK' : 'CASH',
           type: 'DEBIT',
           amount: amount,
           accountId: partnership.partnerAccountId,
           category: 'GENERAL',
           referenceId: partnership.vehicleId,
-          description: `Auto-Entry: Received Full Settlement (Capital + Profit Share) for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+          description: `Auto-Entry: Received Settlement for ${partnership.vehicle.make} ${partnership.vehicle.model}`
         }
       });
 
-      // DEBIT from Firm's Cash/Bank Account (It's an Expense payout)
+      // 2. DEBIT from Firm's Cash/Bank Account (Payout from firm drawer/bank)
       await tx.transaction.create({
         data: {
           date: new Date(),
@@ -1114,34 +1101,19 @@ export async function payPartnerProfit(formData) {
           amount: amount,
           accountId: sourceAccountId,
           category: 'GENERAL',
-          referenceId: partnership.vehicleId, // Link to vehicle so we can detect it
-          description: `Auto-Entry: Paid Full Settlement (Capital + Profit Share) for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+          referenceId: partnership.vehicleId,
+          description: `Auto-Entry: Paid Settlement to ${partnership.partnerAccount.name} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
         }
       });
 
-      const cutAmount = parseFloat(formData.get('cutAmount') || '0');
-      if (cutAmount > 0) {
-        // Removed Dummy DEBIT offset. Net cash correctly decreases by (Payout - Cut)
-
-        // The explicit CREDIT (Income) that the user wants to see in the ledger history
-        await tx.transaction.create({
-          data: {
-            date: new Date(),
-            transactionMode: sourceAcc.type === 'BANK' ? 'BANK' : 'CASH',
-            type: 'CREDIT',
-            amount: cutAmount,
-            accountId: sourceAccountId,
-            category: 'GENERAL',
-            referenceId: partnership.vehicleId,
-            description: `Income: Extra Profit Kept (Settlement Cut) from ${partnership.partnerAccount.name} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
-          }
-        });
-      }
+      // NOTE: No dummy cutAmount credit! Real money entered drawer when vehicle was sold.
+      // Firm profit is never added to cash as a dummy entry.
     });
 
     revalidatePath('/inventory');
     revalidatePath('/rojmel');
     revalidatePath('/expenses');
+    revalidatePath('/accounts');
     return { success: true };
   } catch (error) {
     console.error('Failed to pay partner profit:', error);

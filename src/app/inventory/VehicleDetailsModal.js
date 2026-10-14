@@ -427,7 +427,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
     }
   };
 
-  const handlePayPartnerProfit = async (e, partnershipId, amount) => {
+  const handlePayPartnerProfit = async (e, partnershipId, maxAllowed) => {
     e.preventDefault();
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
@@ -435,18 +435,26 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
     setIsSubmitting(true);
     setProfitError(null);
     
+    const finalAmount = profitPaymentAmount ? parseFloat(profitPaymentAmount.replace(/,/g, '')) : maxAllowed;
+    if (isNaN(finalAmount) || finalAmount <= 0) {
+      setProfitError('Please enter a valid payment amount.');
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
+
+    if (finalAmount > maxAllowed + 0.01) {
+      setProfitError(`Amount cannot exceed the remaining balance of ₹${maxAllowed.toLocaleString('en-IN')}`);
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
+
     const formData = new FormData();
     formData.append('partnershipId', partnershipId);
-    
-    const finalAmount = profitPaymentAmount ? parseFloat(profitPaymentAmount.replace(/,/g, '')) : amount;
     formData.append('amount', finalAmount);
     const finalProfitSourceId = profitPayMode === 'CASH' ? (accounts.find(a => a.type === 'CASH')?.id || '') : profitSourceAccountId;
     formData.append('sourceAccountId', finalProfitSourceId);
-    
-    const cutAmount = Math.max(0, amount - finalAmount);
-    if (cutAmount > 0) {
-      formData.append('cutAmount', cutAmount);
-    }
 
     try {
       const result = await payPartnerProfit(formData);
@@ -454,6 +462,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
         setProfitError(result.error);
       } else {
         setPayingProfitId(null);
+        setProfitPaymentAmount('');
         setProfitSourceAccountId('');
         setProfitPayMode('CASH');
         onClose();
@@ -1177,31 +1186,9 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                   <div>
                     <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider mb-1">Partner Profit Share</div>
                     <div className="font-bold text-sm text-purple-400">- ₹{partnerTotalProfit.toLocaleString('en-IN')}</div>
-                    {(() => {
-                      let extraProfit = 0;
-                      car.partnerships?.forEach(p => {
-                        const pp = Math.round((Number(car.profit || 0) * (Number(p.profitSharePercentage) / 100)) * 100) / 100;
-                        const inv = Number(p.paidAmount || 0);
-                        const expected = pp + inv;
-                        const tx = car.profitPayouts?.find(t => t.description.includes(p.partnerAccount?.name)) || 
-                                   (car.partnerships.length === 1 ? car.profitPayouts?.find(t => t.description.includes('Paid Full Settlement')) : null);
-                        if (tx) {
-                          const paid = Number(tx.amount);
-                          if (expected > paid) extraProfit += (expected - paid);
-                        }
-                      });
-                      
-                      return (
-                        <div className="text-xs font-bold text-emerald-300 mt-1 flex flex-col gap-0.5">
-                          <span>Our Share: ₹{netOurProfit.toLocaleString('en-IN')}</span>
-                          {extraProfit > 0 && (
-                            <span className="text-[9px] text-amber-400 font-bold bg-amber-400/10 px-1.5 py-0.5 rounded border border-amber-400/20 w-fit">
-                              + ₹{extraProfit.toLocaleString('en-IN')} (Cut from Partner)
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })()}
+                    <div className="text-xs font-bold text-emerald-300 mt-1 flex flex-col gap-0.5">
+                      <span>Firm Net Share: ₹{Math.max(0, netOurProfit).toLocaleString('en-IN')}</span>
+                    </div>
                   </div>
                 )}
                 {car.partnerships && car.partnerships.length > 0 && (
@@ -1213,21 +1200,21 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                         const capitalInvested = Number(p.paidAmount || 0);
                         const totalPayout = partnerProfit + capitalInvested;
                         
-                        // We check if it's paid based on the description containing the partner's name.
-                        // If it doesn't contain the name (from older consolidated entries), we accept it if they're the only partner
-                        const hasNameMatch = car.profitPayouts?.some(t => t.description.includes(p.partnerAccount?.name));
-                        const hasGeneralMatch = car.profitPayouts?.some(t => t.description.includes('Paid Full Settlement') && (!p.partnerAccount?.name || !t.description.includes(p.partnerAccount.name)));
-                        const isPaid = hasNameMatch || (car.partnerships.length === 1 && hasGeneralMatch);
+                        // Find all payout transactions made to this partner
+                        const partnerPayouts = (car.profitPayouts || []).filter(t => {
+                          if (p.partnerAccount?.name && t.description.includes(p.partnerAccount.name)) return true;
+                          if (car.partnerships.length === 1 && (t.description.includes('Paid Full Settlement') || t.description.includes('Settlement'))) return true;
+                          return false;
+                        });
+
+                        const actualPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+                        const remainingDue = Math.max(0, Math.round((totalPayout - actualPaid) * 100) / 100);
+                        const isFullySettled = remainingDue <= 0 && totalPayout > 0;
+                        const isPartiallySettled = actualPaid > 0 && remainingDue > 0;
                         const isPayingThis = payingProfitId === p.id;
                         
-                        const payoutTx = car.profitPayouts?.find(t => t.description.includes(p.partnerAccount?.name)) || 
-                                        (car.partnerships.length === 1 ? car.profitPayouts?.find(t => t.description.includes('Paid Full Settlement')) : null);
-                        
-                        const actualPaid = payoutTx ? Number(payoutTx.amount) : 0;
-                        const cutAmount = isPaid ? (totalPayout - actualPaid) : 0;
-                        
                         return (
-                          <div key={i} className="flex flex-col gap-2 bg-indigo-900/50 p-2 rounded-lg border border-indigo-800/30">
+                          <div key={i} className="flex flex-col gap-2 bg-indigo-900/50 p-3 rounded-lg border border-indigo-800/30">
                             <div className="flex justify-between items-start text-xs">
                               <div>
                                 <span className="font-bold text-indigo-200">{p.partnerAccount?.name}</span>
@@ -1238,12 +1225,30 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                                 <span className="text-[9px] text-indigo-400 font-medium">
                                   (₹{capitalInvested.toLocaleString('en-IN')} Capital + ₹{partnerProfit.toLocaleString('en-IN')} Profit)
                                 </span>
-                                <div className="mt-1 flex flex-col items-end gap-1.5">
-                                  {isPaid ? (
+                                <div className="mt-1 flex flex-wrap items-center justify-end gap-1.5">
+                                  {isFullySettled ? (
+                                    <span className="text-[9px] font-bold text-emerald-400/90 bg-emerald-400/10 px-2 py-0.5 rounded-sm uppercase tracking-widest flex items-center gap-1">
+                                      <CheckCircle2 size={11} /> Fully Paid ₹{actualPaid.toLocaleString('en-IN')}
+                                    </span>
+                                  ) : isPartiallySettled ? (
                                     <>
-                                      <span className="text-[9px] font-bold text-emerald-400/90 bg-emerald-400/10 px-1.5 py-0.5 rounded-sm uppercase tracking-widest flex items-center gap-1">
-                                        <CheckCircle2 size={10} /> Paid ₹{actualPaid.toLocaleString('en-IN')}
+                                      <span className="text-[9px] font-bold text-emerald-400/90 bg-emerald-400/10 px-1.5 py-0.5 rounded-sm uppercase tracking-wider">
+                                        Paid ₹{actualPaid.toLocaleString('en-IN')}
                                       </span>
+                                      <span className="text-[9px] font-bold text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-sm uppercase tracking-wider">
+                                        Pending ₹{remainingDue.toLocaleString('en-IN')}
+                                      </span>
+                                      {!isPayingThis && (
+                                        <button 
+                                          onClick={() => {
+                                            setPayingProfitId(p.id);
+                                            setProfitPaymentAmount(remainingDue.toString());
+                                          }}
+                                          className="text-[9px] font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 rounded-sm uppercase tracking-widest transition-colors shadow-sm cursor-pointer"
+                                        >
+                                          + Pay Installment
+                                        </button>
+                                      )}
                                     </>
                                   ) : (
                                     !isPayingThis && totalPayout > 0 && (
@@ -1252,7 +1257,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                                           setPayingProfitId(p.id);
                                           setProfitPaymentAmount(totalPayout.toString());
                                         }}
-                                        className="text-[9px] font-bold text-white bg-emerald-500/80 hover:bg-emerald-500 px-2 py-1 rounded-sm uppercase tracking-widest transition-colors"
+                                        className="text-[9px] font-bold text-white bg-emerald-500/80 hover:bg-emerald-500 px-2.5 py-1 rounded-sm uppercase tracking-widest transition-colors shadow-sm cursor-pointer"
                                       >
                                         Pay Settlement
                                       </button>
@@ -1261,9 +1266,32 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                                 </div>
                               </div>
                             </div>
+
+                            {/* Payout Installments History */}
+                            {partnerPayouts.length > 0 && (
+                              <div className="mt-1 pt-1.5 border-t border-indigo-800/40 flex flex-col gap-1">
+                                <span className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider">Payments Made ({partnerPayouts.length}):</span>
+                                <div className="flex flex-col gap-1 max-h-28 overflow-y-auto pr-1">
+                                  {partnerPayouts.map((pt, pIdx) => (
+                                    <div key={pt.id || pIdx} className="flex justify-between items-center text-[10px] text-indigo-200 bg-indigo-950/60 px-2 py-1 rounded border border-indigo-800/30">
+                                      <span className="flex items-center gap-1.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                        <span className="font-medium">{pt.accountName || pt.transactionMode || 'Payment'}</span>
+                                        {pt.date && (
+                                          <span className="text-indigo-400 text-[9px]">
+                                            • {new Date(pt.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                          </span>
+                                        )}
+                                      </span>
+                                      <span className="font-bold text-emerald-300 font-mono">₹{Number(pt.amount).toLocaleString('en-IN')}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                             
-                            {isPayingThis && !isPaid && (
-                              <form onSubmit={(e) => handlePayPartnerProfit(e, p.id, totalPayout)} className="mt-1 pt-2 border-t border-indigo-800/50 flex flex-col gap-2">
+                            {isPayingThis && !isFullySettled && (
+                              <form onSubmit={(e) => handlePayPartnerProfit(e, p.id, remainingDue)} className="mt-1 pt-2 border-t border-indigo-800/50 flex flex-col gap-2">
                                 {profitError && <div className="text-[10px] text-red-400 bg-red-400/10 p-1.5 rounded-md">{profitError}</div>}
                                 <div className="flex gap-1 mb-1">
                                   <button type="button" onClick={() => { setProfitPayMode('CASH'); setProfitSourceAccountId(accounts.find(a => a.type === 'CASH')?.id || ''); }} className={`flex-1 py-1 rounded-md text-[9px] font-bold border transition-all ${profitPayMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-indigo-800/50 text-indigo-300 border-indigo-700 hover:bg-indigo-800'}`}>💵 Cash</button>
@@ -1287,31 +1315,38 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                                     ))}
                                   </select>
                                 )}
-                                <input 
-                                  type="text"
-                                  inputMode="decimal"
-                                  required
-                                  value={profitPaymentAmount}
-                                  onChange={(e) => setProfitPaymentAmount(handleAmountFormat(e.target.value))}
-                                  className="text-xs p-1.5 rounded-md border border-indigo-700 bg-indigo-800/50 text-indigo-100 font-bold outline-none focus:ring-2 focus:ring-indigo-500/50"
-                                  placeholder="Final Payout Amount"
-                                />
+                                <div>
+                                  <label className="text-[10px] text-indigo-300 font-medium mb-1 block">
+                                    Payment Amount (₹) — Max: ₹{remainingDue.toLocaleString('en-IN')}
+                                  </label>
+                                  <input 
+                                    type="text"
+                                    inputMode="decimal"
+                                    required
+                                    value={profitPaymentAmount}
+                                    onChange={(e) => setProfitPaymentAmount(handleAmountFormat(e.target.value))}
+                                    className="w-full text-xs p-1.5 rounded-md border border-indigo-700 bg-indigo-800/50 text-indigo-100 font-bold outline-none focus:ring-2 focus:ring-indigo-500/50"
+                                    placeholder={`Max: ${remainingDue}`}
+                                  />
+                                </div>
                                 {(() => {
                                   const amt = parseFloat((profitPaymentAmount || '0').replace(/,/g, ''));
-                                  if (!isNaN(amt) && amt < totalPayout && amt >= 0) {
+                                  if (!isNaN(amt) && amt > 0) {
+                                    const remainingAfter = Math.max(0, Math.round((remainingDue - amt) * 100) / 100);
                                     return (
-                                      <div className="text-[9px] font-bold text-amber-400 bg-amber-400/10 p-1.5 rounded-md border border-amber-400/20">
-                                        Paying ₹{(totalPayout - amt).toLocaleString('en-IN')} less. This is kept as Firm's Extra Profit.
+                                      <div className="text-[10px] text-indigo-200 bg-indigo-950/70 p-2 rounded-md border border-indigo-800 flex justify-between items-center">
+                                        <span>Paying: <strong className="text-emerald-400 font-bold">₹{amt.toLocaleString('en-IN')}</strong></span>
+                                        <span>Pending After: <strong className={remainingAfter > 0 ? "text-amber-400 font-bold" : "text-emerald-400 font-bold"}>₹{remainingAfter.toLocaleString('en-IN')}</strong></span>
                                       </div>
                                     );
                                   }
                                   return null;
                                 })()}
                                 <div className="flex gap-2">
-                                  <button type="submit" disabled={isSubmitting} className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] uppercase tracking-wider font-bold py-1.5 rounded-md transition-colors">
-                                    {isSubmitting ? '...' : 'Confirm'}
+                                  <button type="submit" disabled={isSubmitting} className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] uppercase tracking-wider font-bold py-1.5 rounded-md transition-colors cursor-pointer">
+                                    {isSubmitting ? '...' : 'Confirm Payment'}
                                   </button>
-                                  <button type="button" onClick={() => setPayingProfitId(null)} className="flex-1 bg-indigo-800 hover:bg-indigo-700 text-indigo-200 text-[10px] uppercase tracking-wider font-bold py-1.5 rounded-md transition-colors">
+                                  <button type="button" onClick={() => { setPayingProfitId(null); setProfitPaymentAmount(''); }} className="flex-1 bg-indigo-800 hover:bg-indigo-700 text-indigo-200 text-[10px] uppercase tracking-wider font-bold py-1.5 rounded-md transition-colors cursor-pointer">
                                     Cancel
                                   </button>
                                 </div>

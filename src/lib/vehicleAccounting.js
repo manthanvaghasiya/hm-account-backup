@@ -149,9 +149,16 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
     );
   });
 
-  // Calculate actual payments made by the firm for this vehicle
+  // Calculate actual payments made by the firm from its OWN funds for this vehicle
+  // Exclude payments funded from partner capital (these are pass-throughs of partner equity, not firm expenses)
   const firmPaidForVehicle = txs
-    .filter(t => t.category === 'VEHICLE_PURCHASE' && t.type === 'DEBIT' && !(t.description || '').toLowerCase().includes('refund'))
+    .filter(t => {
+      if (t.category !== 'VEHICLE_PURCHASE' || t.type !== 'DEBIT') return false;
+      const desc = (t.description || '').toLowerCase();
+      if (desc.includes('refund')) return false;
+      if (desc.includes('partner capital') || desc.includes("partner's capital")) return false;
+      return true;
+    })
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
   const partnerInvestmentTotal = (vehicle.partnerships || [])
@@ -166,11 +173,15 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
   } else if (hasUdhariTx) {
     effectivePurchasePrice = purchasePrice > 0 ? purchasePrice : Number(vehicle.purchasePrice || 0);
     finalPurchasePending = Math.max(0, purchasePendingBalance);
+  } else if (partnerInvestmentTotal > 0) {
+    // For partnered vehicles: total purchase price is firm's own payments + partner investments
+    const totalLegitFunding = firmPaidForVehicle + partnerInvestmentTotal;
+    effectivePurchasePrice = totalLegitFunding;
+    finalPurchasePending = Math.max(0, Number(vehicle.purchasePendingBalance || 0));
   } else {
     // When no vendor account/udhari transaction exists, transactions reflect payments made so far.
-    // Vehicle's purchase price comes from the entered purchase price (or total payments if higher).
-    effectivePurchasePrice = Math.max(Number(vehicle.purchasePrice || 0), firmPaidForVehicle + partnerInvestmentTotal);
-    finalPurchasePending = Math.max(0, effectivePurchasePrice - (firmPaidForVehicle + partnerInvestmentTotal));
+    effectivePurchasePrice = Math.max(Number(vehicle.purchasePrice || 0), firmPaidForVehicle);
+    finalPurchasePending = Math.max(0, effectivePurchasePrice - firmPaidForVehicle);
   }
 
   const totalExpenses = (vehicle.expenses || []).reduce((sum, exp) => sum + Number(exp.amount || 0), 0);

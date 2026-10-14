@@ -549,6 +549,8 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
   const firmCapital = Math.max(0, Number(car.purchasePrice) - partnerTotalInvestment);
   
   const firmPayments = (car.purchaseTransactions || []).filter(tx => {
+    const desc = (tx.description || '').toLowerCase();
+    if (desc.includes('partner capital') || desc.includes("partner's capital")) return false;
     return !car.partnerships?.some(p => p.partnerAccount?.name && tx.description.includes(p.partnerAccount.name));
   });
 

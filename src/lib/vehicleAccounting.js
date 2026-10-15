@@ -61,9 +61,22 @@ export function classifyVehicleTransaction(t) {
       desc.includes('agent car payment settled') || 
       desc.includes('payment received for pending sale') ||
       desc.includes('transferred to loan agent') ||
-      desc.includes('payment received via loan agent');
+      desc.includes('payment received via loan agent') ||
+      desc.includes('loan disbursement received') ||
+      desc.includes('loan disbursement settled');
 
-    if (mode === 'PENDING') {
+    const isPendingLoan = 
+      type === 'CREDIT' && (
+        desc.includes('pending loan disbursement') || 
+        desc.includes('loan disbursement from sale') ||
+        desc.includes('loan disbursement from car sale')
+      );
+
+    if (isPendingLoan) {
+      // Loan agent receivable leg: firm is owed loan disbursement from the agent
+      result.salePriceDelta = amt;
+      result.salePendingDelta = amt;
+    } else if (mode === 'PENDING') {
       if (type === 'DEBIT') {
         result.salePriceDelta = amt;
         result.salePendingDelta = amt;
@@ -88,6 +101,10 @@ export function classifyVehicleTransaction(t) {
         result.salePriceDelta = 0;
         result.salePendingDelta = 0;
       }
+    } else if (type === 'DEBIT' && isSettlement) {
+      // Loan Agent contra ledger leg when loan agent pays us: balances the initial pending loan credit
+      result.salePriceDelta = 0;
+      result.salePendingDelta = 0;
     } else if (type === 'CREDIT') {
       // Handles both "Advance Received" and generic sale credits
       result.salePriceDelta = amt;

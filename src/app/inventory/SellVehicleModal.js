@@ -176,8 +176,10 @@ export default function SellVehicleModal({ inStock, accounts }) {
             date: res.saleDate,
             isLoanBooking: isLoanAgent,
             vehicleInfo: res.vehicleInfo ? `${res.vehicleInfo.make} ${res.vehicleInfo.model} (${res.vehicleInfo.registration || 'Unregistered'})` : '',
-            type: 'DEBIT',
-            description: `Auto-Entry: Pending Receivable from car sale`
+            type: isLoanAgent ? 'CREDIT' : 'DEBIT',
+            description: isLoanAgent
+              ? `Auto-Entry: Pending Loan Disbursement from car sale`
+              : `Auto-Entry: Pending Receivable from car sale`
           });
           setShowReceiptModal(true);
         }

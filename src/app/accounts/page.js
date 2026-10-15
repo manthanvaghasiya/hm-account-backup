@@ -13,6 +13,7 @@ import EditProfitShareModal from './EditProfitShareModal';
 import EditAccountPhoneModal from './EditAccountPhoneModal';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 import CustomerAccountsSection from './CustomerAccountsSection';
+import MasterCapitalOverview from './MasterCapitalOverview';
 
 export default async function AccountsPage() {
   const session = await getSession();
@@ -52,6 +53,18 @@ export default async function AccountsPage() {
     salePrice: Number(v.salePrice || 0),
     updatedAt: v.updatedAt
   }));
+
+  const pendingPurchaseVehicles = await prisma.vehicle.findMany({
+    where: { purchasePendingBalance: { gt: 0 } },
+    select: {
+      id: true,
+      make: true,
+      model: true,
+      registration: true,
+      purchasePendingBalance: true,
+      payableAccountId: true
+    }
+  });
 
   const cashAccounts = accounts?.filter(a => a.type === 'CASH') || [];
   const bankAccounts = accounts?.filter(a => a.type === 'BANK') || [];
@@ -99,6 +112,20 @@ export default async function AccountsPage() {
 
       <div className="flex flex-col gap-6 md:gap-8">
           
+        {/* MASTER CAPITAL OVERVIEW BAR */}
+        <MasterCapitalOverview 
+          cashAccounts={cashAccounts}
+          bankAccounts={bankAccounts}
+          agentAccounts={agentAccounts}
+          customerAccounts={customerAccounts}
+          ughraniAccounts={ughraniAccounts}
+          staffAccounts={staffAccounts}
+          uchakAccounts={uchakAccounts}
+          partnerAccounts={partnerAccounts}
+          vehicles={vehicles}
+          purchasePendingVehicles={pendingPurchaseVehicles}
+        />
+
         {/* CASH DRAWERS */}
         <div className="flex flex-col w-full mb-2">
           <div className="flex items-center gap-2 mb-2.5 sm:mb-3">
@@ -154,12 +181,13 @@ export default async function AccountsPage() {
                 key={acc.id} 
                 account={acc} 
                 categoryType="PURPLE"
-                creditLabel="Amount Received" 
-                debitLabel="Pending Payouts Logged"
+                creditLabel="Loan Payouts Logged" 
+                debitLabel="Settled / Received"
+                firmBalance={acc.currentBalance}
                 balanceLogic={(b) => {
-                  if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled' };
-                  if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: 'Receivable (They Owe Us)' };
-                  return { color: 'text-rose-600 dark:text-rose-400', text: 'Payable (We Owe Them)' };
+                  if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled (ચૂકતે)' };
+                  if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: '+ Receivable (લેવાના છે)' };
+                  return { color: 'text-rose-600 dark:text-rose-400', text: '- Payable (દેવાના છે)' };
                 }}
               />
             ))}
@@ -194,10 +222,11 @@ export default async function AccountsPage() {
                 categoryType="AMBER"
                 creditLabel="Work Billed (Credit)" 
                 debitLabel="Upad Paid (Debit)"
+                firmBalance={-acc.currentBalance}
                 balanceLogic={(b) => {
-                  if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled' };
-                  if (b < 0) return { color: 'text-blue-600 dark:text-blue-400', text: 'Advance Given (Upad)' };
-                  return { color: 'text-rose-600 dark:text-rose-400', text: 'Payable (We Owe Vendor)' };
+                  if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled (ચૂકતે)' };
+                  if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: '+ Advance Given (લેવાના છે)' };
+                  return { color: 'text-rose-600 dark:text-rose-400', text: '- Payable (દેવાના છે)' };
                 }}
               />
             ))}
@@ -218,6 +247,7 @@ export default async function AccountsPage() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
             {staffAccounts.map(acc => {
+               const firmStaffBal = -acc.currentBalance;
                const availableUpad = acc.currentBalance < 0 ? Math.abs(acc.currentBalance) : 0;
                return (
                  <AccountHistoryModal key={acc.id} account={acc}>
@@ -251,10 +281,10 @@ export default async function AccountsPage() {
                        <div className="mt-auto pt-1">
                          <div className="flex justify-between items-center bg-white dark:bg-[#0b0f19] border border-slate-200/80 dark:border-slate-800/90 p-2 sm:p-2.5 rounded-lg gap-2 shadow-2xs">
                            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                             {acc.currentBalance < 0 ? 'Upad Owed by Staff' : (acc.currentBalance > 0 ? 'Salary Payable' : 'Settled')}
+                             {firmStaffBal > 0 ? '+ Upad Taken (લેવાના છે)' : (firmStaffBal < 0 ? '- Salary Due (દેવાના છે)' : 'Settled (ચૂકતે)')}
                            </span>
-                           <span className={`text-base sm:text-lg font-black shrink-0 ${acc.currentBalance < 0 ? 'text-amber-600 dark:text-amber-400' : (acc.currentBalance > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400')}`}>
-                             {acc.currentBalance < 0 ? '-' : ''}₹{Math.abs(acc.currentBalance || 0).toLocaleString('en-IN')}
+                           <span className={`text-base sm:text-lg font-black shrink-0 ${firmStaffBal > 0 ? 'text-emerald-600 dark:text-emerald-400' : (firmStaffBal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400')}`}>
+                             {firmStaffBal === 0 ? '₹0' : `${firmStaffBal > 0 ? '+' : '-'}₹${Math.abs(firmStaffBal).toLocaleString('en-IN')}`}
                            </span>
                          </div>
                        </div>
@@ -283,10 +313,11 @@ export default async function AccountsPage() {
                   categoryType="ORANGE"
                   creditLabel="Settlement Received" 
                   debitLabel="Advance Given"
+                  firmBalance={-acc.currentBalance}
                   balanceLogic={(b) => {
-                    if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled' };
-                    if (b < 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: 'They Owe Us' };
-                    return { color: 'text-rose-600 dark:text-rose-400', text: 'We Owe Them' };
+                    if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled (ચૂકતે)' };
+                    if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: '+ Receivable (લેવાના છે)' };
+                    return { color: 'text-rose-600 dark:text-rose-400', text: '- Payable (દેવાના છે)' };
                   }}
                 />
               ))}
@@ -317,8 +348,11 @@ export default async function AccountsPage() {
   );
 }
 
-function AccountCard({ account, categoryType = 'PURPLE', creditLabel, debitLabel, balanceLogic, hideTotals = false }) {
-  const { color, text } = balanceLogic(account.currentBalance);
+function AccountCard({ account, categoryType = 'PURPLE', creditLabel, debitLabel, firmBalance, balanceLogic, hideTotals = false }) {
+  const effectiveBal = firmBalance !== undefined ? firmBalance : account.currentBalance;
+  const { color, text } = balanceLogic(effectiveBal);
+  const formattedAmount = Math.abs(effectiveBal).toLocaleString('en-IN');
+  const sign = effectiveBal > 0 ? '+' : (effectiveBal < 0 ? '-' : '');
 
   return (
     <AccountHistoryModal account={account}>
@@ -383,7 +417,7 @@ function AccountCard({ account, categoryType = 'PURPLE', creditLabel, debitLabel
             <div className="flex justify-between items-center bg-white dark:bg-[#0b0f19] border border-slate-200/80 dark:border-slate-800/90 p-2 sm:p-2.5 rounded-lg gap-2 shadow-2xs">
               <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">{text}</span>
               <span className={`text-base sm:text-lg font-black shrink-0 ${color}`}>
-                {account.currentBalance < 0 ? '-' : ''}₹{Math.abs(account.currentBalance).toLocaleString('en-IN')}
+                {effectiveBal === 0 ? '₹0' : `${sign}₹${formattedAmount}`}
               </span>
             </div>
           </div>

@@ -757,16 +757,25 @@ export async function sellVehicle(formData) {
         const initialPaid = Math.max(0, Number(salePrice) - Number(pendingReceivable));
         const breakdownNote = `[Total: ₹${Number(salePrice).toLocaleString('en-IN')} | Paid: ₹${initialPaid.toLocaleString('en-IN')} | Need to Pay: ₹${Number(pendingReceivable).toLocaleString('en-IN')}]`;
         
+        const isLoanAgent = recAccountSummary && ['DSA_AGENT', 'FINANCIER'].includes(recAccountSummary.type);
+        const txType = isLoanAgent
+          ? (pendingReceivable > 0 ? 'CREDIT' : 'DEBIT')
+          : (pendingReceivable > 0 ? 'DEBIT' : 'CREDIT');
+
+        const txDesc = isLoanAgent
+          ? `Auto-Entry: ${pendingReceivable > 0 ? 'Pending Loan Disbursement' : 'Advance Repayment'} from sale of ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) ${breakdownNote}`
+          : `Auto-Entry: ${pendingReceivable > 0 ? 'Pending Receivable' : 'Advance Received'} from sale of ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) ${breakdownNote}`;
+
         await tx.transaction.create({
           data: {
             date: saleDate,
             transactionMode: receivablePaymentMode,
-            type: pendingReceivable > 0 ? 'DEBIT' : 'CREDIT', // DEBIT if they owe us more, CREDIT if they paid an advance
+            type: txType,
             amount: Math.abs(pendingReceivable),
             accountId: finalReceivableAccountId,
             category: 'VEHICLE_SALE',
             referenceId: vehicleId,
-            description: `Auto-Entry: ${pendingReceivable > 0 ? 'Pending Receivable' : 'Advance Received'} from sale of ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) ${breakdownNote}`
+            description: txDesc
           }
         });
       }
@@ -817,6 +826,7 @@ export async function sellVehicle(formData) {
     revalidatePath('/history');
     revalidatePath('/dashboard');
     revalidatePath('/rojmel');
+    revalidatePath('/accounts');
     return { 
       success: true,
       vehicleInfo: soldVehicleSummary,

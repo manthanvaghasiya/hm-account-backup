@@ -122,7 +122,7 @@ export default function SellVehicleForm({ car, accounts, onSuccess }) {
                <label className="text-[7px] uppercase font-bold text-amber-600 mb-0.5 block tracking-wider">Select Account</label>
                <select name="receivableAccountId" required className="w-full p-1 rounded border border-amber-300 bg-white text-[10px] font-medium outline-none focus:border-amber-500">
                 <option value="">Select Account</option>
-                {accounts?.filter(a => ['UGHRANI', 'DSA_AGENT', 'PARTNER'].includes(a.type)).map(acc => (
+                {accounts?.filter(a => ['UGHRANI', 'DSA_AGENT', 'FINANCIER', 'PARTNER'].includes(a.type)).map(acc => (
                   <option key={acc.id} value={acc.id}>{acc.name} ({acc.type})</option>
                 ))}
               </select>

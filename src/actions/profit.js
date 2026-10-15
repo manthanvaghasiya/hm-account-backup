@@ -229,11 +229,7 @@ export async function getPendingPayables() {
     await requireAdmin();
     const pendingVehicles = await prisma.vehicle.findMany({
       where: {
-        purchasePendingBalance: { gt: 0 },
-        OR: [
-          { payableAccountId: null },
-          { payableAccount: { type: { notIn: ['FINANCIER', 'DSA_AGENT', 'PARTNER', 'STAFF'] } } }
-        ]
+        purchasePendingBalance: { gt: 0 }
       },
       include: {
         payableAccount: true
@@ -246,11 +242,7 @@ export async function getPendingPayables() {
     const pendingReceivablesVehicles = await prisma.vehicle.findMany({
       where: {
         salePendingBalance: { gt: 0 },
-        status: 'SOLD',
-        OR: [
-          { receivableAccountId: null },
-          { receivableAccount: { type: { notIn: ['FINANCIER', 'DSA_AGENT', 'PARTNER', 'STAFF'] } } }
-        ]
+        status: 'SOLD'
       },
       include: {
         receivableAccount: true
@@ -414,18 +406,26 @@ export async function payPendingBalance(formData) {
             }
           });
 
-          // If the vehicle was linked to a receivable account (e.g. agent or customer), credit that ledger to balance it
+          // If the vehicle was linked to a receivable account (e.g. agent or customer), settle that ledger
           if (vehicle.receivableAccountId) {
+            const recAcc = await tx.account.findUnique({
+              where: { id: vehicle.receivableAccountId },
+              select: { id: true, type: true }
+            });
+            const isLoanAgent = recAcc && ['DSA_AGENT', 'FINANCIER'].includes(recAcc.type);
+
             await tx.transaction.create({
               data: {
                 date: paymentDate,
                 transactionMode: mode,
-                type: 'CREDIT',
+                type: isLoanAgent ? 'DEBIT' : 'CREDIT',
                 amount: amount,
                 accountId: vehicle.receivableAccountId,
                 category: 'VEHICLE_SALE',
                 referenceId: vehicleId,
-                description: `Payment Received for Pending Sale of ${vehicle.make} ${vehicle.model}`
+                description: isLoanAgent
+                  ? `Auto-Entry: Loan Disbursement Received from ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+                  : `Payment Received for Pending Sale of ${vehicle.make} ${vehicle.model}`
               }
             });
           }

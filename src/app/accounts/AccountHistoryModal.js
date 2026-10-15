@@ -167,12 +167,44 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                       )}
                     </div>
                   ) : (
-                    <p className="text-sm font-medium text-slate-500 dark:text-slate-400 m-0 mt-1">
-                      Current Balance:{' '}
-                      <span className={`font-bold ${currentAccountState.currentBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-                        ₹{Number(currentAccountState.currentBalance || 0).toLocaleString('en-IN')}
+                    <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        Account Balance:
                       </span>
-                    </p>
+                      {(() => {
+                        const rawBal = Number(currentAccountState.currentBalance || 0);
+                        const isMarketPlace = currentAccountState.type === 'UGHRANI' && !isCustomerAccount;
+                        const isUchak = currentAccountState.type === 'UCHAK';
+                        const isStaff = currentAccountState.type === 'STAFF';
+
+                        // Calculate firm perspective balance (+ = લેવાના / Receivable, - = દેવાના / Payable)
+                        const firmBal = (isMarketPlace || isUchak || isStaff) ? -rawBal : rawBal;
+
+                        if (firmBal === 0) {
+                          return (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              <CheckCircle2 size={13} className="text-slate-500" /> Settled (ચૂકતે) • ₹0
+                            </span>
+                          );
+                        }
+
+                        if (firmBal > 0) {
+                          return (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                              +₹{firmBal.toLocaleString('en-IN')} (Receivable / લેવાના છે)
+                            </span>
+                          );
+                        }
+
+                        return (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
+                            <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                            -₹{Math.abs(firmBal).toLocaleString('en-IN')} (Payable / દેવાના છે)
+                          </span>
+                        );
+                      })()}
+                    </div>
                   )
                 )}
               </div>
@@ -483,7 +515,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
       {/* Receipt Modal */}
       {receiptTx && (() => {
         const isLoanAgent = currentAccountState.type === 'DSA_AGENT' || currentAccountState.type === 'FINANCIER';
-        const isPendingLoanReceivable = receiptTx.description?.includes('Pending Receivable');
+        const isPendingLoanReceivable = receiptTx.description?.includes('Pending Receivable') || receiptTx.description?.includes('Pending Loan Disbursement');
         const v = receiptTx.vehicle || (customerSummary ? {
           make: customerSummary.vehicleTitle.split(' ')[0],
           model: customerSummary.vehicleTitle.split(' ').slice(1).join(' '),

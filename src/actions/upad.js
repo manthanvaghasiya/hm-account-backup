@@ -253,13 +253,14 @@ export async function receiveAgentCarPayment(formData) {
           });
         }
       } else if (agentAcc) {
-        // 4. Credit Agent/Uchak/Staff Account (Settle their balance)
+        // 4. Settle Agent/Uchak/Staff Account
         const isStaff = agentAcc.type === 'STAFF';
+        const isLoanAgent = ['DSA_AGENT', 'FINANCIER'].includes(agentAcc.type);
         await tx.transaction.create({
           data: {
             date,
             transactionMode: ledgerAcc.type === 'BANK' ? 'BANK' : 'CASH',
-            type: 'CREDIT',
+            type: isLoanAgent ? 'DEBIT' : 'CREDIT',
             amount,
             accountId: agentAcc.id,
             category: isStaff ? 'UPAD_REPAYMENT' : 'VEHICLE_SALE',

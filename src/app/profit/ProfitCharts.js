@@ -6,21 +6,16 @@ export default function ProfitCharts({ data }) {
   if (!data) return null;
 
   const chartData = [
-    { name: 'Gross Profit', value: data.totalGrossProfit || 0, color: '#10b981' },
+    { name: 'Gross Car Profit', value: data.totalGrossProfit || 0, color: '#10b981' },
     { name: 'Office Expenses', value: data.totalOfficeExpenseAmount || 0, color: '#f43f5e' },
     { name: 'Car Repairs', value: data.totalCarExpenseAmount || 0, color: '#f59e0b' },
+    {
+      name: 'Gross Profit',
+      value: Math.abs(data.netProfit || 0),
+      isNegative: data.netProfit < 0,
+      color: data.netProfit < 0 ? '#e11d48' : '#6366f1'
+    }
   ];
-
-  if ((data.totalPartnerDeductions || 0) > 0) {
-    chartData.push({ name: 'Partner Shares', value: data.totalPartnerDeductions, color: '#9333ea' });
-  }
-
-  chartData.push({
-    name: 'Net Profit',
-    value: Math.abs(data.netProfit || 0),
-    isNegative: data.netProfit < 0,
-    color: data.netProfit < 0 ? '#e11d48' : '#6366f1'
-  });
 
   const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {

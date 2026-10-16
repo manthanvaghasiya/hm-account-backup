@@ -160,30 +160,26 @@ export default async function ProfitDashboard() {
               <BarChart3 size={16} className="text-indigo-500" /> Revenue vs Expenses Overview
             </h3>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <div className="bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
                 <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 truncate">Gross Car Profit</div>
-                <div className="text-lg sm:text-xl font-bold text-emerald-600 truncate">₹{(data.totalGrossProfit || 0).toLocaleString('en-IN')}</div>
+                <div className="text-xl font-bold text-emerald-600 truncate">₹{(data.totalGrossProfit || 0).toLocaleString('en-IN')}</div>
               </div>
-              <div className="bg-purple-50/60 p-3 sm:p-4 rounded-xl border border-purple-100 flex flex-col justify-between">
-                <div className="text-[10px] font-bold text-purple-700 uppercase tracking-widest mb-1 truncate">Partner Shares</div>
-                <div className="text-lg sm:text-xl font-bold text-purple-600 truncate">-₹{(data.totalPartnerDeductions || 0).toLocaleString('en-IN')}</div>
-              </div>
-              <div className="bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
                 <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 truncate">Office Expenses</div>
-                <div className="text-lg sm:text-xl font-bold text-red-500 truncate">-₹{(data.totalOfficeExpenseAmount || 0).toLocaleString('en-IN')}</div>
+                <div className="text-xl font-bold text-red-500 truncate">₹{(data.totalOfficeExpenseAmount || 0).toLocaleString('en-IN')}</div>
               </div>
-              <div className="bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
                 <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 truncate">Car Expenses</div>
-                <div className="text-lg sm:text-xl font-bold text-red-500 truncate">-₹{(data.totalCarExpenseAmount || 0).toLocaleString('en-IN')}</div>
+                <div className="text-xl font-bold text-red-500 truncate">₹{(data.totalCarExpenseAmount || 0).toLocaleString('en-IN')}</div>
               </div>
-              <div className="bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
                 <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 truncate">Staff & Advances</div>
-                <div className="text-lg sm:text-xl font-bold text-amber-500 truncate">₹{(data.totalAdvanceAmount || 0).toLocaleString('en-IN')}</div>
+                <div className="text-xl font-bold text-amber-500 truncate">₹{(data.totalAdvanceAmount || 0).toLocaleString('en-IN')}</div>
               </div>
-              <div className="bg-indigo-50/80 p-3 sm:p-4 rounded-xl border border-indigo-100 ring-1 ring-indigo-500/10 flex flex-col justify-between">
-                <div className="text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1 truncate">Firm Net Profit</div>
-                <div className={`text-lg sm:text-xl font-bold truncate ${data.netProfit >= 0 ? 'text-indigo-600' : 'text-red-600'}`}>
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex flex-col justify-between col-span-2 md:col-span-1">
+                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 truncate">Gross Profit</div>
+                <div className={`text-xl font-bold truncate ${data.netProfit >= 0 ? 'text-indigo-600' : 'text-red-600'}`}>
                   {data.netProfit >= 0 ? '₹' : '-₹'}{Math.abs(data.netProfit || 0).toLocaleString('en-IN')}
                 </div>
               </div>

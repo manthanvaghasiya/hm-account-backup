@@ -173,15 +173,14 @@ export async function getMonthlyProfitData(year, monthIndex) {
       return sum + cashBasisAmount;
     }, 0) || 0;
 
-    // Firm Net Profit is total income (car gross profit - partner shares + other income) minus all expenses
-    const firmCarProfit = Math.max(0, totalGrossProfit - totalPartnerDeductions);
+    // Gross Profit (Car Profit minus all direct expenses) for Overview card
+    const netProfit = totalGrossProfit - totalOfficeExpenseAmount - totalCarExpenseAmount - totalAdvanceAmount;
 
     const rawOperatingIncome = ledgerIncome?.reduce((sum, inc) => {
       return sum + calculateCashBasisIncome(inc, allAccounts);
     }, 0) || 0;
     
-    const totalLedgerIncome = rawOperatingIncome + firmCarProfit;
-    const netProfit = totalLedgerIncome - totalLedgerExpenses;
+    const totalLedgerIncome = rawOperatingIncome + Math.max(0, totalGrossProfit - totalPartnerDeductions);
 
     // Pure accrual for Founders Distribution
     const pureOperatingIncome = ledgerIncome?.reduce((sum, inc) => {

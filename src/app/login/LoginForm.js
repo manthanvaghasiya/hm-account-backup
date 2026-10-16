@@ -3,16 +3,16 @@
 import { useState, useActionState, useEffect } from 'react';
 import { login, switchAccount } from '@/actions/auth';
 import Link from 'next/link';
-import { 
-  Lock, 
-  User, 
-  Eye, 
-  EyeOff, 
-  ShieldCheck, 
-  ShieldAlert, 
-  ArrowRight, 
-  Loader2, 
-  Car, 
+import {
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  ShieldAlert,
+  ArrowRight,
+  Loader2,
+  Car,
   Sparkles,
   LogOut,
   CheckCircle2,
@@ -47,7 +47,7 @@ export default function LoginForm({ activeSession }) {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-white font-bold text-sm truncate">{activeSession.name}</span>
-                <span className="text-[10px] uppercase font-extrabold tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
                   {activeSession.role}
                 </span>
               </div>
@@ -84,9 +84,9 @@ export default function LoginForm({ activeSession }) {
           {activeSession && isSwitching && (
             <div className="flex items-center justify-between p-2.5 px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-medium">
               <span>Signing in as another user</span>
-              <button 
-                type="button" 
-                onClick={() => setIsSwitching(false)} 
+              <button
+                type="button"
+                onClick={() => setIsSwitching(false)}
                 className="underline hover:text-amber-200 cursor-pointer font-bold ml-2"
               >
                 Back to {activeSession.name}
@@ -111,10 +111,10 @@ export default function LoginForm({ activeSession }) {
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                 <User size={18} />
               </div>
-              <input 
-                type="text" 
-                name="username" 
-                required 
+              <input
+                type="text"
+                name="username"
+                required
                 disabled={isPending}
                 autoComplete="username"
                 placeholder="Enter your username"
@@ -140,10 +140,10 @@ export default function LoginForm({ activeSession }) {
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                 <Lock size={18} />
               </div>
-              <input 
-                type={showPassword ? 'text' : 'password'} 
-                name="password" 
-                required 
+              <input
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                required
                 disabled={isPending}
                 onKeyDown={handleKeyEvent}
                 onKeyUp={handleKeyEvent}
@@ -165,10 +165,10 @@ export default function LoginForm({ activeSession }) {
 
           {/* Remember Me Option */}
           <div className="flex items-start gap-2.5 pt-1">
-            <input 
-              type="checkbox" 
-              id="rememberMe" 
-              name="rememberMe" 
+            <input
+              type="checkbox"
+              id="rememberMe"
+              name="rememberMe"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
               className="w-4 h-4 mt-0.5 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500/30 focus:ring-offset-0 transition-colors cursor-pointer"

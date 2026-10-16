@@ -85,10 +85,13 @@ export default async function RootLayout({ children }) {
           }}
         />
       </head>
-      <body className="flex flex-col md:flex-row h-[100dvh] md:h-screen w-full overflow-hidden text-slate-900 m-0 relative bg-slate-50 transition-colors duration-200">
+      <body className="flex flex-col md:flex-row h-[100dvh] md:h-screen w-full overflow-hidden text-slate-900 dark:text-slate-100 m-0 relative bg-slate-50 dark:bg-slate-950 transition-colors duration-200">
         <ToastProvider />
         <Sidebar session={session} initialMonth={initialMonth} />
-        <div className="flex-1 overflow-y-auto bg-slate-50 pb-28 pb-safe md:pb-0 relative scroll-smooth transition-colors duration-200">
+        <div 
+          className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 md:pb-0 relative scroll-smooth transition-colors duration-200"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 5.5rem)' }}
+        >
           {children}
         </div>
       </body>

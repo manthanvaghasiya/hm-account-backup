@@ -166,7 +166,7 @@ export default async function Home() {
                       {car.registration || 'UNREG'}
                     </span>
                   </div>
-                  
+
                   <div className="grid grid-cols-2 gap-y-3 pt-3 border-t border-slate-100 mt-1">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Total Cost</span>

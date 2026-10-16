@@ -208,11 +208,11 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
   };
 
   return createPortal(
-    <div 
+    <div
       className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[9999] flex justify-center items-end sm:items-center p-0 sm:p-4"
       onClick={onClose}
     >
-      <div 
+      <div
         className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-4 duration-300"
         onClick={e => e.stopPropagation()}
       >
@@ -236,15 +236,15 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
             </div>
             <div className="flex items-center gap-2 mt-1">
               <span className="text-xs sm:text-sm font-bold text-slate-500">
-                {activeVehicle 
-                  ? `${activeVehicle.make} ${activeVehicle.model} (${(activeVehicle.registration || 'UNREGISTERED').toUpperCase()})` 
+                {activeVehicle
+                  ? `${activeVehicle.make} ${activeVehicle.model} (${(activeVehicle.registration || 'UNREGISTERED').toUpperCase()})`
                   : 'Select a vehicle below'}
               </span>
             </div>
           </div>
-          <button 
-            type="button" 
-            onClick={onClose} 
+          <button
+            type="button"
+            onClick={onClose}
             className="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 transition-colors"
           >
             <X size={20} />
@@ -308,7 +308,7 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
           )}
 
           <form id="token-form" onSubmit={handleSubmit} className="space-y-5">
-            
+
             {!vehicle && (
               <div className="flex flex-col gap-1.5">
                 <label className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">Select Vehicle *</label>
@@ -328,7 +328,7 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                 </div>
               </div>
             )}
-            
+
             {/* Customer Details */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
@@ -337,12 +337,12 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <User size={16} />
                   </div>
-                  <input 
-                    type="text" 
-                    name="customerName" 
-                    required 
-                    placeholder="e.g. Ramji" 
-                    className="w-full pl-10 p-3 rounded-xl border border-slate-200 bg-slate-50 shadow-inner text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15 transition-all capitalize" 
+                  <input
+                    type="text"
+                    name="customerName"
+                    required
+                    placeholder="e.g. Ramji"
+                    className="w-full pl-10 p-3 rounded-xl border border-slate-200 bg-slate-50 shadow-inner text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15 transition-all capitalize"
                   />
                 </div>
               </div>
@@ -352,11 +352,11 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Phone size={16} />
                   </div>
-                  <input 
-                    type="tel" 
-                    name="customerMobile" 
-                    placeholder="Optional 10-digit number" 
-                    className="w-full pl-10 p-3 rounded-xl border border-slate-200 bg-slate-50 shadow-inner text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15 transition-all" 
+                  <input
+                    type="tel"
+                    name="customerMobile"
+                    placeholder="Optional 10-digit number"
+                    className="w-full pl-10 p-3 rounded-xl border border-slate-200 bg-slate-50 shadow-inner text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15 transition-all"
                   />
                 </div>
               </div>
@@ -371,13 +371,13 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                   <IndianRupee size={16} />
                 </div>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   inputMode="decimal"
                   value={saleAmount}
                   onChange={(e) => setSaleAmount(handleAmountFormat(e.target.value))}
-                  placeholder="e.g. 250000" 
-                  className="w-full pl-10 p-3 rounded-xl border border-slate-200 bg-slate-50 shadow-inner text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15 transition-all" 
+                  placeholder="e.g. 250000"
+                  className="w-full pl-10 p-3 rounded-xl border border-slate-200 bg-slate-50 shadow-inner text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15 transition-all"
                 />
               </div>
             </div>
@@ -393,8 +393,8 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                     Supports Cash, Bank or multiple split payments
                   </p>
                 </div>
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={addPayment}
                   className="text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all border border-blue-200 shadow-2xs hover:scale-[1.02] active:scale-[0.98]"
                 >
@@ -405,13 +405,13 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
               {/* Payment Rows List */}
               <div className="flex flex-col gap-3">
                 {payments.map((p, index) => (
-                  <div 
-                    key={p.id} 
+                  <div
+                    key={p.id}
                     className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs flex flex-col gap-3 hover:border-blue-200 transition-all"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5">
-                        <span className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
+                        <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                           Payment #{index + 1}
                         </span>
                         {/* Mode Toggle Buttons: Cash / Bank */}
@@ -419,22 +419,20 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                           <button
                             type="button"
                             onClick={() => updatePayment(p.id, 'mode', 'CASH')}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
-                              p.mode === 'CASH' 
-                                ? 'bg-emerald-600 text-white shadow-xs' 
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${p.mode === 'CASH'
+                                ? 'bg-emerald-600 text-white shadow-xs'
                                 : 'text-slate-600 hover:text-slate-900'
-                            }`}
+                              }`}
                           >
                             💵 Cash
                           </button>
                           <button
                             type="button"
                             onClick={() => updatePayment(p.id, 'mode', 'BANK')}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
-                              p.mode === 'BANK' 
-                                ? 'bg-blue-600 text-white shadow-xs' 
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${p.mode === 'BANK'
+                                ? 'bg-blue-600 text-white shadow-xs'
                                 : 'text-slate-600 hover:text-slate-900'
-                            }`}
+                              }`}
                           >
                             🏦 Bank
                           </button>
@@ -564,29 +562,29 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                 )}
               </div>
             </div>
-            
+
           </form>
         </div>
 
         {/* Footer Actions */}
         <div className="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 flex justify-end gap-3 shrink-0">
-          <button 
-            type="button" 
-            onClick={onClose} 
+          <button
+            type="button"
+            onClick={onClose}
             className="px-5 py-2.5 rounded-xl font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-200/50 transition-colors text-xs sm:text-sm"
           >
             Cancel
           </button>
-          <button 
-            type="submit" 
+          <button
+            type="submit"
             form="token-form"
             disabled={isSubmitting || totalTokenAmount <= 0}
             className="px-6 py-2.5 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-600/20 transition-all active:scale-[0.98] disabled:opacity-50 flex items-center gap-2 text-xs sm:text-sm"
           >
-            {isSubmitting 
-              ? 'Saving...' 
-              : totalTokenAmount > 0 
-                ? `Save Token (₹${totalTokenAmount.toLocaleString('en-IN')})` 
+            {isSubmitting
+              ? 'Saving...'
+              : totalTokenAmount > 0
+                ? `Save Token (₹${totalTokenAmount.toLocaleString('en-IN')})`
                 : 'Save Token'}
           </button>
         </div>

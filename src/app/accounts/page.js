@@ -56,7 +56,7 @@ export default async function AccountsPage() {
   const cashAccounts = accounts?.filter(a => a.type === 'CASH') || [];
   const bankAccounts = accounts?.filter(a => a.type === 'BANK') || [];
   const agentAccounts = accounts?.filter(a => a.type === 'DSA_AGENT' || a.type === 'FINANCIER') || [];
-  
+
   const customerAccountIds = new Set(vehicles.map(v => v.receivableAccountId).filter(Boolean));
   const isCustomerAccount = (a) => a.name.includes('(Customer)') || customerAccountIds.has(a.id);
 
@@ -64,9 +64,9 @@ export default async function AccountsPage() {
   const ughraniAccounts = accounts?.filter(a => a.type === 'UGHRANI' && !isCustomerAccount(a)) || [];
   const staffAccounts = accounts?.filter(a => a.type === 'STAFF') || [];
   const partnerAccounts = accounts?.filter(a => a.type === 'PARTNER') || [];
-  
+
   const carPartners = partnerAccounts.filter(a => Number(a.profitShare || 0) === 0);
-  
+
   // Only show Uchak accounts that have a non-zero balance
   const uchakAccounts = accounts?.filter(a => a.type === 'UCHAK' && Number(a.balance) !== 0) || [];
 
@@ -84,21 +84,21 @@ export default async function AccountsPage() {
           <p className="text-[11px] sm:text-xs md:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium ml-0 md:ml-13 mt-1 md:mt-0">Manage Banks, Cash Drawers, Loan Agents, and Market Place.</p>
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 md:overflow-visible shrink-0 no-scrollbar">
-          <AgentPaymentModal 
-            agentAccounts={[...agentAccounts, ...ughraniAccounts, ...uchakAccounts, ...staffAccounts]} 
-            ledgerAccounts={[...cashAccounts, ...bankAccounts]} 
-            vehicles={vehicles} 
+          <AgentPaymentModal
+            agentAccounts={[...agentAccounts, ...ughraniAccounts, ...uchakAccounts, ...staffAccounts]}
+            ledgerAccounts={[...cashAccounts, ...bankAccounts]}
+            vehicles={vehicles}
           />
-          <UpadModals 
-            upadAccounts={[...staffAccounts, ...ughraniAccounts, ...uchakAccounts, ...agentAccounts]} 
-            ledgerAccounts={[...cashAccounts, ...bankAccounts]} 
+          <UpadModals
+            upadAccounts={[...staffAccounts, ...ughraniAccounts, ...uchakAccounts, ...agentAccounts]}
+            ledgerAccounts={[...cashAccounts, ...bankAccounts]}
           />
           <AddAccountModal />
         </div>
       </div>
 
       <div className="flex flex-col gap-6 md:gap-8">
-          
+
         {/* CASH DRAWERS */}
         <div className="flex flex-col w-full mb-2">
           <div className="flex items-center gap-2 mb-2.5 sm:mb-3">
@@ -107,9 +107,9 @@ export default async function AccountsPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-3">
             {cashAccounts.map(acc => (
-              <CompactAccountCard 
-                key={acc.id} 
-                account={acc} 
+              <CompactAccountCard
+                key={acc.id}
+                account={acc}
                 accentColor="emerald"
                 balanceLogic={(b) => ({ color: b >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' })}
               />
@@ -126,9 +126,9 @@ export default async function AccountsPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-3">
             {bankAccounts.map(acc => (
-              <CompactAccountCard 
-                key={acc.id} 
-                account={acc} 
+              <CompactAccountCard
+                key={acc.id}
+                account={acc}
                 accentColor="blue"
                 balanceLogic={(b) => ({ color: b >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-rose-600 dark:text-rose-400' })}
               />
@@ -150,11 +150,11 @@ export default async function AccountsPage() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
             {agentAccounts.map(acc => (
-              <AccountCard 
-                key={acc.id} 
-                account={acc} 
+              <AccountCard
+                key={acc.id}
+                account={acc}
                 categoryType="PURPLE"
-                creditLabel="Loan Payouts Logged" 
+                creditLabel="Loan Payouts Logged"
                 debitLabel="Settled / Received"
                 firmBalance={acc.currentBalance}
                 balanceLogic={(b) => {
@@ -169,10 +169,10 @@ export default async function AccountsPage() {
         </div>
 
         {/* CUSTOMER RECEIVABLES */}
-        <CustomerAccountsSection 
-          customerAccounts={customerAccounts} 
-          vehicles={vehicles} 
-          ledgerAccounts={[...cashAccounts, ...bankAccounts]} 
+        <CustomerAccountsSection
+          customerAccounts={customerAccounts}
+          vehicles={vehicles}
+          ledgerAccounts={[...cashAccounts, ...bankAccounts]}
           agentAccounts={agentAccounts}
         />
 
@@ -189,11 +189,11 @@ export default async function AccountsPage() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
             {ughraniAccounts.map(acc => (
-              <AccountCard 
-                key={acc.id} 
-                account={acc} 
+              <AccountCard
+                key={acc.id}
+                account={acc}
                 categoryType="AMBER"
-                creditLabel="Work Billed (Credit)" 
+                creditLabel="Work Billed (Credit)"
                 debitLabel="Upad Paid (Debit)"
                 firmBalance={-acc.currentBalance}
                 balanceLogic={(b) => {
@@ -220,51 +220,51 @@ export default async function AccountsPage() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
             {staffAccounts.map(acc => {
-               const firmStaffBal = -acc.currentBalance;
-               const availableUpad = acc.currentBalance < 0 ? Math.abs(acc.currentBalance) : 0;
-               return (
-                 <AccountHistoryModal key={acc.id} account={acc}>
-                   <div className="bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all cursor-pointer flex flex-col h-full">
-                     <div className="flex justify-between items-center mb-2.5 border-b border-slate-100 dark:border-slate-800/80 pb-2 gap-2">
-                       <strong className="text-sm sm:text-[15px] font-black tracking-tight flex-1 truncate text-slate-900 dark:text-white" title={acc.name}>{acc.name}</strong>
-                       <div className="shrink-0">
-                         <DeleteAccountButton accountId={acc.id} accountName={acc.name} />
-                       </div>
-                     </div>
-                     <div className="flex flex-col gap-2 flex-1">
-                       <div className="grid grid-cols-2 gap-1.5 sm:gap-2 mb-1">
-                         <div className="flex flex-col gap-0.5 p-2 bg-white dark:bg-[#0b0f19] rounded-lg border border-slate-200/80 dark:border-slate-800/90 shadow-2xs">
-                           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Salary Paid</span>
-                           <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">₹{acc.salaryGiven?.toLocaleString('en-IN') || '0'}</span>
-                         </div>
-                         <div className="flex flex-col gap-0.5 p-2 bg-white dark:bg-[#0b0f19] rounded-lg border border-slate-200/80 dark:border-slate-800/90 shadow-2xs">
-                           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Upad Used</span>
-                           <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 truncate">₹{acc.upadUsed?.toLocaleString('en-IN') || '0'}</span>
-                         </div>
-                         <div className="flex flex-col gap-0.5 p-2 bg-white dark:bg-[#0b0f19] rounded-lg border border-slate-200/80 dark:border-slate-800/90 shadow-2xs">
-                           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Upad Given</span>
-                           <span className="text-xs sm:text-sm font-black text-rose-600 dark:text-rose-400 truncate">₹{acc.upadGiven?.toLocaleString('en-IN') || '0'}</span>
-                         </div>
-                         <div className="flex flex-col gap-0.5 p-2 bg-white dark:bg-[#0b0f19] rounded-lg border border-slate-200/80 dark:border-slate-800/90 shadow-2xs">
-                           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Available Upad</span>
-                           <span className="text-xs sm:text-sm font-black text-amber-600 dark:text-amber-400 truncate">₹{availableUpad.toLocaleString('en-IN')}</span>
-                         </div>
-                       </div>
+              const firmStaffBal = -acc.currentBalance;
+              const availableUpad = acc.currentBalance < 0 ? Math.abs(acc.currentBalance) : 0;
+              return (
+                <AccountHistoryModal key={acc.id} account={acc}>
+                  <div className="bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all cursor-pointer flex flex-col h-full">
+                    <div className="flex justify-between items-center mb-2.5 border-b border-slate-100 dark:border-slate-800/80 pb-2 gap-2">
+                      <strong className="text-sm sm:text-[15px] font-black tracking-tight flex-1 truncate text-slate-900 dark:text-white" title={acc.name}>{acc.name}</strong>
+                      <div className="shrink-0">
+                        <DeleteAccountButton accountId={acc.id} accountName={acc.name} />
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2 flex-1">
+                      <div className="grid grid-cols-2 gap-1.5 sm:gap-2 mb-1">
+                        <div className="flex flex-col gap-0.5 p-2 bg-white dark:bg-[#0b0f19] rounded-lg border border-slate-200/80 dark:border-slate-800/90 shadow-2xs">
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Salary Paid</span>
+                          <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">₹{acc.salaryGiven?.toLocaleString('en-IN') || '0'}</span>
+                        </div>
+                        <div className="flex flex-col gap-0.5 p-2 bg-white dark:bg-[#0b0f19] rounded-lg border border-slate-200/80 dark:border-slate-800/90 shadow-2xs">
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Upad Used</span>
+                          <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 truncate">₹{acc.upadUsed?.toLocaleString('en-IN') || '0'}</span>
+                        </div>
+                        <div className="flex flex-col gap-0.5 p-2 bg-white dark:bg-[#0b0f19] rounded-lg border border-slate-200/80 dark:border-slate-800/90 shadow-2xs">
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Upad Given</span>
+                          <span className="text-xs sm:text-sm font-black text-rose-600 dark:text-rose-400 truncate">₹{acc.upadGiven?.toLocaleString('en-IN') || '0'}</span>
+                        </div>
+                        <div className="flex flex-col gap-0.5 p-2 bg-white dark:bg-[#0b0f19] rounded-lg border border-slate-200/80 dark:border-slate-800/90 shadow-2xs">
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Available Upad</span>
+                          <span className="text-xs sm:text-sm font-black text-amber-600 dark:text-amber-400 truncate">₹{availableUpad.toLocaleString('en-IN')}</span>
+                        </div>
+                      </div>
 
-                       <div className="mt-auto pt-1">
-                         <div className="flex justify-between items-center bg-white dark:bg-[#0b0f19] border border-slate-200/80 dark:border-slate-800/90 p-2 sm:p-2.5 rounded-lg gap-2 shadow-2xs">
-                           <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                             {firmStaffBal > 0 ? '+ Upad Taken' : (firmStaffBal < 0 ? '- Salary Due' : 'Settled')}
-                           </span>
-                           <span className={`text-base sm:text-lg font-black shrink-0 ${firmStaffBal > 0 ? 'text-emerald-600 dark:text-emerald-400' : (firmStaffBal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400')}`}>
-                             {firmStaffBal === 0 ? '₹0' : `${firmStaffBal > 0 ? '+' : '-'}₹${Math.abs(firmStaffBal).toLocaleString('en-IN')}`}
-                           </span>
-                         </div>
-                       </div>
-                     </div>
-                   </div>
-                 </AccountHistoryModal>
-               );
+                      <div className="mt-auto pt-1">
+                        <div className="flex justify-between items-center bg-white dark:bg-[#0b0f19] border border-slate-200/80 dark:border-slate-800/90 p-2 sm:p-2.5 rounded-lg gap-2 shadow-2xs">
+                          <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                            {firmStaffBal > 0 ? '+ Upad Taken' : (firmStaffBal < 0 ? '- Salary Due' : 'Settled')}
+                          </span>
+                          <span className={`text-base sm:text-lg font-black shrink-0 ${firmStaffBal > 0 ? 'text-emerald-600 dark:text-emerald-400' : (firmStaffBal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400')}`}>
+                            {firmStaffBal === 0 ? '₹0' : `${firmStaffBal > 0 ? '+' : '-'}₹${Math.abs(firmStaffBal).toLocaleString('en-IN')}`}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </AccountHistoryModal>
+              );
             })}
             {staffAccounts.length === 0 && <p className="text-slate-400 text-xs sm:text-sm font-medium italic col-span-full py-2">No staff accounts added.</p>}
           </div>
@@ -280,11 +280,11 @@ export default async function AccountsPage() {
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-3 mt-1">Short-term cash advances given to third parties. These accounts auto-hide when settled.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
               {uchakAccounts.map(acc => (
-                <AccountCard 
-                  key={acc.id} 
-                  account={acc} 
+                <AccountCard
+                  key={acc.id}
+                  account={acc}
                   categoryType="ORANGE"
-                  creditLabel="Settlement Received" 
+                  creditLabel="Settlement Received"
                   debitLabel="Advance Given"
                   firmBalance={-acc.currentBalance}
                   balanceLogic={(b) => {
@@ -307,9 +307,9 @@ export default async function AccountsPage() {
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-3 mt-1">Partners who co-invest in individual vehicles.</p>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
             {carPartners.map(acc => (
-              <PartnerAccountCard 
-                key={acc.id} 
-                account={acc} 
+              <PartnerAccountCard
+                key={acc.id}
+                account={acc}
               />
             ))}
             {carPartners.length === 0 && <p className="text-slate-400 text-sm font-medium italic col-span-full py-2">No car partners added.</p>}
@@ -361,7 +361,7 @@ function AccountCard({ account, categoryType = 'PURPLE', creditLabel, debitLabel
               <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">₹{account.openingBalance.toLocaleString('en-IN')}</span>
             </div>
           )}
-          
+
           {(account.type === 'DSA_AGENT' || account.type === 'FINANCIER') && (
             <div className="grid grid-cols-2 gap-1.5 sm:gap-2 mb-0.5 mt-0.5">
               <div className="flex flex-col gap-0.5 p-2 bg-white dark:bg-[#0b0f19] rounded-lg border border-slate-200/80 dark:border-slate-800/90 shadow-2xs">
@@ -378,7 +378,7 @@ function AccountCard({ account, categoryType = 'PURPLE', creditLabel, debitLabel
               </div>
             </div>
           )}
-          
+
           {account.pendingInvestments > 0 && (
             <div className="flex justify-between items-center bg-rose-50/50 dark:bg-rose-950/20 p-2 rounded-lg border border-rose-200/60 dark:border-rose-900/40 mb-0.5 gap-2 shadow-2xs">
               <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 truncate">Pending Capital</span>
@@ -402,7 +402,7 @@ function AccountCard({ account, categoryType = 'PURPLE', creditLabel, debitLabel
 
 function CompactAccountCard({ account, accentColor = 'emerald', balanceLogic }) {
   const { color } = balanceLogic(account.currentBalance);
-  
+
   return (
     <AccountHistoryModal account={account}>
       <div className="border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 rounded-xl px-3.5 py-3 sm:px-4 sm:py-3.5 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-3">
@@ -412,9 +412,9 @@ function CompactAccountCard({ account, accentColor = 'emerald', balanceLogic }) 
             <strong className="text-xs sm:text-[14px] font-black tracking-tight m-0 leading-tight truncate text-slate-900 dark:text-white" title={account.name}>{account.name}</strong>
           </div>
           {account.openingBalance > 0 ? (
-             <span className="text-[9px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider leading-none mt-1 truncate">Opening: ₹{account.openingBalance.toLocaleString('en-IN')}</span>
+            <span className="text-[9px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider leading-none mt-1 truncate">Opening: ₹{account.openingBalance.toLocaleString('en-IN')}</span>
           ) : (
-             <span className="text-[9px] sm:text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider leading-none mt-0.5">Tap for History</span>
+            <span className="text-[9px] sm:text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider leading-none mt-0.5">Tap for History</span>
           )}
         </div>
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -449,7 +449,7 @@ function PartnerAccountCard({ account }) {
           <DeleteAccountButton accountId={account.id} accountName={account.name} />
         </div>
       </div>
-      
+
       <div className="flex flex-col gap-2 flex-1 px-3 sm:px-4 pb-3 sm:pb-4">
         {Number(account.profitShare) > 0 ? (
           <div className="text-xs text-purple-600/70 dark:text-purple-400/80 italic p-3 text-center border border-dashed border-purple-200 dark:border-purple-800/60 rounded-lg bg-purple-50/30 dark:bg-purple-950/20">Receives {account.profitShare}% of total firm profits. Tracked on Profit Dashboard.</div>
@@ -464,7 +464,7 @@ function PartnerAccountCard({ account }) {
                   <div className="flex flex-col z-10 min-w-0 flex-1">
                     <span className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-slate-200 leading-tight group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors truncate">{car.make} {car.model}</span>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                      {car.registration || 'Unregistered'} 
+                      {car.registration || 'Unregistered'}
                       <span className="text-teal-600 dark:text-teal-400 font-bold ml-1">({Number(car.profitSharePercentage)}%)</span>
                     </span>
                   </div>

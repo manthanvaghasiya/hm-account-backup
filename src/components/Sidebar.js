@@ -91,7 +91,7 @@ export default function Sidebar({ session, initialMonth }) {
     function handleClickOutside(event) {
       const clickedOutsideSidebar = sidebarRef.current && !sidebarRef.current.contains(event.target);
       const clickedOutsideMobileSheet = !mobileSheetRef.current || !mobileSheetRef.current.contains(event.target);
-      
+
       if (clickedOutsideSidebar && clickedOutsideMobileSheet) {
         setIsExpanded(false);
       }
@@ -112,13 +112,12 @@ export default function Sidebar({ session, initialMonth }) {
 
   return (
     <>
-      {/* Mobile Bottom Navigation */}
       {/* Mobile Bottom Navigation (Edge-to-Edge Docked with Safe Area) */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 pointer-events-auto">
+      <div className={`md:hidden fixed bottom-0 left-0 right-0 z-50 w-full pointer-events-auto ${session?.role === 'STAFF' ? 'bg-white dark:bg-slate-950' : 'bg-slate-950 dark:bg-slate-950'}`}>
         {session?.role === 'STAFF' ? (
-          <nav 
-            className="bg-white/95 dark:bg-slate-950/95 backdrop-blur-2xl border-t border-slate-200 dark:border-slate-800 w-full flex justify-around items-center shadow-[0_-4px_25px_rgba(0,0,0,0.06)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.45)] px-2 pt-2"
-            style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)' }}
+          <nav
+            className="w-full flex justify-around items-center border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-[0_-4px_25px_rgba(0,0,0,0.06)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.45)] px-2 pt-2.5"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
           >
             {[
               { name: 'Daily', path: '/expenses', icon: <Receipt size={20} strokeWidth={2.2} /> },
@@ -133,8 +132,8 @@ export default function Sidebar({ session, initialMonth }) {
                   className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
                 >
                   <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3.5 py-1 ${isActive
-                      ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
-                      : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
+                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
                     }`}>
                     {item.icon}
                   </div>
@@ -153,8 +152,8 @@ export default function Sidebar({ session, initialMonth }) {
               className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
             >
               <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3.5 py-1 ${isExpanded
-                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
-                  : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
+                : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
                 }`}>
                 <div className="w-[20px] h-[20px] rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-600 dark:text-slate-300">
                   {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
@@ -167,9 +166,9 @@ export default function Sidebar({ session, initialMonth }) {
             </button>
           </nav>
         ) : (
-          <nav 
-            className="bg-slate-950/95 dark:bg-slate-950/95 backdrop-blur-2xl border-t border-slate-800 w-full flex justify-around items-center shadow-[0_-8px_30px_rgba(0,0,0,0.5)] px-1 pt-2"
-            style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)' }}
+          <nav
+            className="w-full flex justify-around items-center border-t border-slate-800/90 bg-slate-950 dark:bg-slate-950 shadow-[0_-8px_30px_rgba(0,0,0,0.5)] px-1 pt-2.5"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
           >
             {allowedNavItems.slice(0, 4).map((item) => {
               const isActive = pathname === item.path;
@@ -181,8 +180,8 @@ export default function Sidebar({ session, initialMonth }) {
                   className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
                 >
                   <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 ${isActive
-                      ? 'bg-indigo-500/20 text-indigo-400'
-                      : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-indigo-500/20 text-indigo-400'
+                    : 'text-slate-400 hover:text-slate-200'
                     }`}>
                     {item.icon}
                   </div>
@@ -204,8 +203,8 @@ export default function Sidebar({ session, initialMonth }) {
                   className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
                 >
                   <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 ${isMoreActive
-                      ? 'bg-indigo-500/20 text-indigo-400'
-                      : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-indigo-500/20 text-indigo-400'
+                    : 'text-slate-400 hover:text-slate-200'
                     }`}>
                     <Menu size={20} />
                   </div>
@@ -278,14 +277,14 @@ export default function Sidebar({ session, initialMonth }) {
         </div>
       )}
 
-        {/* Desktop Sidebar */}
-        <aside
-          ref={sidebarRef}
-          className={`
+      {/* Desktop Sidebar */}
+      <aside
+        ref={sidebarRef}
+        className={`
             hidden md:flex flex-col bg-[#0A0F1C] text-slate-400 border border-slate-800/60 rounded-[1.5rem] shadow-[0_8px_30px_rgb(0,0,0,0.12)] flex-shrink-0 transition-all duration-300 ease-in-out h-full relative group/sidebar
             ${isExpanded ? 'w-[260px] px-4 py-5' : 'w-[88px] px-3 py-5'}
           `}
-        >
+      >
         <div
           className="flex items-center justify-center w-full mb-6 pb-6 border-b border-slate-800/60 cursor-pointer"
           onClick={() => setIsExpanded(!isExpanded)}
@@ -309,23 +308,21 @@ export default function Sidebar({ session, initialMonth }) {
               <Car size={22} className="text-white" />
             </div>
           )}
-          </div>
+        </div>
 
-          <nav className="flex-1 flex flex-col gap-1 overflow-y-auto overflow-x-hidden pb-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            {navItems.filter(item => !item.role || item.role === session?.role).map((item) => {
-              const isActive = pathname === item.path;
-              return (
-                <Link
-                  key={item.path}
-                  href={item.path}
-                  title={item.name}
-                  className={`group flex items-center gap-3 py-2.5 rounded-xl font-medium transition-all duration-200 ${
-                    isExpanded ? 'px-3 justify-start' : 'px-0 justify-center'
-                  } ${
-                  isActive 
-                    ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shadow-[inset_0px_1px_1px_rgba(255,255,255,0.05)]' 
+        <nav className="flex-1 flex flex-col gap-1 overflow-y-auto overflow-x-hidden pb-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          {navItems.filter(item => !item.role || item.role === session?.role).map((item) => {
+            const isActive = pathname === item.path;
+            return (
+              <Link
+                key={item.path}
+                href={item.path}
+                title={item.name}
+                className={`group flex items-center gap-3 py-2.5 rounded-xl font-medium transition-all duration-200 ${isExpanded ? 'px-3 justify-start' : 'px-0 justify-center'
+                  } ${isActive
+                    ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shadow-[inset_0px_1px_1px_rgba(255,255,255,0.05)]'
                     : 'text-slate-400 hover:bg-white/5 hover:text-slate-200 border border-transparent'
-                }`}
+                  }`}
               >
                 <div className={`${isActive ? 'text-indigo-400 drop-shadow-[0_0_8px_rgba(99,102,241,0.5)]' : 'text-slate-400 group-hover:text-slate-200'} transition-all`}>
                   {item.icon}
@@ -339,31 +336,31 @@ export default function Sidebar({ session, initialMonth }) {
           })}
         </nav>
 
-          <div className="mt-2 mb-3">
-            <GlobalMonthSelector isExpanded={isExpanded} currentDate={globalMonth} onChangeMonth={handleMonthChange} />
+        <div className="mt-2 mb-3">
+          <GlobalMonthSelector isExpanded={isExpanded} currentDate={globalMonth} onChangeMonth={handleMonthChange} />
+        </div>
+
+        {/* User Info / Settings Footer */}
+        <div className="mt-auto pt-3 border-t border-slate-800/60 bg-[#0A0F1C]/80 backdrop-blur-sm -mx-4 px-4 -mb-5 pb-5 rounded-b-[1.5rem]">
+          <div className={`flex items-center gap-3 mb-3 ${isExpanded ? 'px-1 justify-start' : 'justify-center'}`}>
+            <div className="flex items-center justify-center w-10 h-10 rounded-full bg-slate-800 border border-slate-700 text-indigo-400 font-bold flex-shrink-0 text-sm shadow-inner">
+              {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
+            </div>
+            <div className={`overflow-hidden flex-1 ${!isExpanded ? 'hidden' : ''}`}>
+              <div className="text-sm font-bold text-slate-200 truncate">{session?.name}</div>
+              <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">{session?.role}</div>
+            </div>
           </div>
 
-          {/* User Info / Settings Footer */}
-          <div className="mt-auto pt-3 border-t border-slate-800/60 bg-[#0A0F1C]/80 backdrop-blur-sm -mx-4 px-4 -mb-5 pb-5 rounded-b-[1.5rem]">
-            <div className={`flex items-center gap-3 mb-3 ${isExpanded ? 'px-1 justify-start' : 'justify-center'}`}>
-              <div className="flex items-center justify-center w-10 h-10 rounded-full bg-slate-800 border border-slate-700 text-indigo-400 font-bold flex-shrink-0 text-sm shadow-inner">
-                {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
-              </div>
-              <div className={`overflow-hidden flex-1 ${!isExpanded ? 'hidden' : ''}`}>
-                <div className="text-sm font-bold text-slate-200 truncate">{session?.name}</div>
-                <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">{session?.role}</div>
-              </div>
-            </div>
+          {/* Display Mode (Light / Dark) */}
+          <div className="mb-2.5">
+            <ThemeToggle isExpanded={isExpanded} />
+          </div>
 
-            {/* Display Mode (Light / Dark) */}
-            <div className="mb-2.5">
-              <ThemeToggle isExpanded={isExpanded} />
-            </div>
-          
           <form action={logout}>
-            <button 
-              type="submit" 
-              title="Logout" 
+            <button
+              type="submit"
+              title="Logout"
               className={`w-full flex items-center justify-center gap-2 text-slate-400 bg-slate-900/50 border border-slate-800/80 p-3 rounded-xl font-medium hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/30 transition-all text-sm shadow-sm ${isExpanded ? '' : 'aspect-square'}`}
             >
               <LogOut size={18} className="flex-shrink-0" />

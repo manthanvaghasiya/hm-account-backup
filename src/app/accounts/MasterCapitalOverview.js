@@ -1,16 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { 
-  WalletCards, 
-  Landmark, 
-  ArrowDownRight, 
-  ArrowUpRight, 
-  Scale, 
-  Coins, 
-  BriefcaseBusiness, 
-  Users, 
-  HandCoins, 
+import {
+  WalletCards,
+  Landmark,
+  ArrowDownRight,
+  ArrowUpRight,
+  Scale,
+  Coins,
+  BriefcaseBusiness,
+  Users,
+  HandCoins,
   Car,
   ChevronDown,
   ChevronUp,
@@ -146,7 +146,7 @@ export default function MasterCapitalOverview({
 
       {/* 4 Main Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        
+
         {/* Card 1: Liquid Funds */}
         <div className="p-4 rounded-xl bg-gradient-to-br from-slate-50 to-blue-50/40 dark:from-[#0d1424] dark:to-blue-950/20 border border-blue-100/80 dark:border-blue-900/40 flex flex-col justify-between relative overflow-hidden group hover:border-blue-300 dark:hover:border-blue-700 transition-all shadow-2xs">
           <div className="flex justify-between items-start mb-2">
@@ -176,7 +176,7 @@ export default function MasterCapitalOverview({
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                   Total Receivables
                 </span>
-                <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300">
+                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300">
                   + PLUS
                 </span>
               </div>
@@ -201,7 +201,7 @@ export default function MasterCapitalOverview({
                 <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
                   Total Payables
                 </span>
-                <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-300">
+                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-300">
                   - MINUS
                 </span>
               </div>
@@ -244,7 +244,7 @@ export default function MasterCapitalOverview({
       {/* Expandable Breakdown Drawer */}
       {showDetails && (
         <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-2 duration-200">
-          
+
           {/* Detailed Receivables Breakdown */}
           <div className="bg-slate-50/80 dark:bg-slate-900/50 p-3.5 rounded-xl border border-slate-200/70 dark:border-slate-800">
             <div className="flex items-center gap-2 mb-2.5 pb-2 border-b border-slate-200/60 dark:border-slate-800">

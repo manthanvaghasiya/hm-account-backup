@@ -87,58 +87,58 @@ export default function TransactionReceiptModal({
   if (isLoanBooking) {
     // Dedicated Car Loan Booking Voucher for DSA / Loan Agent
     messageLines = [
-      '🚗 *HARIRAM MOTORS - કાર લોન ફાઈલ પુષ્ટિ* 🚗',
+      '🚗 *HARIRAM MOTORS - CAR LOAN FILE CONFIRMATION* 🚗',
       '━━━━━━━━━━━━━━━━━━━━',
-      `👤 *લોન એજન્ટ (DSA)*: ${partyName}`,
-      `🚘 *ગાડી*: ${vehicleInfo || 'Car'}`,
-      `👤 *ગ્રાહક (Buyer)*: ${customerName || 'N/A'}${customerMobile ? ` (${customerMobile})` : ''}`,
-      `📅 *તારીખ*: ${formattedDate}`,
-      `💰 *ગાડીની કિંમત*: ₹${formattedSalePrice}`,
-      `💵 *ડાઉન પેમેન્ટ મળેલ*: ₹${formattedDownPayment}`,
-      `🏦 *બાકી લોન રકમ*: ₹${formattedAmount}`,
+      `👤 *Loan Agent (DSA)*: ${partyName}`,
+      `🚘 *Vehicle*: ${vehicleInfo || 'Car'}`,
+      `👤 *Buyer*: ${customerName || 'N/A'}${customerMobile ? ` (${customerMobile})` : ''}`,
+      `📅 *Date*: ${formattedDate}`,
+      `💰 *Vehicle Price*: ₹${formattedSalePrice}`,
+      `💵 *Down Payment Received*: ₹${formattedDownPayment}`,
+      `🏦 *Pending Loan Amount*: ₹${formattedAmount}`,
       '━━━━━━━━━━━━━━━━━━━━',
-      `ઉપરોક્ત ગાડીનું વેચાણ થયેલ છે અને બાકી લોન રકમ ₹${formattedAmount} આપના ખાતામાં નોંધાયેલ છે.`,
-      `કૃપા કરીને લોન મંજૂર કરાવી રકમ જમા કરવા વિનંતી.`,
-      'આભાર!',
+      `The vehicle sale has been recorded and pending loan amount ₹${formattedAmount} is logged in your account.`,
+      `Please expedite the loan disbursement and deposit the amount.`,
+      'Thank you!',
       '*- Hariram Motors*'
     ];
   } else {
-    // Build Gujarati & English Bilingual Message for standard receipts
+    // Build English Receipt Message
     const transactionTitle = isIncoming
-      ? 'રકમ જમા મળી / ઉધાર લીધા (Payment Received)'
-      : 'રકમ ચૂકવી / ઉધાર આપ્યા (Payment / Advance Given)';
+      ? 'Payment Received'
+      : 'Payment / Advance Given';
 
     const modeText = transactionMode === 'BANK' 
       ? (paymentAccountName ? `Bank (${paymentAccountName})` : 'Bank Transfer / UPI')
-      : 'Cash (રોકડ)';
+      : 'Cash';
 
     messageLines = [
-      '🚗 *HARIRAM MOTORS - પહોંચ / પાવતી* 🚗',
+      '🚗 *HARIRAM MOTORS - PAYMENT RECEIPT* 🚗',
       '━━━━━━━━━━━━━━━━━━━━',
-      `👤 *પાર્ટી*: ${partyName}${partyType ? ` (${partyType})` : ''}`,
-      `📅 *તારીખ*: ${formattedDate}`,
-      `📝 *વ્યવહાર*: ${transactionTitle}`,
-      `💰 *રકમ*: ₹${formattedAmount}`,
-      `💳 *ચુકવણી મોડ*: ${modeText}`
+      `👤 *Party*: ${partyName}${partyType ? ` (${partyType})` : ''}`,
+      `📅 *Date*: ${formattedDate}`,
+      `📝 *Transaction*: ${transactionTitle}`,
+      `💰 *Amount*: ₹${formattedAmount}`,
+      `💳 *Payment Mode*: ${modeText}`
     ];
 
     if (vehicleInfo) {
-      messageLines.push(`🚘 *ગાડી*: ${vehicleInfo}`);
+      messageLines.push(`🚘 *Vehicle*: ${vehicleInfo}`);
     }
 
     if (currentBalance !== null && currentBalance !== undefined) {
       const balNum = Number(currentBalance);
       const balFormatted = Math.abs(balNum).toLocaleString('en-IN');
-      const balStatus = balNum > 0 ? 'બાકી લેવાના (Receivable)' : (balNum < 0 ? 'આપવાના બાકી (Payable)' : 'ચુકતે / હિસાબ ક્લીયર (Settled)');
-      messageLines.push(`📊 *નવો બાકી હિસાબ*: ₹${balFormatted} [${balStatus}]`);
+      const balStatus = balNum > 0 ? 'Receivable' : (balNum < 0 ? 'Payable' : 'Settled');
+      messageLines.push(`📊 *New Balance*: ₹${balFormatted} [${balStatus}]`);
     }
 
     if (description && description.trim()) {
-      messageLines.push(`ℹ️ *નોંધ*: ${description.trim()}`);
+      messageLines.push(`ℹ️ *Note*: ${description.trim()}`);
     }
 
     messageLines.push('━━━━━━━━━━━━━━━━━━━━');
-    messageLines.push('આપના વ્યવહારની પુષ્ટિ કરવામાં આવી છે. આભાર!');
+    messageLines.push('Your transaction has been recorded successfully. Thank you!');
     messageLines.push('*- Hariram Motors*');
   }
 
@@ -157,7 +157,7 @@ export default function TransactionReceiptModal({
         document.body.removeChild(el);
       }
       setCopied(true);
-      toast.success('પાવતી કોપી થઈ ગઈ છે! (Receipt Copied)');
+      toast.success('Receipt copied to clipboard!');
       setTimeout(() => setCopied(false), 2500);
     } catch {
       toast.error('Failed to copy');
@@ -231,7 +231,7 @@ export default function TransactionReceiptModal({
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 m-0 leading-tight">
-                {isLoanBooking ? 'Loan File Voucher (કાર લોન ફાઈલ પુષ્ટિ)' : 'SMS / WhatsApp Receipt (પાવતી)'}
+                {isLoanBooking ? 'Loan File Voucher' : 'SMS / WhatsApp Receipt'}
               </h3>
               <p className="text-[11px] font-medium text-slate-500 m-0">
                 {isLoanBooking ? 'Hariram Motors DSA Confirmation Voucher' : 'Hariram Motors Confirmation Voucher'}
@@ -350,7 +350,7 @@ export default function TransactionReceiptModal({
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider opacity-80 block">
-                  {isLoanBooking ? 'બાકી લોન રકમ (Pending Loan)' : (isIncoming ? 'રકમ જમા (Received)' : 'રકમ ચૂકવી (Given)')}
+                  {isLoanBooking ? 'Pending Loan Amount' : (isIncoming ? 'Amount Received' : 'Amount Paid')}
                 </span>
                 <span className="text-xl font-black tracking-tight">
                   ₹{formattedAmount}
@@ -381,7 +381,7 @@ export default function TransactionReceiptModal({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                SMS / WhatsApp Preview (સંદેશો)
+                SMS / WhatsApp Preview
               </span>
               <button
                 type="button"

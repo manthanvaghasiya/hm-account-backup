@@ -184,7 +184,7 @@ export default function CustomerAccountsSection({ customerAccounts = [], vehicle
               <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800">
                 <div className="flex justify-between items-center mb-2.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {isSettled ? 'Settlement' : 'Receivable (લેવાના છે)'}
+                    {isSettled ? 'Settlement' : 'Receivable'}
                   </span>
                   {isSettled ? (
                     <span 

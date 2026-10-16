@@ -1218,7 +1218,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                             <div className="flex justify-between items-start text-xs">
                               <div>
                                 <span className="font-bold text-indigo-200">{p.partnerAccount?.name}</span>
-                                <span className="text-indigo-400 ml-1">({p.profitSharePercentage}%)</span>
+                                <span className="text-indigo-400 ml-1">({Number(p.profitSharePercentage)}%)</span>
                               </div>
                               <div className="text-right flex flex-col items-end gap-1">
                                 <span className="font-bold text-purple-300 text-sm">₹{totalPayout.toLocaleString('en-IN')}</span>
@@ -1490,7 +1490,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                         <div>
                           <div className="font-bold text-purple-900">{p.partnerAccount?.name || 'Unknown Partner'}</div>
                           <div className="text-xs font-medium text-purple-600 mt-0.5">
-                            {p.profitSharePercentage}% Profit Share
+                            {Number(p.profitSharePercentage)}% Profit Share
                           </div>
                         </div>
                         <div className="text-right">

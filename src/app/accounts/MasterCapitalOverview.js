@@ -36,7 +36,7 @@ export default function MasterCapitalOverview({
   const totalBank = bankAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.currentBalance || 0)), 0);
   const totalLiquid = totalCash + totalBank;
 
-  // 2. RECEIVABLES (Money WE have to RECEIVE / લેવાના છે -> Plus +)
+  // 2. RECEIVABLES (Money WE have to RECEIVE -> Plus +)
   // a. Loan Agents (Bank Loan Disbursements pending)
   const loanReceivables = agentAccounts.reduce((sum, a) => {
     const bal = Number(a.currentBalance || 0);
@@ -74,7 +74,7 @@ export default function MasterCapitalOverview({
 
   const totalReceivables = loanReceivables + customerReceivables + vendorAdvances + uchakReceivables + staffUpadReceivables;
 
-  // 3. PAYABLES (Money WE have to PAY / દેવાના છે -> Minus -)
+  // 3. PAYABLES (Money WE have to PAY -> Minus -)
   // a. Market Place Unpaid Bills (Where Work Billed > Upad Paid)
   // In raw DB: currentBalance > 0 means Credit (work) > Debit (upad). Firm owes vendor: currentBalance.
   const vendorPayables = ughraniAccounts.reduce((sum, a) => {
@@ -122,14 +122,14 @@ export default function MasterCapitalOverview({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white m-0 tracking-tight">
-                Master Capital Summary (મૂડી વિશ્લેષણ)
+                Master Capital Summary
               </h2>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800">
                 Firm Perspective
               </span>
             </div>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium m-0 mt-0.5">
-              આપણા પોઈન્ટ ઓફ વ્યુથી: લેવાના નાણાં (+) પ્લસ | દેવાના નાણાં (-) માઇનસ
+              Firm Perspective: Receivables (+) Plus | Payables (-) Minus
             </p>
           </div>
         </div>
@@ -152,7 +152,7 @@ export default function MasterCapitalOverview({
           <div className="flex justify-between items-start mb-2">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
-                Liquid Funds (શિલક)
+                Liquid Funds
               </span>
               <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-1 tracking-tight">
                 ₹{totalLiquid.toLocaleString('en-IN')}
@@ -174,7 +174,7 @@ export default function MasterCapitalOverview({
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                  Total Receivables (લેવાના છે)
+                  Total Receivables
                 </span>
                 <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300">
                   + PLUS
@@ -199,7 +199,7 @@ export default function MasterCapitalOverview({
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
-                  Total Payables (દેવાના છે)
+                  Total Payables
                 </span>
                 <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-300">
                   - MINUS
@@ -224,7 +224,7 @@ export default function MasterCapitalOverview({
           <div className="flex justify-between items-start mb-2 relative z-10">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
-                Net Working Capital (કુલ મૂડી)
+                Net Working Capital
               </span>
               <div className="text-xl sm:text-2xl font-black text-white mt-1 tracking-tight drop-shadow-sm">
                 ₹{netWorkingCapital.toLocaleString('en-IN')}
@@ -235,7 +235,7 @@ export default function MasterCapitalOverview({
             </div>
           </div>
           <div className="text-[10px] sm:text-[11px] font-medium text-indigo-200/80 pt-2 border-t border-white/10 truncate relative z-10">
-            શિલક + લેણી રકમ - દેવું (Net Worth)
+            Liquid Funds + Receivables - Payables (Net Worth)
           </div>
         </div>
 
@@ -250,7 +250,7 @@ export default function MasterCapitalOverview({
             <div className="flex items-center gap-2 mb-2.5 pb-2 border-b border-slate-200/60 dark:border-slate-800">
               <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
               <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                લેવાના નાણાંનું વિવરણ (+ Receivables)
+                Receivables Breakdown (+ Receivables)
               </span>
             </div>
             <div className="flex flex-col gap-2 text-xs">
@@ -304,7 +304,7 @@ export default function MasterCapitalOverview({
             <div className="flex items-center gap-2 mb-2.5 pb-2 border-b border-slate-200/60 dark:border-slate-800">
               <div className="w-2 h-2 rounded-full bg-rose-500"></div>
               <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                દેવાના નાણાંનું વિવરણ (- Payables)
+                Payables Breakdown (- Payables)
               </span>
             </div>
             <div className="flex flex-col gap-2 text-xs">

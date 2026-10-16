@@ -255,7 +255,7 @@ export default async function Home() {
                             {car.partnerships.map(p => (
                               <div key={p.id} className="text-xs">
                                 <span className="font-bold text-purple-500">{p.partnerAccount.name}</span>
-                                <span className="text-slate-500 ml-1">({p.profitSharePercentage}%):</span>
+                                <span className="text-slate-500 ml-1">({Number(p.profitSharePercentage)}%):</span>
                                 <span className="font-bold text-red-500 ml-1">
                                   -₹{(Number(car.profit) * (Number(p.profitSharePercentage) / 100)).toLocaleString('en-IN')}
                                 </span>

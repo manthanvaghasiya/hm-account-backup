@@ -177,13 +177,13 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                         const isUchak = currentAccountState.type === 'UCHAK';
                         const isStaff = currentAccountState.type === 'STAFF';
 
-                        // Calculate firm perspective balance (+ = લેવાના / Receivable, - = દેવાના / Payable)
+                        // Calculate firm perspective balance (+ = Receivable, - = Payable)
                         const firmBal = (isMarketPlace || isUchak || isStaff) ? -rawBal : rawBal;
 
                         if (firmBal === 0) {
                           return (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                              <CheckCircle2 size={13} className="text-slate-500" /> Settled (ચૂકતે) • ₹0
+                              <CheckCircle2 size={13} className="text-slate-500" /> Settled • ₹0
                             </span>
                           );
                         }
@@ -192,7 +192,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                           return (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                              +₹{firmBal.toLocaleString('en-IN')} (Receivable / લેવાના છે)
+                              +₹{firmBal.toLocaleString('en-IN')} (Receivable)
                             </span>
                           );
                         }
@@ -200,7 +200,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                         return (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
                             <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                            -₹{Math.abs(firmBal).toLocaleString('en-IN')} (Payable / દેવાના છે)
+                            -₹{Math.abs(firmBal).toLocaleString('en-IN')} (Payable)
                           </span>
                         );
                       })()}
@@ -428,7 +428,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                                       {g.vehicle.make} {g.vehicle.model} ({g.vehicle.registration})
                                     </h4>
                                     <p className="m-0 text-xs font-medium text-teal-600 dark:text-teal-400 mt-0.5">
-                                      Share: {g.vehicle.profitSharePercentage}%
+                                      Share: {Number(g.vehicle.profitSharePercentage)}%
                                     </p>
                                   </div>
                                 </div>

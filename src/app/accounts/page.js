@@ -13,7 +13,6 @@ import EditProfitShareModal from './EditProfitShareModal';
 import EditAccountPhoneModal from './EditAccountPhoneModal';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 import CustomerAccountsSection from './CustomerAccountsSection';
-import MasterCapitalOverview from './MasterCapitalOverview';
 
 export default async function AccountsPage() {
   const session = await getSession();
@@ -53,18 +52,6 @@ export default async function AccountsPage() {
     salePrice: Number(v.salePrice || 0),
     updatedAt: v.updatedAt
   }));
-
-  const pendingPurchaseVehicles = await prisma.vehicle.findMany({
-    where: { purchasePendingBalance: { gt: 0 } },
-    select: {
-      id: true,
-      make: true,
-      model: true,
-      registration: true,
-      purchasePendingBalance: true,
-      payableAccountId: true
-    }
-  });
 
   const cashAccounts = accounts?.filter(a => a.type === 'CASH') || [];
   const bankAccounts = accounts?.filter(a => a.type === 'BANK') || [];
@@ -112,20 +99,6 @@ export default async function AccountsPage() {
 
       <div className="flex flex-col gap-6 md:gap-8">
           
-        {/* MASTER CAPITAL OVERVIEW BAR */}
-        <MasterCapitalOverview 
-          cashAccounts={cashAccounts}
-          bankAccounts={bankAccounts}
-          agentAccounts={agentAccounts}
-          customerAccounts={customerAccounts}
-          ughraniAccounts={ughraniAccounts}
-          staffAccounts={staffAccounts}
-          uchakAccounts={uchakAccounts}
-          partnerAccounts={partnerAccounts}
-          vehicles={vehicles}
-          purchasePendingVehicles={pendingPurchaseVehicles}
-        />
-
         {/* CASH DRAWERS */}
         <div className="flex flex-col w-full mb-2">
           <div className="flex items-center gap-2 mb-2.5 sm:mb-3">
@@ -185,9 +158,9 @@ export default async function AccountsPage() {
                 debitLabel="Settled / Received"
                 firmBalance={acc.currentBalance}
                 balanceLogic={(b) => {
-                  if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled (ચૂકતે)' };
-                  if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: '+ Receivable (લેવાના છે)' };
-                  return { color: 'text-rose-600 dark:text-rose-400', text: '- Payable (દેવાના છે)' };
+                  if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled' };
+                  if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: '+ Receivable' };
+                  return { color: 'text-rose-600 dark:text-rose-400', text: '- Payable' };
                 }}
               />
             ))}
@@ -224,9 +197,9 @@ export default async function AccountsPage() {
                 debitLabel="Upad Paid (Debit)"
                 firmBalance={-acc.currentBalance}
                 balanceLogic={(b) => {
-                  if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled (ચૂકતે)' };
-                  if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: '+ Advance Given (લેવાના છે)' };
-                  return { color: 'text-rose-600 dark:text-rose-400', text: '- Payable (દેવાના છે)' };
+                  if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled' };
+                  if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: '+ Advance Given' };
+                  return { color: 'text-rose-600 dark:text-rose-400', text: '- Payable' };
                 }}
               />
             ))}
@@ -281,7 +254,7 @@ export default async function AccountsPage() {
                        <div className="mt-auto pt-1">
                          <div className="flex justify-between items-center bg-white dark:bg-[#0b0f19] border border-slate-200/80 dark:border-slate-800/90 p-2 sm:p-2.5 rounded-lg gap-2 shadow-2xs">
                            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                             {firmStaffBal > 0 ? '+ Upad Taken (લેવાના છે)' : (firmStaffBal < 0 ? '- Salary Due (દેવાના છે)' : 'Settled (ચૂકતે)')}
+                             {firmStaffBal > 0 ? '+ Upad Taken' : (firmStaffBal < 0 ? '- Salary Due' : 'Settled')}
                            </span>
                            <span className={`text-base sm:text-lg font-black shrink-0 ${firmStaffBal > 0 ? 'text-emerald-600 dark:text-emerald-400' : (firmStaffBal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400')}`}>
                              {firmStaffBal === 0 ? '₹0' : `${firmStaffBal > 0 ? '+' : '-'}₹${Math.abs(firmStaffBal).toLocaleString('en-IN')}`}
@@ -315,9 +288,9 @@ export default async function AccountsPage() {
                   debitLabel="Advance Given"
                   firmBalance={-acc.currentBalance}
                   balanceLogic={(b) => {
-                    if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled (ચૂકતે)' };
-                    if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: '+ Receivable (લેવાના છે)' };
-                    return { color: 'text-rose-600 dark:text-rose-400', text: '- Payable (દેવાના છે)' };
+                    if (b === 0) return { color: 'text-slate-600 dark:text-slate-400', text: 'Settled' };
+                    if (b > 0) return { color: 'text-emerald-600 dark:text-emerald-400', text: '+ Receivable' };
+                    return { color: 'text-rose-600 dark:text-rose-400', text: '- Payable' };
                   }}
                 />
               ))}
@@ -492,14 +465,14 @@ function PartnerAccountCard({ account }) {
                     <span className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-slate-200 leading-tight group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors truncate">{car.make} {car.model}</span>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
                       {car.registration || 'Unregistered'} 
-                      <span className="text-teal-600 dark:text-teal-400 font-bold ml-1">({car.profitSharePercentage}%)</span>
+                      <span className="text-teal-600 dark:text-teal-400 font-bold ml-1">({Number(car.profitSharePercentage)}%)</span>
                     </span>
                   </div>
                   <div className="flex flex-col items-end z-10 shrink-0">
                     {car.status === 'SOLD' ? (
                       <>
                         <span className="text-[9px] bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 px-1.5 py-0.5 rounded font-bold uppercase tracking-widest mb-0.5">Sold</span>
-                        <span className="text-xs sm:text-[13px] font-black text-purple-700 dark:text-purple-300 leading-tight">Profit: ₹{Math.round(Number(car.profit || 0) * (car.profitSharePercentage / 100)).toLocaleString('en-IN')}</span>
+                        <span className="text-xs sm:text-[13px] font-black text-purple-700 dark:text-purple-300 leading-tight">Profit: ₹{Math.round(Number(car.profit || 0) * (Number(car.profitSharePercentage) / 100)).toLocaleString('en-IN')}</span>
                       </>
                     ) : (
                       <>

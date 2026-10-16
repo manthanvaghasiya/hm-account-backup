@@ -113,15 +113,16 @@ export default function Sidebar({ session, initialMonth }) {
   return (
     <>
       {/* Mobile Bottom Navigation */}
-      <div
-        className="md:hidden fixed bottom-0 left-0 right-0 z-50 px-4 pb-4 pointer-events-none"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
-      >
+      {/* Mobile Bottom Navigation (Edge-to-Edge Docked with Safe Area) */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 pointer-events-auto">
         {session?.role === 'STAFF' ? (
-          <nav className="bg-white/90 dark:bg-slate-950/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 w-full rounded-2xl h-[4.5rem] flex justify-around items-center shadow-[0_8px_30px_rgb(0,0,0,0.08)] pointer-events-auto px-2 relative">
+          <nav 
+            className="bg-white/95 dark:bg-slate-950/95 backdrop-blur-2xl border-t border-slate-200 dark:border-slate-800 w-full flex justify-around items-center shadow-[0_-4px_25px_rgba(0,0,0,0.06)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.45)] px-2 pt-2"
+            style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)' }}
+          >
             {[
-              { name: 'Daily', path: '/expenses', icon: <Receipt size={22} strokeWidth={2.5} /> },
-              { name: 'Ledger', path: '/staff-ledger', icon: <BookOpen size={22} strokeWidth={2.5} /> }
+              { name: 'Daily', path: '/expenses', icon: <Receipt size={20} strokeWidth={2.2} /> },
+              { name: 'Ledger', path: '/staff-ledger', icon: <BookOpen size={20} strokeWidth={2.2} /> }
             ].map(item => {
               const isActive = pathname === item.path;
               return (
@@ -129,43 +130,47 @@ export default function Sidebar({ session, initialMonth }) {
                   key={item.path}
                   href={item.path}
                   onClick={() => setIsExpanded(false)}
-                  className="flex flex-col items-center justify-center flex-1 h-full relative group gap-1"
+                  className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
                 >
-                  <div className={`transition-all duration-300 flex items-center justify-center rounded-xl p-2.5 ${isActive
-                      ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400'
-                      : 'text-slate-400 dark:text-slate-500 group-hover:bg-slate-50 dark:group-hover:bg-slate-900 group-hover:text-slate-600 dark:group-hover:text-slate-300'
+                  <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3.5 py-1 ${isActive
+                      ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
+                      : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
                     }`}>
                     {item.icon}
                   </div>
-                  <span className={`text-[11px] font-bold tracking-wide transition-all duration-300 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
+                  <span className={`text-[10px] font-bold tracking-wider uppercase transition-colors duration-200 ${isActive ? 'text-indigo-600 dark:text-indigo-400 font-extrabold' : 'text-slate-500 dark:text-slate-400'
                     }`}>
                     {item.name}
                   </span>
                 </Link>
-              )
+              );
             })}
 
             {/* Profile Button for Staff */}
             <button
+              type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="flex flex-col items-center justify-center flex-1 h-full relative group gap-1"
+              className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
             >
-              <div className={`transition-all duration-300 flex items-center justify-center rounded-xl p-2.5 ${isExpanded
-                  ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400'
-                  : 'text-slate-400 dark:text-slate-500 group-hover:bg-slate-50 dark:group-hover:bg-slate-900 group-hover:text-slate-600 dark:group-hover:text-slate-300'
+              <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3.5 py-1 ${isExpanded
+                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
+                  : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
                 }`}>
-                <div className="w-[22px] h-[22px] rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                <div className="w-[20px] h-[20px] rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-600 dark:text-slate-300">
                   {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
                 </div>
               </div>
-              <span className={`text-[11px] font-bold tracking-wide transition-all duration-300 ${isExpanded ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
+              <span className={`text-[10px] font-bold tracking-wider uppercase transition-colors duration-200 ${isExpanded ? 'text-indigo-600 dark:text-indigo-400 font-extrabold' : 'text-slate-500 dark:text-slate-400'
                 }`}>
                 Profile
               </span>
             </button>
           </nav>
         ) : (
-          <nav className="bg-slate-950/95 backdrop-blur-xl border border-slate-800 w-full rounded-[2rem] h-[4.25rem] flex justify-around items-center shadow-2xl shadow-slate-900/50 pointer-events-auto px-1 relative">
+          <nav 
+            className="bg-slate-950/95 dark:bg-slate-950/95 backdrop-blur-2xl border-t border-slate-800 w-full flex justify-around items-center shadow-[0_-8px_30px_rgba(0,0,0,0.5)] px-1 pt-2"
+            style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)' }}
+          >
             {allowedNavItems.slice(0, 4).map((item) => {
               const isActive = pathname === item.path;
               return (
@@ -173,15 +178,15 @@ export default function Sidebar({ session, initialMonth }) {
                   key={item.path}
                   href={item.path}
                   onClick={() => setIsExpanded(false)}
-                  className="flex flex-col items-center justify-center flex-1 h-full relative group"
+                  className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
                 >
-                  <div className={`absolute transition-all duration-300 flex items-center justify-center ${isActive
-                      ? '-top-6 w-14 h-14 bg-slate-950 rounded-full border-[6px] border-slate-50 dark:border-[#090d16] text-indigo-400 shadow-inner'
-                      : 'top-3 text-slate-400 group-hover:text-slate-300 w-8 h-8'
+                  <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 ${isActive
+                      ? 'bg-indigo-500/20 text-indigo-400'
+                      : 'text-slate-400 hover:text-slate-200'
                     }`}>
                     {item.icon}
                   </div>
-                  <span className={`absolute bottom-2.5 text-[9px] font-bold tracking-widest uppercase transition-all duration-300 ${isActive ? 'text-indigo-400' : 'text-slate-300'
+                  <span className={`text-[10px] font-bold tracking-wider uppercase transition-colors duration-200 ${isActive ? 'text-indigo-400 font-extrabold' : 'text-slate-400'
                     }`}>
                     {item.name.split(' ')[0]}
                   </span>
@@ -190,23 +195,27 @@ export default function Sidebar({ session, initialMonth }) {
             })}
 
             {/* 'More' Button for Mobile */}
-            {allowedNavItems.length > 4 && (
-              <button
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="flex flex-col items-center justify-center flex-1 h-full relative group"
-              >
-                <div className={`absolute transition-all duration-300 flex items-center justify-center ${isExpanded
-                    ? '-top-6 w-14 h-14 bg-slate-950 rounded-full border-[6px] border-slate-50 dark:border-[#090d16] text-indigo-400 shadow-inner'
-                    : 'top-3 text-slate-400 group-hover:text-slate-300 w-8 h-8'
-                  }`}>
-                  <Menu size={20} />
-                </div>
-                <span className={`absolute bottom-2.5 text-[9px] font-bold tracking-widest uppercase transition-all duration-300 ${isExpanded ? 'text-indigo-400' : 'text-slate-300'
-                  }`}>
-                  More
-                </span>
-              </button>
-            )}
+            {allowedNavItems.length > 4 && (() => {
+              const isMoreActive = isExpanded || allowedNavItems.slice(4).some(item => pathname === item.path);
+              return (
+                <button
+                  type="button"
+                  onClick={() => setIsExpanded(!isExpanded)}
+                  className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
+                >
+                  <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 ${isMoreActive
+                      ? 'bg-indigo-500/20 text-indigo-400'
+                      : 'text-slate-400 hover:text-slate-200'
+                    }`}>
+                    <Menu size={20} />
+                  </div>
+                  <span className={`text-[10px] font-bold tracking-wider uppercase transition-colors duration-200 ${isMoreActive ? 'text-indigo-400 font-extrabold' : 'text-slate-400'
+                    }`}>
+                    More
+                  </span>
+                </button>
+              );
+            })()}
           </nav>
         )}
       </div>

@@ -6,18 +6,21 @@ export default function ProfitCharts({ data }) {
   if (!data) return null;
 
   const chartData = [
-    { name: 'Gross Profit', value: data.totalGrossProfit || 0 },
-    { name: 'Office Expenses', value: data.totalOfficeExpenseAmount || 0 },
-    { name: 'Car Repairs', value: data.totalCarExpenseAmount || 0 },
-    { name: 'Net Profit', value: Math.abs(data.netProfit || 0), isNegative: data.netProfit < 0 }
+    { name: 'Gross Profit', value: data.totalGrossProfit || 0, color: '#10b981' },
+    { name: 'Office Expenses', value: data.totalOfficeExpenseAmount || 0, color: '#f43f5e' },
+    { name: 'Car Repairs', value: data.totalCarExpenseAmount || 0, color: '#f59e0b' },
   ];
 
-  // Colors for the slices
-  const COLORS = ['#10b981', '#f43f5e', '#f59e0b', '#6366f1'];
-  // If net profit is negative, we color it red instead of indigo
-  if (data.netProfit < 0) {
-    COLORS[3] = '#e11d48';
+  if ((data.totalPartnerDeductions || 0) > 0) {
+    chartData.push({ name: 'Partner Shares', value: data.totalPartnerDeductions, color: '#9333ea' });
   }
+
+  chartData.push({
+    name: 'Net Profit',
+    value: Math.abs(data.netProfit || 0),
+    isNegative: data.netProfit < 0,
+    color: data.netProfit < 0 ? '#e11d48' : '#6366f1'
+  });
 
   const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
@@ -74,7 +77,7 @@ export default function ProfitCharts({ data }) {
             {chartData.map((entry, index) => (
               <Cell 
                 key={`cell-${index}`} 
-                fill={COLORS[index % COLORS.length]} 
+                fill={entry.color} 
                 style={{ filter: 'drop-shadow(0px 4px 10px rgba(0,0,0,0.1))' }}
               />
             ))}

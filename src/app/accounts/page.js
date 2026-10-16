@@ -79,7 +79,7 @@ export default async function AccountsPage() {
             <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shadow-sm shrink-0">
               <Landmark size={18} className="md:w-5 md:h-5" />
             </div>
-            <h1 className="text-lg sm:text-xl md:text-3xl font-black tracking-tight text-slate-900 dark:text-white m-0">Master Capital Dashboard</h1>
+            <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 m-0">Master Capital Dashboard</h1>
           </div>
           <p className="text-[11px] sm:text-xs md:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium ml-0 md:ml-13 mt-1 md:mt-0">Manage Banks, Cash Drawers, Loan Agents, and Market Place.</p>
         </div>

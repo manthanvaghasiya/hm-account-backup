@@ -18,7 +18,7 @@ export default async function HistoryPage() {
 
   const { expenses } = await getAllExpenses(year, month);
   const { income } = await getAllIncome(year, month);
-  
+
   const accountsRaw = await prisma.account.findMany({
     orderBy: { type: 'asc' }
   });
@@ -27,7 +27,7 @@ export default async function HistoryPage() {
     openingBalance: Number(acc.openingBalance),
     profitShare: Number(acc.profitShare || 0)
   }));
-  
+
   const vehiclesRaw = await prisma.vehicle.findMany({
     where: { status: 'IN_STOCK' },
     orderBy: { createdAt: 'desc' },
@@ -58,7 +58,7 @@ export default async function HistoryPage() {
   });
 
   const soldVehiclesRaw = await prisma.vehicle.findMany({
-    where: { 
+    where: {
       status: 'SOLD',
       saleDate: {
         gte: new Date(year, month, 1),
@@ -82,7 +82,7 @@ export default async function HistoryPage() {
   const totalExpenses = expenses?.reduce((sum, exp) => {
     return sum + calculateCashBasisExpense(exp, accountsRaw);
   }, 0) || 0;
-  
+
   const rawOperatingIncome = income?.reduce((sum, inc) => {
     return sum + calculateCashBasisIncome(inc, accountsRaw);
   }, 0) || 0;
@@ -110,16 +110,16 @@ export default async function HistoryPage() {
             <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 text-indigo-600 rounded-lg flex items-center justify-center border border-indigo-100 shadow-2xs">
               <BookOpen size={16} className="md:w-5 md:h-5" />
             </div>
-            <h1 className="text-lg md:text-2xl font-black tracking-tight text-slate-900 m-0">Ledger History</h1>
+            <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 m-0">Ledger History</h1>
           </div>
           <p className="text-[11px] md:text-sm text-slate-500 m-0 font-medium ml-10 md:ml-13">Monthly cash & bank ledger movements</p>
         </div>
       </div>
 
       {/* Summary Cards and Transaction List are handled by the Client Component */}
-      <LedgerTabs 
-        income={income} 
-        expenses={expenses} 
+      <LedgerTabs
+        income={income}
+        expenses={expenses}
         totalIncome={totalIncome}
         totalExpenses={totalExpenses}
         accounts={accounts}

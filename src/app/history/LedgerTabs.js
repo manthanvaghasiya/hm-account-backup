@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Building2, Car, ArrowDownRight, ArrowUpRight, TrendingUp, Receipt, Wallet, BookOpen, Search, X, CheckCircle2, ChevronDown, Clock } from 'lucide-react';
+import { Building2, Car, ArrowDownRight, ArrowUpRight, TrendingUp, Receipt, Wallet, BookOpen, Search, X, CheckCircle2, ChevronDown, Clock, MessageSquare, Share2 } from 'lucide-react';
 import TransactionActions from '../expenses/TransactionActions';
 import TransactionDetailModal from '@/components/TransactionDetailModal';
 import { updateExpense, deleteExpense } from '@/actions/expenses';
+import { openWhatsAppQuery } from '@/lib/shareHelper';
 
 const formatDate = (dateVal) => {
   if (!dateVal) return '';
@@ -454,10 +455,23 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                                 </div>
                               </div>
                             </div>
-                            <div className="text-right shrink-0">
-                              <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${inc.isTransfer ? 'text-blue-600' : 'text-emerald-600'}`}>
-                                +₹{Number(inc.amount).toLocaleString('en-IN')}
-                              </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openWhatsAppQuery(inc, accounts);
+                                }}
+                                className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 active:scale-90 transition-all cursor-pointer"
+                                title="Share on WhatsApp"
+                              >
+                                <MessageSquare size={15} />
+                              </button>
+                              <div className="text-right shrink-0">
+                                <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${inc.isTransfer ? 'text-blue-600' : 'text-emerald-600'}`}>
+                                  +₹{Number(inc.amount).toLocaleString('en-IN')}
+                                </span>
+                              </div>
                             </div>
                           </div>
                         );
@@ -523,7 +537,18 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                         </span>
                       </td>
                       <td className="py-4 px-5 text-right">
-                        <div className="opacity-0 group-hover:opacity-100 transition-opacity flex justify-end">
+                        <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openWhatsAppQuery(inc, accounts);
+                            }}
+                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                            title="Share on WhatsApp"
+                          >
+                            <MessageSquare size={16} />
+                          </button>
                           <TransactionActions expense={inc} updateExpenseAction={updateExpense} deleteExpenseAction={deleteExpense} isRawTx={inc.isRawTx} hideDelete={false} accounts={accounts} vehicles={vehicles} />
                         </div>
                       </td>
@@ -632,10 +657,23 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                                 </div>
                               </div>
                             </div>
-                            <div className="text-right shrink-0">
-                              <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${exp.status === 'REJECTED' ? 'text-slate-400 line-through' : (exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600' : 'text-indigo-600')}`}>
-                                -₹{Number(exp.amount).toLocaleString('en-IN')}
-                              </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openWhatsAppQuery(exp, accounts);
+                                }}
+                                className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 active:scale-90 transition-all cursor-pointer"
+                                title="Share on WhatsApp"
+                              >
+                                <MessageSquare size={15} />
+                              </button>
+                              <div className="text-right shrink-0">
+                                <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${exp.status === 'REJECTED' ? 'text-slate-400 line-through' : (exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600' : 'text-indigo-600')}`}>
+                                  -₹{Number(exp.amount).toLocaleString('en-IN')}
+                                </span>
+                              </div>
                             </div>
                           </div>
                         );
@@ -704,7 +742,18 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                         </span>
                       </td>
                       <td className="py-4 px-5 text-right">
-                        <div className="opacity-0 group-hover:opacity-100 transition-opacity flex justify-end">
+                        <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openWhatsAppQuery(exp, accounts);
+                            }}
+                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                            title="Share on WhatsApp"
+                          >
+                            <MessageSquare size={16} />
+                          </button>
                           <TransactionActions expense={exp} updateExpenseAction={updateExpense} deleteExpenseAction={deleteExpense} isRawTx={exp.isRawTx} hideDelete={false} accounts={accounts} vehicles={vehicles} />
                         </div>
                       </td>

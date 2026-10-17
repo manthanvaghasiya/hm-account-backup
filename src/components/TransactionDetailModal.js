@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import TransactionReceiptModal from './TransactionReceiptModal';
+import { openWhatsAppQuery, shareTransactionNative } from '@/lib/shareHelper';
 
 export default function TransactionDetailModal({
   transaction,
@@ -135,12 +136,30 @@ export default function TransactionDetailModal({
               </span>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-700 transition-colors"
-          >
-            <X size={16} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => openWhatsAppQuery(transaction, accounts)}
+              className="w-8 h-8 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-600 flex items-center justify-center transition-colors cursor-pointer"
+              title="Share Query on WhatsApp"
+            >
+              <MessageSquare size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => shareTransactionNative(transaction, accounts, () => toast.success('Details copied to clipboard!'))}
+              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+              title="Share via device"
+            >
+              <Share2 size={15} />
+            </button>
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-700 transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         {/* Modal Body */}
@@ -169,6 +188,17 @@ export default function TransactionDetailModal({
                 </span>
               )}
             </div>
+
+            {/* Quick Action: Ask on WhatsApp */}
+            <button
+              type="button"
+              onClick={() => openWhatsAppQuery(transaction, accounts)}
+              className="mt-3.5 w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
+            >
+              <MessageSquare size={15} />
+              <span>Share on WhatsApp (Ask What This Is)</span>
+              <Share2 size={13} className="opacity-80 ml-auto" />
+            </button>
           </div>
 
           {/* Full Description Card */}
@@ -177,14 +207,26 @@ export default function TransactionDetailModal({
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                 <FileText size={12} /> Full Description
               </span>
-              <button
-                onClick={copyDescription}
-                className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors"
-                title="Copy text"
-              >
-                {copied ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
-                {copied ? 'Copied' : 'Copy'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openWhatsAppQuery(transaction, accounts)}
+                  className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded-md flex items-center gap-1 transition-colors cursor-pointer"
+                  title="Share on WhatsApp"
+                >
+                  <MessageSquare size={11} />
+                  <span>WhatsApp</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={copyDescription}
+                  className="text-[11px] font-semibold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 px-2 py-0.5 rounded-md flex items-center gap-1 transition-colors cursor-pointer"
+                  title="Copy text"
+                >
+                  {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                  <span>{copied ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
             </div>
             <p className="text-[14px] font-semibold text-slate-900 leading-snug break-words whitespace-pre-wrap select-text m-0">
               {transaction.description || 'No description provided'}
@@ -265,22 +307,40 @@ export default function TransactionDetailModal({
         </div>
 
         {/* Modal Actions Footer */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center gap-2">
+        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center gap-2 flex-wrap sm:flex-nowrap">
           <button
-            onClick={() => setShowReceipt(true)}
-            className="py-3 px-3.5 sm:px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 active:scale-[0.98] text-emerald-700 border border-emerald-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
-            title="Send SMS / WhatsApp Receipt"
+            type="button"
+            onClick={() => openWhatsAppQuery(transaction, accounts)}
+            className="py-3 px-3.5 sm:px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
+            title="Ask on WhatsApp: What is this entry for?"
           >
-            <MessageSquare size={15} />
-            <span className="hidden sm:inline">SMS Receipt</span>
+            <MessageSquare size={16} />
+            <span className="font-bold">WhatsApp</span>
           </button>
+          <button
+            type="button"
+            onClick={() => shareTransactionNative(transaction, accounts, () => toast.success('Details copied to clipboard!'))}
+            className="py-3 px-3 rounded-xl bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-700 border border-slate-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1 transition-all shadow-xs cursor-pointer"
+            title="Share Query via Device"
+          >
+            <Share2 size={15} />
+          </button>
+          {(transaction.customerMobile || transaction.account?.phone) && (
+            <button
+              onClick={() => setShowReceipt(true)}
+              className="py-3 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 active:scale-[0.98] text-emerald-700 border border-emerald-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1 transition-all shadow-xs cursor-pointer"
+              title="Send Voucher / SMS Receipt"
+            >
+              <FileText size={15} />
+            </button>
+          )}
           {onDelete && (
             <button
               onClick={() => {
                 onClose();
                 onDelete(transaction);
               }}
-              className="py-3 px-3.5 sm:px-4 rounded-xl bg-rose-50 hover:bg-rose-100 active:scale-[0.98] text-rose-600 border border-rose-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-xs"
+              className="py-3 px-3.5 sm:px-4 rounded-xl bg-rose-50 hover:bg-rose-100 active:scale-[0.98] text-rose-600 border border-rose-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
               title="Delete this transaction"
             >
               <Trash2 size={15} /> Delete
@@ -292,14 +352,14 @@ export default function TransactionDetailModal({
                 onClose();
                 onEdit(transaction);
               }}
-              className="flex-1 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 transition-all"
+              className="flex-1 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 transition-all cursor-pointer"
             >
               <Pencil size={15} /> Edit
             </button>
           )}
           <button
             onClick={onClose}
-            className="flex-1 py-3 px-4 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 active:scale-[0.98] text-slate-700 font-bold text-xs sm:text-sm transition-all"
+            className="flex-1 py-3 px-4 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 active:scale-[0.98] text-slate-700 font-bold text-xs sm:text-sm transition-all cursor-pointer"
           >
             Close
           </button>

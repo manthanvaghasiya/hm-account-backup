@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Receipt, Building2, Car, Wallet, Clock, ChevronRight } from 'lucide-react';
+import { Receipt, Building2, Car, Wallet, Clock, ChevronRight, MessageSquare, Share2 } from 'lucide-react';
 import TransactionActions from './TransactionActions';
 import TransactionDetailModal from '@/components/TransactionDetailModal';
+import { openWhatsAppQuery } from '@/lib/shareHelper';
 
 export default function DailyExpenseList({
   expenses = [],
@@ -124,20 +125,33 @@ export default function DailyExpenseList({
                       </div>
                     </div>
 
-                    <div className="flex flex-col items-end shrink-0 gap-0.5">
-                      <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${
-                        exp.expenseType === 'INCOME' ? 'text-emerald-600' :
-                        exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600' : 'text-indigo-600'
-                      }`}>
-                        {exp.expenseType === 'INCOME' ? '+' : '-'}₹{Number(exp.amount).toLocaleString('en-IN')}
-                      </span>
-                      {exp.status && exp.status !== 'APPROVED' && (
-                        <span className={`text-[8px] font-black uppercase px-1.5 py-0.2 rounded ${
-                          exp.status === 'PENDING' ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-red-50 text-red-600 border border-red-200'
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openWhatsAppQuery(exp, accounts);
+                        }}
+                        className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 active:scale-90 transition-all cursor-pointer"
+                        title="Share on WhatsApp"
+                      >
+                        <MessageSquare size={15} />
+                      </button>
+                      <div className="flex flex-col items-end gap-0.5">
+                        <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${
+                          exp.expenseType === 'INCOME' ? 'text-emerald-600' :
+                          exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600' : 'text-indigo-600'
                         }`}>
-                          {exp.status}
+                          {exp.expenseType === 'INCOME' ? '+' : '-'}₹{Number(exp.amount).toLocaleString('en-IN')}
                         </span>
-                      )}
+                        {exp.status && exp.status !== 'APPROVED' && (
+                          <span className={`text-[8px] font-black uppercase px-1.5 py-0.2 rounded ${
+                            exp.status === 'PENDING' ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-red-50 text-red-600 border border-red-200'
+                          }`}>
+                            {exp.status}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -208,19 +222,32 @@ export default function DailyExpenseList({
                         {exp.expenseType === 'INCOME' ? '+' : '-'}₹{Number(exp.amount).toLocaleString('en-IN')}
                       </div>
                     </td>
-                    <td className="py-4 px-5 text-right w-24">
-                      {isAdmin && (
-                        <div className="flex justify-end opacity-0 group-hover:opacity-100 transition-opacity">
-                          <TransactionActions
-                            expense={exp}
-                            deleteExpenseAction={deleteExpenseAction}
-                            updateExpenseAction={updateExpenseAction}
-                            isRawTx={exp.isRawTx}
-                            accounts={accounts || []}
-                            vehicles={vehicles || []}
-                          />
-                        </div>
-                      )}
+                    <td className="py-4 px-5 text-right w-32">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openWhatsAppQuery(exp, accounts);
+                          }}
+                          className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                          title="Share on WhatsApp"
+                        >
+                          <MessageSquare size={16} />
+                        </button>
+                        {isAdmin && (
+                          <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                            <TransactionActions
+                              expense={exp}
+                              deleteExpenseAction={deleteExpenseAction}
+                              updateExpenseAction={updateExpenseAction}
+                              isRawTx={exp.isRawTx}
+                              accounts={accounts || []}
+                              vehicles={vehicles || []}
+                            />
+                          </div>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

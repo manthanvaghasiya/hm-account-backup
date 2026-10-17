@@ -9,6 +9,7 @@ import toast from 'react-hot-toast';
 import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
 import EditAccountPhoneModal from './EditAccountPhoneModal';
+import { openWhatsAppQuery } from '@/lib/shareHelper';
 
 export default function AccountHistoryModal({ account, filterVehicle, children, ledgerAccounts = [] }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -440,6 +441,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                                       isCustomerAccount={isCustomerAccount}
                                       onDelete={handleDeleteTx}
                                       onSendReceipt={(tx) => setReceiptTx(tx)}
+                                      onShareWhatsApp={(tx) => openWhatsAppQuery(tx, modalLedgerAccounts)}
                                       className="border-b last:border-0 rounded-none border-slate-100 dark:border-slate-800 shadow-none"
                                     />
                                   ))}
@@ -462,6 +464,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                                       isCustomerAccount={isCustomerAccount}
                                       onDelete={handleDeleteTx}
                                       onSendReceipt={(tx) => setReceiptTx(tx)}
+                                      onShareWhatsApp={(tx) => openWhatsAppQuery(tx, modalLedgerAccounts)}
                                       className="border-b last:border-0 rounded-none border-slate-100 dark:border-slate-800 shadow-none"
                                     />
                                   ))}
@@ -554,7 +557,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
   );
 }
 
-function TransactionItem({ t, className = '', isCustomerAccount = false, onDelete, onSendReceipt }) {
+function TransactionItem({ t, className = '', isCustomerAccount = false, onDelete, onSendReceipt, onShareWhatsApp }) {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDelete = async (e) => {
@@ -628,6 +631,21 @@ function TransactionItem({ t, className = '', isCustomerAccount = false, onDelet
             )}
           </div>
 
+          {onShareWhatsApp && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onShareWhatsApp(t);
+              }}
+              title="Share Query on WhatsApp"
+              className="py-1 px-2 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 active:scale-95 rounded-lg transition-all border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 text-[11px] font-bold shadow-2xs cursor-pointer"
+            >
+              <MessageSquare size={13} className="text-emerald-600 dark:text-emerald-400" />
+              <span>WhatsApp</span>
+            </button>
+          )}
+
           {onSendReceipt && (
             <button
               type="button"
@@ -636,9 +654,9 @@ function TransactionItem({ t, className = '', isCustomerAccount = false, onDelet
                 onSendReceipt(t);
               }}
               title="Send SMS / WhatsApp Receipt"
-              className="py-1 px-2 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 active:scale-95 rounded-lg transition-all border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 text-[11px] font-bold shadow-2xs cursor-pointer"
+              className="py-1 px-2 text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 rounded-lg transition-all border border-slate-200 dark:border-slate-750 flex items-center gap-1 text-[11px] font-bold shadow-2xs cursor-pointer"
             >
-              <MessageSquare size={13} className="text-emerald-600 dark:text-emerald-400" />
+              <FileText size={13} className="text-slate-500" />
               <span>SMS</span>
             </button>
           )}

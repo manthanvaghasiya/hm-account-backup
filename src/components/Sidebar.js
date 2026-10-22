@@ -113,10 +113,10 @@ export default function Sidebar({ session, initialMonth }) {
   return (
     <>
       {/* Mobile Bottom Navigation (Edge-to-Edge Docked with Safe Area) */}
-      <div className={`md:hidden fixed bottom-0 left-0 right-0 z-50 w-full pointer-events-auto ${session?.role === 'STAFF' ? 'bg-white dark:bg-slate-950' : 'bg-slate-950 dark:bg-slate-950'}`}>
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 w-full pointer-events-auto bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl border-t border-slate-200/90 dark:border-slate-800/90 shadow-[0_-4px_25px_rgba(0,0,0,0.06)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.5)] transition-colors">
         {session?.role === 'STAFF' ? (
           <nav
-            className="w-full flex justify-around items-center border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-[0_-4px_25px_rgba(0,0,0,0.06)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.45)] px-2 pt-2.5"
+            className="w-full flex justify-around items-center px-2 pt-2.5"
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
           >
             {[
@@ -132,8 +132,8 @@ export default function Sidebar({ session, initialMonth }) {
                   className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
                 >
                   <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3.5 py-1 ${isActive
-                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
-                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 font-extrabold shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}>
                     {item.icon}
                   </div>
@@ -152,10 +152,10 @@ export default function Sidebar({ session, initialMonth }) {
               className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
             >
               <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3.5 py-1 ${isExpanded
-                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
-                : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 font-extrabold shadow-xs'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}>
-                <div className="w-[20px] h-[20px] rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                <div className="w-[20px] h-[20px] rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-700 dark:text-slate-300">
                   {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
                 </div>
               </div>
@@ -167,7 +167,7 @@ export default function Sidebar({ session, initialMonth }) {
           </nav>
         ) : (
           <nav
-            className="w-full flex justify-around items-center border-t border-slate-800/90 bg-slate-950 dark:bg-slate-950 shadow-[0_-8px_30px_rgba(0,0,0,0.5)] px-1 pt-2.5"
+            className="w-full flex justify-around items-center px-1 pt-2.5"
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
           >
             {allowedNavItems.slice(0, 4).map((item) => {
@@ -180,12 +180,12 @@ export default function Sidebar({ session, initialMonth }) {
                   className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
                 >
                   <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 ${isActive
-                    ? 'bg-indigo-500/20 text-indigo-400'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 font-extrabold shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}>
                     {item.icon}
                   </div>
-                  <span className={`text-[10px] font-bold tracking-wider uppercase transition-colors duration-200 ${isActive ? 'text-indigo-400 font-extrabold' : 'text-slate-400'
+                  <span className={`text-[10px] font-bold tracking-wider uppercase transition-colors duration-200 ${isActive ? 'text-indigo-600 dark:text-indigo-400 font-extrabold' : 'text-slate-500 dark:text-slate-400'
                     }`}>
                     {item.name.split(' ')[0]}
                   </span>
@@ -203,12 +203,12 @@ export default function Sidebar({ session, initialMonth }) {
                   className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
                 >
                   <div className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 ${isMoreActive
-                    ? 'bg-indigo-500/20 text-indigo-400'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 font-extrabold shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}>
                     <Menu size={20} />
                   </div>
-                  <span className={`text-[10px] font-bold tracking-wider uppercase transition-colors duration-200 ${isMoreActive ? 'text-indigo-400 font-extrabold' : 'text-slate-400'
+                  <span className={`text-[10px] font-bold tracking-wider uppercase transition-colors duration-200 ${isMoreActive ? 'text-indigo-600 dark:text-indigo-400 font-extrabold' : 'text-slate-500 dark:text-slate-400'
                     }`}>
                     More
                   </span>
@@ -221,55 +221,64 @@ export default function Sidebar({ session, initialMonth }) {
 
       {/* Mobile 'More' Sheet */}
       {isExpanded && (
-        <div className="md:hidden fixed inset-0 z-40 flex flex-col justify-end">
-          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onClick={() => setIsExpanded(false)} />
-          <div ref={mobileSheetRef} className="bg-slate-950 rounded-t-[2.5rem] p-6 pb-28 relative z-50 animate-in slide-in-from-bottom-full duration-300 shadow-2xl border-t border-slate-800 text-slate-300">
-            <div className="w-12 h-1.5 bg-slate-800 rounded-full mx-auto mb-6"></div>
+        <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
+          <div className="absolute inset-0 bg-slate-950/40 dark:bg-slate-950/70 backdrop-blur-sm transition-opacity" onClick={() => setIsExpanded(false)} />
+          <div ref={mobileSheetRef} className="bg-white dark:bg-slate-950 rounded-t-[2.5rem] p-6 pb-28 relative z-50 animate-in slide-in-from-bottom-full duration-300 shadow-2xl border-t border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 max-h-[85vh] overflow-y-auto">
+            <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-800 rounded-full mx-auto mb-6 shrink-0"></div>
 
-            <div className="flex items-center gap-4 mb-6 px-2">
-              <div className="w-12 h-12 rounded-full bg-slate-900 border border-slate-800 text-indigo-400 flex items-center justify-center font-bold text-lg">
-                {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
+            <div className="flex items-center justify-between mb-6 px-1">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-full bg-indigo-50 dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-base shadow-xs">
+                  {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 dark:text-white text-base m-0 leading-tight">{session?.name}</h3>
+                  <p className="text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-400 font-bold m-0 mt-0.5">{session?.role}</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-bold text-white text-lg m-0 leading-tight">{session?.name}</h3>
-                <p className="text-xs uppercase tracking-widest text-slate-500 font-bold m-0">{session?.role}</p>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsExpanded(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X size={16} />
+              </button>
             </div>
 
             <div className="flex flex-col gap-2">
-              {navItems.filter(item => !item.role || item.role === session?.role).slice(4).map((item) => (
+              {navItems.filter(item => !item.role || item.role === session?.role).slice(session?.role === 'STAFF' ? 2 : 4).map((item) => (
                 <Link
                   key={item.path}
                   href={item.path}
                   onClick={() => setIsExpanded(false)}
-                  className="flex items-center gap-4 p-4 rounded-2xl bg-slate-900 shadow-sm hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold transition-all active:scale-95"
+                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/80 shadow-xs hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-bold transition-all active:scale-[0.98]"
                 >
-                  <div className="p-2.5 bg-indigo-500/10 rounded-xl text-indigo-400">
+                  <div className="p-2 bg-indigo-50 dark:bg-indigo-500/10 rounded-xl text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-transparent">
                     {item.icon}
                   </div>
-                  {item.name}
-                  <ChevronRight size={18} className="ml-auto text-slate-600" />
+                  <span className="text-sm">{item.name}</span>
+                  <ChevronRight size={16} className="ml-auto text-slate-400 dark:text-slate-600" />
                 </Link>
               ))}
 
-              <div className="h-px bg-slate-800 my-3 mx-2"></div>
+              <div className="h-px bg-slate-200 dark:bg-slate-800 my-2 mx-1"></div>
 
               {/* Display Theme (Light / Dark) */}
               <div className="px-1 py-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Display Mode</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Display Theme</div>
                 <ThemeToggle isExpanded={true} />
               </div>
 
-              <div className="h-px bg-slate-800 my-3 mx-2"></div>
+              <div className="h-px bg-slate-200 dark:bg-slate-800 my-2 mx-1"></div>
 
               <GlobalMonthSelector isExpanded={true} currentDate={globalMonth} onChangeMonth={handleMonthChange} />
 
               <form action={logout} className="mt-2">
-                <button type="submit" className="w-full flex items-center gap-4 p-4 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold transition-all active:scale-95 border border-red-500/20">
-                  <div className="p-2.5 bg-transparent rounded-xl text-red-400">
-                    <LogOut size={20} />
+                <button type="submit" className="w-full flex items-center gap-3.5 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold transition-all active:scale-[0.98] border border-rose-200 dark:border-rose-500/20">
+                  <div className="p-2 bg-rose-100 dark:bg-transparent rounded-xl text-rose-600 dark:text-rose-400">
+                    <LogOut size={18} />
                   </div>
-                  Sign Out
+                  <span className="text-sm">Sign Out</span>
                 </button>
               </form>
             </div>

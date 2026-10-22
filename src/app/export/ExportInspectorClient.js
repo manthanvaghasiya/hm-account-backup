@@ -15,6 +15,7 @@ import { attachVehicleToExpense } from '@/actions/expenses';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import ThemeToggle from '@/components/ThemeToggle';
 
 export default function ExportInspectorClient({ initialData, initialStartDate, initialEndDate }) {
   const [startDate, setStartDate] = useState(initialStartDate);
@@ -519,35 +520,40 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:p-8 flex flex-col gap-4 sm:gap-6 text-slate-900 pb-44 md:pb-28">
+    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:p-8 flex flex-col gap-4 sm:gap-6 text-slate-900 dark:text-slate-100 pb-44 md:pb-28">
 
       {/* 1. TOP BREADCRUMB & EXECUTIVE HEADER */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4 border-b border-slate-200/80 pb-4 md:pb-5">
-        <div>
-          <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold text-slate-500 mb-1 flex-wrap">
-            <Link href="/users" className="hover:text-indigo-600 transition-colors flex items-center gap-1">
-              <ArrowLeft size={12} /> Back to Users
-            </Link>
-            <span>/</span>
-            <span className="text-slate-800 font-bold">Transaction Inspector</span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              Live Database
-            </span>
-          </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4 border-b border-slate-200/80 dark:border-slate-800 pb-4 md:pb-5">
+        <div className="flex items-center justify-between w-full md:w-auto">
+          <div>
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 flex-wrap">
+              <Link href="/users" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors flex items-center gap-1">
+                <ArrowLeft size={12} /> Back to Users
+              </Link>
+              <span>/</span>
+              <span className="text-slate-800 dark:text-slate-200 font-bold">Transaction Inspector</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[9px] font-black bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                Live Database
+              </span>
+            </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3.5">
-            <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-800 text-white flex items-center justify-center shadow-md shadow-indigo-600/20 border border-indigo-500/30 shrink-0">
-              <Eye size={18} className="sm:w-6 sm:h-6" />
+            <div className="flex items-center gap-2.5 sm:gap-3.5">
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-800 text-white flex items-center justify-center shadow-md shadow-indigo-600/20 border border-indigo-500/30 shrink-0">
+                <Eye size={18} className="sm:w-6 sm:h-6" />
+              </div>
+              <div>
+                <h1 className="text-lg sm:text-2xl md:text-3xl font-black tracking-tight text-slate-900 dark:text-slate-100 m-0 leading-tight">
+                  Transaction Inspector & Exporter
+                </h1>
+                <p className="text-[11px] sm:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium mt-0.5">
+                  Audit, inspect, and verify all live financial entries prior to export.
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-lg sm:text-2xl md:text-3xl font-black tracking-tight text-slate-900 m-0 leading-tight">
-                Transaction Inspector & Exporter
-              </h1>
-              <p className="text-[11px] sm:text-sm text-slate-500 m-0 font-medium mt-0.5">
-                Audit, inspect, and verify all live financial entries prior to export.
-              </p>
-            </div>
+          </div>
+          <div className="md:hidden shrink-0">
+            <ThemeToggle compact={true} />
           </div>
         </div>
 
@@ -557,7 +563,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             type="button"
             onClick={handlePrint}
             title="Print or Save as PDF"
-            className="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 sm:py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-2xs flex items-center justify-center gap-1.5 active:scale-98"
+            className="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 sm:py-2.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-2xs flex items-center justify-center gap-1.5 active:scale-98"
           >
             <Printer size={15} />
             <span>Print</span>
@@ -567,7 +573,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             type="button"
             onClick={handleExport}
             disabled={isExporting || !startDate || !endDate}
-            className="flex-1 sm:flex-none px-4 sm:px-5 py-2 sm:py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl font-bold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-1.5 active:scale-98"
+            className="flex-1 sm:flex-none px-4 sm:px-5 py-2 sm:py-2.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-1.5 active:scale-98"
           >
             {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
             <span>{isExporting ? 'Exporting...' : `Download ${format.toUpperCase()}`}</span>
@@ -576,7 +582,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
       </div>
 
       {/* 2. DATE FILTER & QUICK PRESETS BAR */}
-      <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-3.5 sm:p-5 md:p-6 shadow-sm">
+      <div className="bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-5 md:p-6 shadow-sm">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 items-end">
 
           {/* Start & End Date Pickers */}

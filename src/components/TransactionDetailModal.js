@@ -106,7 +106,7 @@ export default function TransactionDetailModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white rounded-t-[28px] sm:rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col max-h-[90vh] animate-in slide-in-from-bottom duration-300"
+        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh] animate-in slide-in-from-bottom duration-300"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile Drag Indicator */}
@@ -115,23 +115,23 @@ export default function TransactionDetailModal({
         </div>
 
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className={`w-8 h-8 rounded-full flex items-center justify-center ${isTransfer
-                ? 'bg-blue-50 text-blue-600 border border-blue-100'
+                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800'
                 : isIncome
-                  ? 'bg-emerald-50 text-emerald-600 border border-emerald-100'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800'
                   : isOffice
-                    ? 'bg-red-50 text-red-600 border border-red-100'
-                    : 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+                    ? 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-100 dark:border-red-800'
+                    : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800'
               }`}>
               {isTransfer ? <Wallet size={16} /> : isIncome ? <ArrowDownRight size={16} /> : isOffice ? <Building2 size={16} /> : <Car size={16} />}
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block leading-tight">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block leading-tight">
                 {isTransfer ? 'Internal Transfer' : isIncome ? 'Income Transaction' : isOffice ? 'Office Expense' : 'Car Expense'}
               </span>
-              <span className="text-sm font-black text-slate-800">
+              <span className="text-sm font-black text-slate-800 dark:text-slate-100">
                 Transaction Details
               </span>
             </div>
@@ -140,7 +140,7 @@ export default function TransactionDetailModal({
             <button
               type="button"
               onClick={() => openWhatsAppQuery(transaction, accounts)}
-              className="w-8 h-8 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-600 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer"
               title="Share Query on WhatsApp"
             >
               <MessageSquare size={15} />
@@ -148,14 +148,14 @@ export default function TransactionDetailModal({
             <button
               type="button"
               onClick={() => shareTransactionNative(transaction, accounts, () => toast.success('Details copied to clipboard!'))}
-              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer"
               title="Share via device"
             >
               <Share2 size={15} />
             </button>
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-700 transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
             >
               <X size={16} />
             </button>
@@ -166,24 +166,24 @@ export default function TransactionDetailModal({
         <div className="p-5 overflow-y-auto space-y-4">
           {/* Hero Amount */}
           <div className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center ${isTransfer
-              ? 'bg-blue-50/70 border border-blue-100'
+              ? 'bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40'
               : isIncome
-                ? 'bg-emerald-50/70 border border-emerald-100'
-                : 'bg-rose-50/70 border border-rose-100'
+                ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40'
+                : 'bg-rose-50/70 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/40'
             }`}>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1">
               {isTransfer ? 'Transferred Amount' : isIncome ? 'Total Received' : 'Total Amount Paid'}
             </span>
-            <div className={`text-3xl sm:text-4xl font-black tracking-tight ${isTransfer ? 'text-blue-600' : isIncome ? 'text-emerald-600' : 'text-rose-600'
+            <div className={`text-3xl sm:text-4xl font-black tracking-tight ${isTransfer ? 'text-blue-600 dark:text-blue-400' : isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
               }`}>
               {isIncome ? '+' : '-'}₹{Number(transaction.amount || 0).toLocaleString('en-IN')}
             </div>
             <div className="flex items-center gap-1.5 mt-2">
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white border border-slate-200/80 text-slate-700 shadow-2xs">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-300 shadow-2xs">
                 {transaction.status || 'APPROVED'}
               </span>
               {transaction.accountType && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white border border-slate-200/80 text-slate-500 shadow-2xs">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-500 dark:text-slate-400 shadow-2xs">
                   {transaction.accountType}
                 </span>
               )}
@@ -202,16 +202,16 @@ export default function TransactionDetailModal({
           </div>
 
           {/* Full Description Card */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 relative group">
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 relative group">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
                 <FileText size={12} /> Full Description
               </span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => openWhatsAppQuery(transaction, accounts)}
-                  className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded-md flex items-center gap-1 transition-colors cursor-pointer"
+                  className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-2 py-0.5 rounded-md flex items-center gap-1 transition-colors cursor-pointer"
                   title="Share on WhatsApp"
                 >
                   <MessageSquare size={11} />
@@ -220,7 +220,7 @@ export default function TransactionDetailModal({
                 <button
                   type="button"
                   onClick={copyDescription}
-                  className="text-[11px] font-semibold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 px-2 py-0.5 rounded-md flex items-center gap-1 transition-colors cursor-pointer"
+                  className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-md flex items-center gap-1 transition-colors cursor-pointer"
                   title="Copy text"
                 >
                   {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
@@ -228,7 +228,7 @@ export default function TransactionDetailModal({
                 </button>
               </div>
             </div>
-            <p className="text-[14px] font-semibold text-slate-900 leading-snug break-words whitespace-pre-wrap select-text m-0">
+            <p className="text-[14px] font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words whitespace-pre-wrap select-text m-0">
               {transaction.description || 'No description provided'}
             </p>
           </div>
@@ -236,48 +236,48 @@ export default function TransactionDetailModal({
           {/* Meta Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             {/* Date & Time */}
-            <div className="p-3 rounded-xl bg-white border border-slate-200 flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 shrink-0">
+            <div className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 shrink-0">
                 <Calendar size={16} />
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Date</span>
-                <span className="font-bold text-slate-800 text-[13px]">{formattedDate}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">Date</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100 text-[13px]">{formattedDate}</span>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-white border border-slate-200 flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 shrink-0">
+            <div className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 shrink-0">
                 <Clock size={16} />
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Entry Time (IST)</span>
-                <span className="font-bold text-slate-800 text-[13px]">{formattedTime || 'Standard Entry'}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">Entry Time (IST)</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100 text-[13px]">{formattedTime || 'Standard Entry'}</span>
               </div>
             </div>
 
             {/* Payment Source */}
-            <div className="p-3 rounded-xl bg-white border border-slate-200 flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 shrink-0">
+            <div className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 shrink-0">
                 <CreditCard size={16} />
               </div>
               <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Payment Source</span>
-                <span className="font-bold text-slate-800 text-[13px] truncate block">{sourceDisplay}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">Payment Source</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100 text-[13px] truncate block">{sourceDisplay}</span>
               </div>
             </div>
 
             {/* Transfer Details / Recipient */}
             {(transaction.transferDetails || transaction.recipient) && (
-              <div className="p-3 rounded-xl bg-white border border-slate-200 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                   <Wallet size={16} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
                     {transaction.transferDetails ? 'Transfer To' : 'Party / Recipient'}
                   </span>
-                  <span className="font-bold text-slate-800 text-[13px] truncate block">
+                  <span className="font-bold text-slate-800 dark:text-slate-100 text-[13px] truncate block">
                     {transaction.transferDetails || transaction.recipient}
                   </span>
                 </div>
@@ -287,19 +287,19 @@ export default function TransactionDetailModal({
 
           {/* Linked Vehicle Badge if available */}
           {transaction.vehicle && (
-            <div className="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-100 flex items-center justify-between">
+            <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
                   <Car size={16} />
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 block">Linked Vehicle Khata</span>
-                  <span className="font-bold text-slate-900 text-xs sm:text-sm">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block">Linked Vehicle Khata</span>
+                  <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">
                     {transaction.vehicle.make} {transaction.vehicle.model}
                   </span>
                 </div>
               </div>
-              <span className="text-[10px] font-black uppercase tracking-wider bg-white border border-indigo-200 text-indigo-700 px-2 py-0.5 rounded shadow-2xs">
+              <span className="text-[10px] font-black uppercase tracking-wider bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded shadow-2xs">
                 {(transaction.vehicle.registration || 'UNREGISTERED').toUpperCase()}
               </span>
             </div>
@@ -307,7 +307,7 @@ export default function TransactionDetailModal({
         </div>
 
         {/* Modal Actions Footer */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center gap-2 flex-wrap sm:flex-nowrap">
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 flex items-center gap-2 flex-wrap sm:flex-nowrap">
           <button
             type="button"
             onClick={() => openWhatsAppQuery(transaction, accounts)}
@@ -320,7 +320,7 @@ export default function TransactionDetailModal({
           <button
             type="button"
             onClick={() => shareTransactionNative(transaction, accounts, () => toast.success('Details copied to clipboard!'))}
-            className="py-3 px-3 rounded-xl bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-700 border border-slate-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1 transition-all shadow-xs cursor-pointer"
+            className="py-3 px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-[0.98] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs sm:text-sm flex items-center justify-center gap-1 transition-all shadow-xs cursor-pointer"
             title="Share Query via Device"
           >
             <Share2 size={15} />
@@ -328,7 +328,7 @@ export default function TransactionDetailModal({
           {(transaction.customerMobile || transaction.account?.phone) && (
             <button
               onClick={() => setShowReceipt(true)}
-              className="py-3 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 active:scale-[0.98] text-emerald-700 border border-emerald-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1 transition-all shadow-xs cursor-pointer"
+              className="py-3 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 active:scale-[0.98] text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-1 transition-all shadow-xs cursor-pointer"
               title="Send Voucher / SMS Receipt"
             >
               <FileText size={15} />
@@ -340,7 +340,7 @@ export default function TransactionDetailModal({
                 onClose();
                 onDelete(transaction);
               }}
-              className="py-3 px-3.5 sm:px-4 rounded-xl bg-rose-50 hover:bg-rose-100 active:scale-[0.98] text-rose-600 border border-rose-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+              className="py-3 px-3.5 sm:px-4 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 active:scale-[0.98] text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
               title="Delete this transaction"
             >
               <Trash2 size={15} /> Delete
@@ -359,7 +359,7 @@ export default function TransactionDetailModal({
           )}
           <button
             onClick={onClose}
-            className="flex-1 py-3 px-4 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 active:scale-[0.98] text-slate-700 font-bold text-xs sm:text-sm transition-all cursor-pointer"
+            className="flex-1 py-3 px-4 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 active:scale-[0.98] text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-sm transition-all cursor-pointer"
           >
             Close
           </button>

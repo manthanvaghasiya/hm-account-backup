@@ -125,35 +125,35 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                   return (
                     <div
                       key={car.id}
-                      className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-sm flex flex-col gap-1.5 interactive-card relative overflow-hidden"
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 shadow-sm flex flex-col gap-1.5 interactive-card relative overflow-hidden"
                     >
                       <div className="flex justify-between items-start" onClick={() => setSelectedCar(car)}>
                         <div className="w-full">
                           <div className="flex items-start justify-between">
-                            <h3 className="m-0 text-slate-900 font-bold text-[15px] tracking-tight flex items-center gap-1.5 flex-wrap leading-tight">
+                            <h3 className="m-0 text-slate-900 dark:text-slate-100 font-bold text-[15px] tracking-tight flex items-center gap-1.5 flex-wrap leading-tight">
                               {car.make} {car.model}
-                              {car.isLegacy && <span className="bg-amber-100 text-amber-700 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-amber-200">OLD</span>}
-                              {isBooked && <span className="bg-blue-100 text-blue-700 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-blue-200">BOOKED</span>}
+                              {car.isLegacy && <span className="bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-amber-200 dark:border-amber-800">OLD</span>}
+                              {isBooked && <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-blue-200 dark:border-blue-800">BOOKED</span>}
                             </h3>
                           </div>
                           <div className="flex items-center gap-1.5 mt-1">
-                            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 border border-slate-200 rounded-sm">
+                            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-sm">
                               {car.registration || 'UNREG'}
                             </span>
                             {(() => {
                               const docs = Array.isArray(car.receivedDocs) ? car.receivedDocs : [];
                               const total = 7;
                               if (docs.length === 0) {
-                                return <span className="text-[8px] bg-rose-50 text-rose-600 border border-rose-200 px-1 py-0.5 rounded font-bold uppercase tracking-wider shadow-sm">0/7 Docs</span>;
+                                return <span className="text-[8px] bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 px-1 py-0.5 rounded font-bold uppercase tracking-wider shadow-sm">0/7 Docs</span>;
                               }
                               if (docs.length === total) {
-                                return <span className="text-[8px] bg-emerald-50 text-emerald-600 border border-emerald-200 px-1 py-0.5 rounded font-bold uppercase tracking-wider shadow-sm">{total}/{total} Docs</span>;
+                                return <span className="text-[8px] bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 px-1 py-0.5 rounded font-bold uppercase tracking-wider shadow-sm">{total}/{total} Docs</span>;
                               }
-                              return <span className="text-[8px] bg-amber-50 text-amber-600 border border-amber-200 px-1 py-0.5 rounded font-bold uppercase tracking-wider shadow-sm">{docs.length}/{total} Docs</span>;
+                              return <span className="text-[8px] bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-900 px-1 py-0.5 rounded font-bold uppercase tracking-wider shadow-sm">{docs.length}/{total} Docs</span>;
                             })()}
-                            {car.partnerships && car.partnerships.length > 0 && <span className="text-[8px] uppercase tracking-wider bg-purple-100 text-purple-700 px-1 py-0.5 rounded font-bold">Partnered</span>}
+                            {car.partnerships && car.partnerships.length > 0 && <span className="text-[8px] uppercase tracking-wider bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-800 px-1 py-0.5 rounded font-bold">Partnered</span>}
                             {!car.isLegacy && daysInStock !== null && (
-                              <div className={`flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded ${daysInStock > 60 ? 'bg-red-100 text-red-700' : daysInStock > 30 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+                              <div className={`flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded ${daysInStock > 60 ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-400' : daysInStock > 30 ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400' : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
                                 }`}>
                                 <Clock size={8} /> {daysInStock}D
                               </div>
@@ -162,25 +162,25 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 pt-1.5 border-t border-slate-100 mt-0.5" onClick={() => setSelectedCar(car)}>
-                        <div className="col-span-2 bg-slate-50 rounded-lg p-1.5 border border-slate-100">
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 mt-0.5" onClick={() => setSelectedCar(car)}>
+                        <div className="col-span-2 bg-slate-50 dark:bg-slate-800/60 rounded-lg p-1.5 border border-slate-100 dark:border-slate-800">
                           <div className="flex justify-between items-end mb-1">
-                            <span className="text-[9px] uppercase font-bold text-slate-500">Cost Breakdown</span>
-                            <span className="font-black text-slate-900 text-[13px]">₹{car.totalCost.toLocaleString('en-IN')}</span>
+                            <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400">Cost Breakdown</span>
+                            <span className="font-black text-slate-900 dark:text-slate-100 text-[13px]">₹{car.totalCost.toLocaleString('en-IN')}</span>
                           </div>
-                          <div className="w-full h-1 bg-slate-200 rounded-full overflow-hidden flex">
-                            <div className="h-full bg-slate-400" style={{ width: `${purchPct}%` }}></div>
+                          <div className="w-full h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden flex">
+                            <div className="h-full bg-slate-400 dark:bg-slate-500" style={{ width: `${purchPct}%` }}></div>
                             <div className="h-full bg-red-400" style={{ width: `${repairPct}%` }}></div>
                           </div>
                           <div className="flex flex-col gap-0.5 mt-1">
                             <div className="flex justify-between">
-                              <span className="text-[8px] font-bold text-slate-400">Purch: ₹{car.purchasePrice.toLocaleString('en-IN')}</span>
+                              <span className="text-[8px] font-bold text-slate-400 dark:text-slate-500">Purch: ₹{car.purchasePrice.toLocaleString('en-IN')}</span>
                               {car.totalExpenses > 0 && <span className="text-[8px] font-bold text-red-400">Repairs: +₹{car.totalExpenses.toLocaleString('en-IN')}</span>}
                             </div>
                             {partnerInvestment > 0 && (
-                              <div className="flex justify-start gap-3 border-t border-slate-100 pt-0.5 mt-0.5">
-                                <span className="text-[8px] font-medium text-slate-400">Firm: ₹{firmInvestment.toLocaleString('en-IN')}</span>
-                                <span className="text-[8px] font-medium text-purple-500">Partner: ₹{partnerInvestment.toLocaleString('en-IN')}</span>
+                              <div className="flex justify-start gap-3 border-t border-slate-100 dark:border-slate-700/60 pt-0.5 mt-0.5">
+                                <span className="text-[8px] font-medium text-slate-400 dark:text-slate-500">Firm: ₹{firmInvestment.toLocaleString('en-IN')}</span>
+                                <span className="text-[8px] font-medium text-purple-500 dark:text-purple-400">Partner: ₹{partnerInvestment.toLocaleString('en-IN')}</span>
                               </div>
                             )}
                           </div>
@@ -188,17 +188,17 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
 
                         {(hasFirmPending || hasPartnerPending) && (
                           <div>
-                            <span className="text-[9px] uppercase font-bold text-slate-400 block mb-0.5">Pending</span>
+                            <span className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 block mb-0.5">Pending</span>
                             {hasFirmPending && (
-                              <div className="font-bold text-amber-600 text-[11px] flex items-center justify-start gap-1 leading-tight">
+                              <div className="font-bold text-amber-600 dark:text-amber-400 text-[11px] flex items-center justify-start gap-1 leading-tight">
                                 ₹{car.purchasePendingBalance.toLocaleString('en-IN')}
-                                <span className="text-[8px] text-amber-600/70 uppercase">Firm</span>
+                                <span className="text-[8px] text-amber-600/70 dark:text-amber-400/70 uppercase">Firm</span>
                               </div>
                             )}
                             {hasPartnerPending && (
-                              <div className="font-bold text-purple-600 text-[11px] flex items-center justify-start gap-1 leading-tight mt-0.5">
+                              <div className="font-bold text-purple-600 dark:text-purple-400 text-[11px] flex items-center justify-start gap-1 leading-tight mt-0.5">
                                 ₹{partnerPending.toLocaleString('en-IN')}
-                                <span className="text-[8px] text-purple-600/70 uppercase">Ptr</span>
+                                <span className="text-[8px] text-purple-600/70 dark:text-purple-400/70 uppercase">Ptr</span>
                               </div>
                             )}
                           </div>
@@ -215,13 +215,13 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50/80 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Vehicle Info</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider">Age</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Purchase Price</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Repairs</th>
-                      <th className="py-4 px-6 text-xs font-bold text-amber-700 uppercase tracking-wider text-right">Pending Pay</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Document</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 uppercase tracking-wider text-right rounded-tr-lg">Total Cost</th>
+                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">Vehicle Info</th>
+                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Age</th>
+                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Purchase Price</th>
+                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Repairs</th>
+                      <th className="py-4 px-6 text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider text-right">Pending Pay</th>
+                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Document</th>
+                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right rounded-tr-lg">Total Cost</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -244,19 +244,19 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                         <tr
                           key={car.id}
                           onClick={() => setSelectedCar(car)}
-                          className="hover:bg-slate-50/50 transition-colors cursor-pointer group"
+                          className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
                         >
                           <td className="py-4 px-6">
                             <div className="flex items-center gap-2 mb-1">
-                              <h3 className="m-0 text-slate-900 font-bold text-base tracking-tight">
+                              <h3 className="m-0 text-slate-900 dark:text-slate-100 font-bold text-base tracking-tight">
                                 {car.make} {car.model}
                               </h3>
-                              {car.isLegacy && <span className="bg-amber-100 text-amber-700 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-amber-200">OLD</span>}
-                              {isBooked && <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-blue-200">BOOKED</span>}
-                              {car.partnerships && car.partnerships.length > 0 && <span className="text-[9px] uppercase tracking-wider bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-bold">Partnered</span>}
+                              {car.isLegacy && <span className="bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-amber-200 dark:border-amber-800">OLD</span>}
+                              {isBooked && <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-blue-200 dark:border-blue-800">BOOKED</span>}
+                              {car.partnerships && car.partnerships.length > 0 && <span className="text-[9px] uppercase tracking-wider bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400 px-1.5 py-0.5 rounded font-bold border border-purple-200 dark:border-purple-800">Partnered</span>}
                             </div>
                             <div className="flex items-center gap-2 mt-1">
-                              <span className="text-[11px] bg-white border border-slate-200 px-2 py-0.5 rounded font-bold text-slate-500 uppercase tracking-widest shadow-sm">
+                              <span className="text-[11px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest shadow-sm">
                                 {car.registration || 'UNREGISTERED'}
                               </span>
                             </div>
@@ -334,10 +334,10 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
 
       {/* SOLD HISTORY SECTION (Rendered at bottom only on ALL filter) */}
       {statusFilter === 'ALL' && (
-        <div className="md:bg-white md:border md:border-slate-200 md:rounded-xl md:shadow-sm overflow-hidden flex flex-col mt-4 md:mt-0">
-          <div className="px-2 md:px-6 py-3 md:py-5 md:border-b border-slate-100 md:bg-slate-50/50 flex items-center gap-2 mb-2 md:mb-0">
-            <History size={18} className="text-slate-600" />
-            <h2 className="m-0 text-slate-900 text-base md:text-lg font-bold">Recent Sales</h2>
+        <div className="md:bg-white md:dark:bg-slate-900 md:border md:border-slate-200 md:dark:border-slate-800 md:rounded-xl md:shadow-sm overflow-hidden flex flex-col mt-4 md:mt-0">
+          <div className="px-2 md:px-6 py-3 md:py-5 md:border-b border-slate-100 md:dark:border-slate-800 md:bg-slate-50/50 md:dark:bg-slate-900/50 flex items-center gap-2 mb-2 md:mb-0">
+            <History size={18} className="text-slate-600 dark:text-slate-400" />
+            <h2 className="m-0 text-slate-900 dark:text-slate-100 text-base md:text-lg font-bold">Recent Sales</h2>
           </div>
 
           <div className="p-0">

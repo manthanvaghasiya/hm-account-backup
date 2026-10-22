@@ -58,21 +58,21 @@ export default function AddAccountModal() {
       </button>
 
       {isOpen && mounted && createPortal(
-        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
-          <div className="bg-white rounded-t-3xl md:rounded-xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:zoom-in-95 duration-200">
+          <div className="bg-white dark:bg-slate-900 border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:zoom-in-95 duration-200">
             {/* Mobile Drag Handle */}
-            <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 shrink-0">
+            <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 dark:bg-slate-900 shrink-0">
               <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
             </div>
-            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between shrink-0">
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
-                <PlusCircle size={18} className="text-indigo-600" />
-                <h2 className="text-lg font-bold text-slate-900 m-0">Add New Account</h2>
+                <PlusCircle size={18} className="text-indigo-600 dark:text-indigo-400" />
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 m-0">Add New Account</h2>
               </div>
               <button 
                 onClick={() => setIsOpen(false)}
-                className="text-slate-400 hover:text-slate-700 bg-transparent border-none cursor-pointer p-1 rounded-md hover:bg-slate-200 transition-colors"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 bg-transparent border-none cursor-pointer p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
               >
                 <X size={20} />
               </button>
@@ -80,14 +80,14 @@ export default function AddAccountModal() {
             
             <form action={handleSubmit} className="overflow-y-auto p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5">
               
-              <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 flex flex-col gap-4">
+              <div className="bg-slate-50/50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col gap-4">
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5 block">Account Name</label>
-                  <input type="text" name="name" placeholder='e.g. "Main Drawer", "HDFC"' required className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white transition-all" />
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">Account Name</label>
+                  <input type="text" name="name" placeholder='e.g. "Main Drawer", "HDFC"' required className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-900 dark:text-slate-100 text-[15px] font-bold outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-700 transition-all" />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5 block">Account Type</label>
-                  <select name="type" required value={accountType} onChange={(e) => setAccountType(e.target.value)} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white transition-all cursor-pointer">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">Account Type</label>
+                  <select name="type" required value={accountType} onChange={(e) => setAccountType(e.target.value)} className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-900 dark:text-slate-100 text-[15px] font-bold outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-700 transition-all cursor-pointer">
                     <option value="CASH">Cash Drawer</option>
                     <option value="BANK">Bank Account / UPI</option>
                     <option value="DSA_AGENT">Loan Agent</option>
@@ -100,15 +100,15 @@ export default function AddAccountModal() {
 
                 {accountType === 'DSA_AGENT' && (
                   <div className="animate-in fade-in slide-in-from-top-2 duration-200">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-purple-700 mb-1.5 flex items-center justify-between">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 mb-1.5 flex items-center justify-between">
                       <span>Agent Mobile Number (WhatsApp / SMS)</span>
-                      <span className="text-[10px] text-purple-600 font-bold">For Confirmation SMS</span>
+                      <span className="text-[10px] text-purple-600 dark:text-purple-400 font-bold">For Confirmation SMS</span>
                     </label>
                     <input 
                       type="tel" 
                       name="phone" 
                       placeholder="e.g. 9876543210" 
-                      className="w-full p-4 rounded-xl border border-purple-100 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-950 text-[15px] font-bold outline-none focus:ring-4 focus:ring-purple-500/15 focus:border-purple-500 transition-all placeholder:text-purple-300" 
+                      className="w-full p-4 rounded-xl border border-purple-100 dark:border-purple-900/60 bg-white dark:bg-slate-800 shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-950 dark:text-purple-200 text-[15px] font-bold outline-none focus:ring-4 focus:ring-purple-500/15 focus:border-purple-500 transition-all placeholder:text-purple-300 dark:placeholder:text-purple-500" 
                     />
                   </div>
                 )}
@@ -116,32 +116,32 @@ export default function AddAccountModal() {
                 {['CASH', 'BANK', 'DSA_AGENT'].includes(accountType) && (
                   <>
                     <div className="animate-in fade-in slide-in-from-top-2 duration-200">
-                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5 block">Opening Account Date</label>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">Opening Account Date</label>
                       <input 
                         type="date" 
                         name="openingDate" 
                         defaultValue={new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]} 
                         required 
-                        className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white transition-all cursor-pointer" 
+                        className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-900 dark:text-slate-100 text-[15px] font-bold outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-700 transition-all cursor-pointer" 
                       />
                     </div>
 
                     <div className="animate-in fade-in slide-in-from-top-2 duration-200">
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 block">Opening Balance (₹)</label>
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 block">Opening Balance (₹)</label>
                         {accountType === 'DSA_AGENT' && (
-                          <div className="flex bg-slate-100 rounded-lg p-0.5">
+                          <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 border border-transparent dark:border-slate-700">
                             <button
                               type="button"
                               onClick={() => setBalanceSign('POSITIVE')}
-                              className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${balanceSign === 'POSITIVE' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                              className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${balanceSign === 'POSITIVE' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}
                             >
                               + Receivable
                             </button>
                             <button
                               type="button"
                               onClick={() => setBalanceSign('NEGATIVE')}
-                              className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${balanceSign === 'NEGATIVE' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                              className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${balanceSign === 'NEGATIVE' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}
                             >
                               - Payable
                             </button>
@@ -153,10 +153,10 @@ export default function AddAccountModal() {
                         step="0.01" 
                         defaultValue="0" 
                         onChange={(val) => setRawOpeningBalance(val || '0')}
-                        className={`w-full p-4 rounded-xl border bg-white shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] text-[16px] font-black outline-none focus:ring-4 transition-all ${
+                        className={`w-full p-4 rounded-xl border bg-white dark:bg-slate-800 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] text-[16px] font-black outline-none focus:ring-4 transition-all ${
                           accountType === 'DSA_AGENT' && balanceSign === 'NEGATIVE' 
-                            ? 'border-rose-100 text-rose-950 focus:ring-rose-500/20 focus:border-rose-500 placeholder:text-rose-200'
-                            : 'border-indigo-100 text-indigo-950 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-indigo-200' 
+                            ? 'border-rose-100 dark:border-rose-900/60 text-rose-950 dark:text-rose-300 focus:ring-rose-500/20 focus:border-rose-500 placeholder:text-rose-200'
+                            : 'border-indigo-100 dark:border-indigo-900/60 text-indigo-950 dark:text-indigo-300 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-indigo-200' 
                         }`} 
                       />
                       <input type="hidden" name="openingBalance" value={accountType === 'DSA_AGENT' && balanceSign === 'NEGATIVE' && Number(rawOpeningBalance) > 0 ? `-${rawOpeningBalance}` : rawOpeningBalance} />
@@ -166,8 +166,8 @@ export default function AddAccountModal() {
 
                 {accountType === 'BUSINESS_PARTNER' && (
                   <div className="animate-in fade-in slide-in-from-top-2 duration-200">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5 block">Firm Profit Share Percentage (%)</label>
-                    <input type="number" name="profitShare" step="0.01" min="0" max="100" defaultValue="0" required className="w-full p-4 rounded-xl border border-emerald-100 bg-white shadow-[0_2px_10px_-4px_rgba(16,185,129,0.15)] text-emerald-950 text-[16px] font-black outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-emerald-200" />
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1.5 block">Firm Profit Share Percentage (%)</label>
+                    <input type="number" name="profitShare" step="0.01" min="0" max="100" defaultValue="0" required className="w-full p-4 rounded-xl border border-emerald-100 dark:border-emerald-900/60 bg-white dark:bg-slate-800 shadow-[0_2px_10px_-4px_rgba(16,185,129,0.15)] text-emerald-950 dark:text-emerald-200 text-[16px] font-black outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-emerald-200" />
                   </div>
                 )}
               </div>
@@ -176,7 +176,7 @@ export default function AddAccountModal() {
                 <button 
                   type="button" 
                   onClick={() => setIsOpen(false)}
-                  className="w-full sm:w-auto px-6 py-4 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition-colors text-[15px]"
+                  className="w-full sm:w-auto px-6 py-4 rounded-xl font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-[15px]"
                 >
                   Cancel
                 </button>

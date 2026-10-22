@@ -48,27 +48,27 @@ export default function GlobalMonthSelector({ isExpanded, currentDate, onChangeM
   }
 
   return (
-    <div suppressHydrationWarning className="mt-4 pt-4 border-t border-slate-800 px-3">
+    <div suppressHydrationWarning className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 px-1">
       <div className="flex items-center justify-between mb-2">
-        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Global Month</div>
+        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Global Month</div>
         {!isPresentMonth && (
           <button 
             type="button"
             onClick={handleResetToPresent}
-            className="text-[10px] font-bold text-amber-400 hover:text-amber-300 transition-colors bg-amber-400/10 px-1.5 py-0.5 rounded border border-amber-400/20"
+            className="text-[10px] font-bold text-amber-500 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300 transition-colors bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20"
           >
             Today
           </button>
         )}
       </div>
-      <div className="flex items-center justify-between bg-slate-900 rounded-lg p-1 border border-slate-800">
-        <button onClick={handlePrevMonth} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md transition-colors" title="Previous Month">
+      <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-900 rounded-xl p-1 border border-slate-200 dark:border-slate-800">
+        <button onClick={handlePrevMonth} className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer" title="Previous Month">
           <ChevronLeft size={16} />
         </button>
-        <span suppressHydrationWarning className={`text-xs font-bold uppercase tracking-wider ${isPresentMonth ? 'text-slate-300' : 'text-amber-300'}`}>
+        <span suppressHydrationWarning className={`text-xs font-black uppercase tracking-wider ${isPresentMonth ? 'text-slate-800 dark:text-slate-200' : 'text-amber-600 dark:text-amber-300'}`}>
           {monthName}
         </span>
-        <button onClick={handleNextMonth} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md transition-colors" title="Next Month">
+        <button onClick={handleNextMonth} className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer" title="Next Month">
           <ChevronRight size={16} />
         </button>
       </div>

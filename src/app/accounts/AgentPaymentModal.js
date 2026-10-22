@@ -200,28 +200,28 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
       {mounted && isOpen && createPortal(
         <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
-          <div className="bg-white rounded-t-3xl md:rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300 max-h-[92vh]">
+          <div className="bg-white dark:bg-[#101726] border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300 max-h-[92vh]">
             
             {/* Mobile Drag Handle */}
-            <div className="md:hidden flex justify-center pt-3 pb-1 bg-slate-50">
-              <div className="w-12 h-1.5 bg-slate-200 rounded-full"></div>
+            <div className="md:hidden flex justify-center pt-3 pb-1 bg-slate-50 dark:bg-slate-900">
+              <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
             </div>
             
             {/* Header */}
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between sticky top-0 z-10">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between sticky top-0 z-10">
               <div>
                 <div className="flex items-center gap-2">
-                  <ArrowDownRight size={18} className="text-purple-600" />
-                  <h2 className="text-lg font-bold text-slate-900 m-0">Receive Payment</h2>
+                  <ArrowDownRight size={18} className="text-purple-600 dark:text-purple-400" />
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white m-0">Receive Payment</h2>
                 </div>
-                <p className="text-[11px] text-slate-500 m-0 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 m-0 mt-0.5">
                   Record car balance recovery or loan payments into Cash / Bank
                 </p>
               </div>
               <button 
                 type="button"
                 onClick={() => { setIsOpen(false); handleResetForm(); }}
-                className="text-slate-400 hover:text-slate-700 bg-transparent border-none cursor-pointer p-1.5 rounded-full hover:bg-slate-200 transition-colors"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 bg-transparent border-none cursor-pointer p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
               >
                 <X size={20} />
               </button>
@@ -230,7 +230,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
             {/* Form */}
             <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4 overflow-y-auto max-h-[82vh]">
               {error && (
-                <div className="bg-red-50 text-red-600 border border-red-200 p-3 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2">
+                <div className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 p-3 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2">
                   <AlertCircle size={16} className="shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -238,17 +238,17 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
 
               {/* Source Mode Toggle: Direct Customer vs Loan Agent/Party */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Payment Received From
                 </label>
-                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
                   <button
                     type="button"
                     onClick={() => setPaymentSource('CUSTOMER')}
                     className={`py-2 px-3 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 ${
                       paymentSource === 'CUSTOMER'
                         ? 'bg-purple-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     <User size={14} />
@@ -260,7 +260,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                     className={`py-2 px-3 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 ${
                       paymentSource === 'ACCOUNT'
                         ? 'bg-purple-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     <Building2 size={14} />
@@ -272,8 +272,8 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
               {/* Vehicle Selection (Optional) */}
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    Select Sold Vehicle <span className="text-slate-400 font-normal lowercase">(optional reference)</span>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Select Sold Vehicle <span className="text-slate-400 dark:text-slate-500 font-normal lowercase">(optional reference)</span>
                   </label>
                   {selectedVehicleId && (
                     <button
@@ -290,7 +290,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                   value={selectedVehicleId}
                   onChange={handleVehicleSelect}
                   placeholder="Search sold car (make, model, or number)..."
-                  className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-xs font-bold outline-none focus:ring-3 focus:ring-purple-500/15 focus:border-purple-500 transition-all"
+                  className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-bold outline-none focus:ring-3 focus:ring-purple-500/15 focus:border-purple-500 transition-all"
                 />
 
                 {/* Selected Vehicle Info Card */}
@@ -307,23 +307,23 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                         </span>
                       </div>
                       {selectedVehicle.salePendingBalance > 0 ? (
-                        <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
+                        <span className="text-[10px] font-black text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-300 dark:border-amber-800/60">
                           Pending: ₹{selectedVehicle.salePendingBalance.toLocaleString('en-IN')}
                         </span>
                       ) : (
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
                           Sold Car
                         </span>
                       )}
                     </div>
 
-                    <div className="text-[11px] text-slate-600 flex items-center justify-between mt-0.5">
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between mt-0.5">
                       <span>Buyer: <strong>{selectedVehicle.customerName || 'Direct Customer'}</strong></span>
                       {selectedVehicle.salePendingBalance > 0 && (
                         <button
                           type="button"
                           onClick={() => setAmount(formatIndianNumber(selectedVehicle.salePendingBalance.toString()))}
-                          className="text-[10px] font-bold text-indigo-700 hover:text-indigo-900 underline"
+                          className="text-[10px] font-bold text-indigo-700 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 underline"
                         >
                           Auto-fill Full Pending
                         </button>
@@ -335,9 +335,9 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
 
               {/* Conditional Inputs based on Source Mode */}
               {paymentSource === 'CUSTOMER' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-purple-50/40 p-3.5 rounded-xl border border-purple-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-purple-50/40 dark:bg-purple-950/20 p-3.5 rounded-xl border border-purple-100 dark:border-purple-900/50">
                   <div className="flex flex-col gap-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-purple-900">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-purple-900 dark:text-purple-300">
                       Customer Name *
                     </label>
                     <div className="relative">
@@ -351,13 +351,13 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
                         placeholder="e.g. Ramji"
-                        className="w-full pl-9 p-2.5 rounded-lg border border-purple-200 bg-white text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 capitalize"
+                        className="w-full pl-9 p-2.5 rounded-lg border border-purple-200 dark:border-purple-800/60 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 capitalize"
                       />
                     </div>
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Mobile Number
                     </label>
                     <div className="relative">
@@ -370,15 +370,15 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                         value={customerMobile}
                         onChange={(e) => setCustomerMobile(e.target.value)}
                         placeholder="Optional"
-                        className="w-full pl-9 p-2.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                        className="w-full pl-9 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
                       />
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col gap-2 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <div className="flex flex-col gap-2 bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                       Select Person / Party Account *
                     </label>
                     <select 
@@ -393,7 +393,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                           setCustomerMobile(matched.phone);
                         }
                       }}
-                      className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 cursor-pointer"
+                      className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-bold outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 cursor-pointer"
                     >
                       <option value="">Select Account...</option>
                       {agentAccounts.map(acc => (
@@ -404,9 +404,9 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
 
                   {selectedAgentId && (
                     <div className="flex flex-col gap-1 mt-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 flex items-center justify-between">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 flex items-center justify-between">
                         <span>Mobile Number (for SMS / WhatsApp)</span>
-                        <span className="text-[9px] text-purple-600 font-bold">Auto-fills Receipt</span>
+                        <span className="text-[9px] text-purple-600 dark:text-purple-400 font-bold">Auto-fills Receipt</span>
                       </label>
                       <div className="relative">
                         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -418,7 +418,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                           value={customerMobile}
                           onChange={(e) => setCustomerMobile(e.target.value)}
                           placeholder="Enter mobile for SMS receipt"
-                          className="w-full pl-9 p-2.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                          className="w-full pl-9 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
                         />
                       </div>
                     </div>
@@ -428,7 +428,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
 
               {/* Deposit Destination: Cash vs Bank */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Deposit Into</label>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Deposit Into</label>
                 <div className="flex gap-2">
                   <button 
                     type="button" 
@@ -436,7 +436,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                     className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-all ${
                       depositMode === 'CASH' 
                         ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' 
-                        : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
                     💵 Cash Drawer
@@ -447,7 +447,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                     className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-all ${
                       depositMode === 'BANK' 
                         ? 'bg-blue-600 text-white border-blue-600 shadow-sm' 
-                        : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
                     🏦 Bank Account
@@ -455,8 +455,8 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                 </div>
 
                 {depositMode === 'CASH' ? (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-1.5 mt-1">
-                    <CheckCircle2 size={14} className="text-emerald-600" />
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 mt-1">
+                    <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
                     <span>Cash Drawer (Auto-selected)</span>
                   </div>
                 ) : (
@@ -464,7 +464,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                     value={bankAccountId}
                     onChange={(e) => setBankAccountId(e.target.value)}
                     required={depositMode === 'BANK'}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-slate-900 text-xs font-bold outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 mt-1"
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-bold outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 mt-1"
                   >
                     <option value="">Select Bank Account...</option>
                     {ledgerAccounts.filter(acc => acc.type === 'BANK').map(acc => (
@@ -477,11 +477,11 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
               {/* Amount and Date */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-purple-900">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-purple-900 dark:text-purple-300">
                     Amount (₹) *
                   </label>
                   <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-purple-600">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-purple-600 dark:text-purple-400">
                       <IndianRupee size={15} />
                     </div>
                     <input
@@ -491,13 +491,13 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                       placeholder="e.g. 75000"
                       value={amount}
                       onChange={handleAmountChange}
-                      className="w-full pl-9 p-2.5 rounded-xl border border-purple-200 bg-purple-50/30 text-slate-900 outline-none focus:border-purple-500 focus:bg-white focus:ring-2 focus:ring-purple-500/20 font-black text-base"
+                      className="w-full pl-9 p-2.5 rounded-xl border border-purple-200 dark:border-purple-800/60 bg-purple-50/30 dark:bg-purple-950/30 text-slate-900 dark:text-slate-100 outline-none focus:border-purple-500 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-purple-500/20 font-black text-base"
                     />
                   </div>
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Payment Date *
                   </label>
                   <input
@@ -505,15 +505,15 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                     name="date"
                     required
                     defaultValue={getLocalDateString()}
-                    className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 outline-none focus:border-purple-500 focus:bg-white focus:ring-2 focus:ring-purple-500/20 font-semibold text-xs h-[42px]"
+                    className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-purple-500 focus:bg-white dark:focus:bg-slate-700 focus:ring-2 focus:ring-purple-500/20 font-semibold text-xs h-[42px]"
                   />
                 </div>
               </div>
 
               {/* Description / Note */}
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Description / Note <span className="text-slate-400 font-normal lowercase">(optional)</span>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Description / Note <span className="text-slate-400 dark:text-slate-500 font-normal lowercase">(optional)</span>
                 </label>
                 <input
                   type="text"
@@ -521,7 +521,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="e.g. Remaining car payment / settlement"
-                  className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 outline-none focus:border-purple-500 focus:bg-white focus:ring-2 focus:ring-purple-500/20 font-medium text-xs"
+                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none focus:border-purple-500 focus:bg-white dark:focus:bg-slate-700 focus:ring-2 focus:ring-purple-500/20 font-medium text-xs"
                 />
               </div>
 

@@ -13,6 +13,7 @@ import EditProfitShareModal from './EditProfitShareModal';
 import EditAccountPhoneModal from './EditAccountPhoneModal';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 import CustomerAccountsSection from './CustomerAccountsSection';
+import ThemeToggle from '@/components/ThemeToggle';
 
 export default async function AccountsPage() {
   const session = await getSession();
@@ -74,14 +75,19 @@ export default async function AccountsPage() {
     <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 pt-1 md:p-8 flex flex-col gap-4 md:gap-8 text-slate-900 dark:text-white pb-32 md:pb-8">
       {/* Top Header Bar */}
       <div className="flex flex-col md:flex-row md:justify-between items-start md:items-end gap-3 md:gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 md:pb-5 mb-1 md:mb-8 sticky top-0 bg-slate-50/95 dark:bg-[#0b0f19]/95 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-3 px-3 sm:-mx-4 sm:px-4 md:mx-0 md:px-0 transition-colors">
-        <div>
-          <div className="flex items-center gap-2.5 sm:gap-3 mb-1">
-            <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shadow-sm shrink-0">
-              <Landmark size={18} className="md:w-5 md:h-5" />
+        <div className="flex items-center justify-between w-full md:w-auto">
+          <div>
+            <div className="flex items-center gap-2.5 sm:gap-3 mb-1">
+              <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shadow-sm shrink-0">
+                <Landmark size={18} className="md:w-5 md:h-5" />
+              </div>
+              <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white m-0">Master Capital Dashboard</h1>
             </div>
-            <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 m-0">Master Capital Dashboard</h1>
+            <p className="text-[11px] sm:text-xs md:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium ml-0 md:ml-13 mt-1 md:mt-0">Manage Banks, Cash Drawers, Loan Agents, and Market Place.</p>
           </div>
-          <p className="text-[11px] sm:text-xs md:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium ml-0 md:ml-13 mt-1 md:mt-0">Manage Banks, Cash Drawers, Loan Agents, and Market Place.</p>
+          <div className="md:hidden shrink-0">
+            <ThemeToggle compact={true} />
+          </div>
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 md:overflow-visible shrink-0 no-scrollbar">
           <AgentPaymentModal

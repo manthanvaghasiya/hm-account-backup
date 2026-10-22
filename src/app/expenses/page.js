@@ -14,6 +14,7 @@ import { Receipt, Building2, Car, Wallet, Clock } from 'lucide-react';
 import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import DiaryPad from '../components/DiaryPad';
+import ThemeToggle from '@/components/ThemeToggle';
 
 export default async function ExpensesPage({ searchParams }) {
   const session = await getSession();
@@ -198,16 +199,21 @@ export default async function ExpensesPage({ searchParams }) {
   });
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 pt-1 md:p-8 flex flex-col gap-4 md:gap-8 text-slate-900 pb-24 md:pb-8">
-      <div className="flex flex-col lg:flex-row lg:justify-between items-start lg:items-end gap-3 md:gap-4 border-b border-slate-200 pb-3 md:pb-5 mb-1 md:mb-6 sticky top-0 bg-slate-50/90 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-4 px-4 md:mx-0 md:px-0">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 text-indigo-600 rounded-lg flex items-center justify-center border border-indigo-100">
-              <Receipt size={18} className="md:w-5 md:h-5" />
+    <div className="w-full max-w-7xl mx-auto px-4 pt-1 md:p-8 flex flex-col gap-4 md:gap-8 text-slate-900 dark:text-slate-100 pb-24 md:pb-8">
+      <div className="flex flex-col lg:flex-row lg:justify-between items-start lg:items-end gap-3 md:gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 md:pb-5 mb-1 md:mb-6 sticky top-0 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-4 px-4 md:mx-0 md:px-0">
+        <div className="w-full lg:w-auto">
+          <div className="flex items-center justify-between w-full lg:w-auto">
+            <div className="flex items-center gap-3 mb-1">
+              <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-lg flex items-center justify-center border border-indigo-100 dark:border-indigo-800">
+                <Receipt size={18} className="md:w-5 md:h-5" />
+              </div>
+              <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 m-0">Daily Transaction</h1>
             </div>
-            <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 m-0">Daily Transaction</h1>
+            <div className="lg:hidden">
+              <ThemeToggle className="w-8 h-8 shrink-0" />
+            </div>
           </div>
-          <p className="text-xs md:text-sm text-slate-500 m-0 font-medium ml-0 md:ml-13 mt-1.5 md:mt-0">Rapid data entry for month-end vendor bills and office costs.</p>
+          <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium ml-0 md:ml-13 mt-1.5 md:mt-0">Rapid data entry for month-end vendor bills and office costs.</p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 w-full lg:w-auto">
@@ -234,20 +240,20 @@ export default async function ExpensesPage({ searchParams }) {
           </div>
 
           {isAdmin && (
-            <div className="flex bg-slate-50 border border-slate-200 rounded-xl p-3 shadow-sm w-full sm:w-auto overflow-hidden">
-              <div className="pr-4 border-r border-slate-200 flex-1 sm:flex-none">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5 truncate">Opening Cash</div>
-                <div className="text-lg font-black text-slate-700">₹{openingCash.toLocaleString('en-IN')}</div>
+            <div className="flex bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm w-full sm:w-auto overflow-hidden">
+              <div className="pr-4 border-r border-slate-200 dark:border-slate-800 flex-1 sm:flex-none">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5 truncate">Opening Cash</div>
+                <div className="text-lg font-black text-slate-700 dark:text-slate-200">₹{openingCash.toLocaleString('en-IN')}</div>
               </div>
               <div className="pl-4 flex-1 sm:flex-none">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5 truncate">Closing Cash</div>
-                <div className="text-lg font-black text-emerald-600">₹{closingCash.toLocaleString('en-IN')}</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5 truncate">Closing Cash</div>
+                <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">₹{closingCash.toLocaleString('en-IN')}</div>
               </div>
             </div>
           )}
 
           {!isAdmin && staffWallet && (
-            <div className="flex bg-indigo-900 border border-indigo-800 rounded-xl p-3 shadow-md w-full sm:w-auto flex-wrap gap-y-3">
+            <div className="flex bg-indigo-900 dark:bg-indigo-950/80 border border-indigo-800 dark:border-indigo-700/60 rounded-xl p-3 shadow-md w-full sm:w-auto flex-wrap gap-y-3">
               <div className="pr-4 border-r border-indigo-700/50 flex-1 sm:flex-none">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 mb-0.5 truncate">Cash Available</div>
                 <div className="text-lg font-black text-emerald-300">₹{staffWallet.cashBalance.toLocaleString('en-IN')}</div>
@@ -274,7 +280,7 @@ export default async function ExpensesPage({ searchParams }) {
         {/* EXPENSES LEDGER */}
         <div className="lg:col-span-2 order-2 lg:order-2 flex flex-col gap-3">
           {!isAdmin && <DiaryPad initialNote={staffWallet?.diaryNote || ''} />}
-          <h2 className="border-b border-slate-200 pb-3 mb-3 text-lg font-bold text-slate-900">Recent Transactions Ledger</h2>
+          <h2 className="border-b border-slate-200 dark:border-slate-800 pb-3 mb-3 text-lg font-bold text-slate-900 dark:text-slate-100">Recent Transactions Ledger</h2>
           <DailyExpenseList
             expenses={expenses}
             accounts={accounts}

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   --color-primary: #4f46e5;
   --color-primary-hover: #4338ca;
@@ -230,6 +232,22 @@ html.dark form.bg-white div.bg-slate-50,
 html.dark [role="dialog"] .bg-slate-50,
 html.dark .fixed .bg-slate-50 {
   background-color: #151f32 !important;
+}
+
+/* Top-level cards styled with bg-slate-50 and rounded corners */
+html.dark .rounded-xl.bg-slate-50,
+html.dark .rounded-2xl.bg-slate-50,
+html.dark .rounded-lg.bg-slate-50,
+html.dark .border.bg-slate-50 {
+  background-color: #101726 !important;
+  border-color: #1e293b !important;
+}
+
+/* Inside modals/dialogs, elevated wells and nested cards get elevated secondary dark */
+html.dark [role="dialog"] .bg-white .bg-white,
+html.dark .fixed .bg-white .bg-white {
+  background-color: #151f32 !important;
+  border-color: #22304d !important;
 }
 
 /* Slate 200, 300, 400, and Inset Tags */

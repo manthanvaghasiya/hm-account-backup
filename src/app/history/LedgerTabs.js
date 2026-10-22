@@ -34,7 +34,7 @@ const formatTime = (timeVal) => {
 import { calculateCashBasisExpense, calculateCashBasisIncome } from '@/lib/cashBasis';
 
 const PaymentSource = ({ source, accounts, inline = false }) => {
-  if (!source) return <span className="text-slate-300 font-bold">-</span>;
+  if (!source) return <span className="text-slate-300 dark:text-slate-600 font-bold">-</span>;
   
   try {
     if (typeof source === 'string' && source.startsWith('{') && source.includes('"payments"')) {
@@ -42,7 +42,7 @@ const PaymentSource = ({ source, accounts, inline = false }) => {
       if (parsed.payments && Array.isArray(parsed.payments)) {
         if (inline) {
           return (
-            <span className="text-slate-700 font-bold tracking-wider inline-flex gap-1 items-center">
+            <span className="text-slate-700 dark:text-slate-300 font-bold tracking-wider inline-flex gap-1 items-center">
               {parsed.payments.map((p, i) => {
                 const accName = accounts?.find(a => a.id === p.accountId)?.name || p.mode;
                 const displayName = accName === 'UGHRANI' ? 'MARKET PLACE' : accName;
@@ -63,7 +63,7 @@ const PaymentSource = ({ source, accounts, inline = false }) => {
               const accName = accounts?.find(a => a.id === p.accountId)?.name || p.mode;
               const displayName = accName === 'UGHRANI' ? 'MARKET PLACE' : accName;
               return (
-                <span key={i} className="bg-slate-100 border border-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider text-[9px] whitespace-nowrap inline-flex items-center gap-1">
+                <span key={i} className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider text-[9px] whitespace-nowrap inline-flex items-center gap-1">
                   {displayName} {parsed.payments.length > 1 && <span className="opacity-70">(₹{Number(p.amount || 0).toLocaleString('en-IN')})</span>}
                 </span>
               );
@@ -79,11 +79,11 @@ const PaymentSource = ({ source, accounts, inline = false }) => {
   const displayName = source === 'UGHRANI' ? 'MARKET PLACE' : source;
   
   if (inline) {
-    return <span className="text-slate-700">{displayName}</span>;
+    return <span className="text-slate-700 dark:text-slate-300">{displayName}</span>;
   }
   
   return (
-    <span className="bg-slate-100 border border-slate-200 text-slate-600 px-2 py-1 rounded font-bold uppercase tracking-wider text-[10px] inline-block">
+    <span className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-2 py-1 rounded font-bold uppercase tracking-wider text-[10px] inline-block">
       {displayName}
     </span>
   );
@@ -204,22 +204,22 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
           }}
           className={`rounded-xl p-2.5 sm:p-4 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden cursor-pointer transition-all duration-300 ease-out transform ${
             activeTab === 'INCOME' 
-              ? 'bg-white border-2 border-emerald-400 shadow-[0_4px_20px_rgb(16,185,129,0.15)] scale-[1.01] md:scale-[1.02]' 
-              : 'bg-white border border-slate-200 shadow-xs hover:border-emerald-300 hover:shadow-md opacity-75 hover:opacity-100 scale-100'
+              ? 'bg-white dark:bg-slate-900 border-2 border-emerald-400 dark:border-emerald-500 shadow-[0_4px_20px_rgb(16,185,129,0.15)] scale-[1.01] md:scale-[1.02]' 
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 hover:shadow-md opacity-75 hover:opacity-100 scale-100'
           }`}
         >
-          {activeTab === 'INCOME' && <div className="absolute -right-4 -top-4 w-14 h-14 md:w-24 md:h-24 bg-emerald-50 rounded-full blur-lg md:blur-2xl opacity-100"></div>}
+          {activeTab === 'INCOME' && <div className="absolute -right-4 -top-4 w-14 h-14 md:w-24 md:h-24 bg-emerald-50 dark:bg-emerald-950/40 rounded-full blur-lg md:blur-2xl opacity-100"></div>}
           <div className="relative z-10 w-full text-left">
-            <p className={`text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'INCOME' ? 'text-emerald-600' : 'text-slate-500'}`}>Total Income</p>
-            <h2 className={`text-[15px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'INCOME' ? 'text-emerald-600' : 'text-slate-700'}`}>₹{Number(totalIncome).toLocaleString('en-IN')}</h2>
+            <p className={`text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>Total Income</p>
+            <h2 className={`text-[15px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200'}`}>₹{Number(totalIncome).toLocaleString('en-IN')}</h2>
             {soldVehicles && soldVehicles.length > 0 && (
-              <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-600/80 mt-0.5 md:mt-1 block truncate">
+              <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-600/80 dark:text-emerald-400/80 mt-0.5 md:mt-1 block truncate">
                 {soldVehicles.length} {soldVehicles.length === 1 ? 'car' : 'cars'} sold • Margin: ₹{soldVehicles.reduce((s, c) => s + c.grossProfit, 0).toLocaleString('en-IN')}
               </span>
             )}
           </div>
           <div className={`hidden md:flex w-12 h-12 rounded-full items-center justify-center relative z-10 transition-colors flex-shrink-0 ${
-            activeTab === 'INCOME' ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400'
+            activeTab === 'INCOME' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
           }`}>
             <TrendingUp className="w-6 h-6" />
           </div>
@@ -233,39 +233,39 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
           }}
           className={`rounded-xl p-2.5 sm:p-4 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden cursor-pointer transition-all duration-300 ease-out transform ${
             activeTab === 'EXPENSE' 
-              ? 'bg-white border-2 border-red-400 shadow-[0_4px_20px_rgb(239,68,68,0.15)] scale-[1.01] md:scale-[1.02]' 
-              : 'bg-white border border-slate-200 shadow-xs hover:border-red-300 hover:shadow-md opacity-75 hover:opacity-100 scale-100'
+              ? 'bg-white dark:bg-slate-900 border-2 border-red-400 dark:border-rose-500 shadow-[0_4px_20px_rgb(239,68,68,0.15)] scale-[1.01] md:scale-[1.02]' 
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-red-300 hover:shadow-md opacity-75 hover:opacity-100 scale-100'
           }`}
         >
-          {activeTab === 'EXPENSE' && <div className="absolute -right-4 -top-4 w-14 h-14 md:w-24 md:h-24 bg-red-50 rounded-full blur-lg md:blur-2xl opacity-100"></div>}
+          {activeTab === 'EXPENSE' && <div className="absolute -right-4 -top-4 w-14 h-14 md:w-24 md:h-24 bg-red-50 dark:bg-rose-950/40 rounded-full blur-lg md:blur-2xl opacity-100"></div>}
           <div className="relative z-10 w-full text-left">
-            <p className={`text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'EXPENSE' ? 'text-red-600' : 'text-slate-500'}`}>Total Expenses</p>
-            <h2 className={`text-[15px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'EXPENSE' ? 'text-red-600' : 'text-slate-700'}`}>₹{Number(totalExpenses).toLocaleString('en-IN')}</h2>
+            <p className={`text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'EXPENSE' ? 'text-red-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>Total Expenses</p>
+            <h2 className={`text-[15px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'EXPENSE' ? 'text-red-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200'}`}>₹{Number(totalExpenses).toLocaleString('en-IN')}</h2>
           </div>
           <div className={`hidden md:flex w-12 h-12 rounded-full items-center justify-center relative z-10 transition-colors flex-shrink-0 ${
-            activeTab === 'EXPENSE' ? 'bg-red-100 text-red-600' : 'bg-slate-100 text-slate-400'
+            activeTab === 'EXPENSE' ? 'bg-red-100 dark:bg-rose-950/60 text-red-600 dark:text-rose-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
           }`}>
             <Receipt className="w-6 h-6" />
           </div>
         </div>
         {/* Net Profit Card (Desktop Only) */}
         <div 
-          className="hidden md:flex rounded-xl p-3 md:p-6 flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden bg-white border border-slate-200 shadow-sm opacity-90 scale-100 cursor-default"
+          className="hidden md:flex rounded-xl p-3 md:p-6 flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm opacity-90 scale-100 cursor-default"
         >
           <div className="relative z-10 w-full text-center md:text-left">
-            <p className="text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 text-slate-500">Net Profit (Income - Expenses)</p>
-            <h2 className={`text-[17px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${netProfit >= 0 ? 'text-indigo-600' : 'text-rose-600'}`}>
+            <p className="text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 text-slate-500 dark:text-slate-400">Net Profit (Income - Expenses)</p>
+            <h2 className={`text-[17px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${netProfit >= 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-rose-600 dark:text-rose-400'}`}>
               {netProfit < 0 ? '-' : ''}₹{Math.abs(netProfit).toLocaleString('en-IN')}
             </h2>
           </div>
-          <div className={`hidden md:flex w-12 h-12 rounded-full items-center justify-center relative z-10 transition-colors flex-shrink-0 ${netProfit >= 0 ? 'bg-indigo-100 text-indigo-600' : 'bg-rose-100 text-rose-600'}`}>
+          <div className={`hidden md:flex w-12 h-12 rounded-full items-center justify-center relative z-10 transition-colors flex-shrink-0 ${netProfit >= 0 ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'}`}>
             <Wallet className="w-6 h-6" />
           </div>
         </div>
       </div>
 
       {/* Premium Search & Filter Bar */}
-      <div className="bg-white rounded-xl md:rounded-[1.5rem] p-1.5 md:p-2 shadow-[0_4px_20px_rgb(0,0,0,0.04)] border border-slate-200/80 relative z-20">
+      <div className="bg-white dark:bg-slate-900 rounded-xl md:rounded-[1.5rem] p-1.5 md:p-2 shadow-[0_4px_20px_rgb(0,0,0,0.04)] border border-slate-200/80 dark:border-slate-800 relative z-20">
         <div className="flex flex-row items-center gap-1.5 md:gap-2">
           {/* Search Input (Left side) */}
           <div className="relative group flex-1">
@@ -277,15 +277,15 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search history..."
-              className="w-full pl-9 md:pl-11 pr-8 md:pr-11 py-2 md:py-3.5 bg-slate-50 border border-slate-200 md:border-2 rounded-lg md:rounded-[1.25rem] focus:outline-none focus:border-indigo-500 focus:ring-2 md:focus:ring-4 focus:ring-indigo-500/20 focus:bg-white text-slate-900 placeholder:text-slate-400 text-xs md:text-[15px] font-semibold transition-all"
+              className="w-full pl-9 md:pl-11 pr-8 md:pr-11 py-2 md:py-3.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 md:border-2 rounded-lg md:rounded-[1.25rem] focus:outline-none focus:border-indigo-500 focus:ring-2 md:focus:ring-4 focus:ring-indigo-500/20 focus:bg-white dark:focus:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs md:text-[15px] font-semibold transition-all"
             />
             {searchQuery && (
               <button 
                 onClick={() => setSearchQuery('')}
-                className="absolute inset-y-0 right-0 pr-2.5 md:pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
+                className="absolute inset-y-0 right-0 pr-2.5 md:pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
               >
-                <div className="bg-slate-200/60 p-1 md:p-1.5 rounded-full hover:bg-slate-200 transition-colors">
-                  <X className="w-3.5 h-3.5 text-slate-600" />
+                <div className="bg-slate-200/60 dark:bg-slate-700 p-1 md:p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">
+                  <X className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                 </div>
               </button>
             )}
@@ -296,7 +296,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="w-full appearance-none bg-slate-50 border border-slate-200 md:border-2 rounded-lg md:rounded-[1.25rem] py-2 md:py-3.5 pl-2.5 sm:pl-4 pr-7 sm:pr-10 text-[11px] sm:text-[13px] md:text-[14px] font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 md:focus:ring-4 focus:ring-indigo-500/20 focus:bg-white transition-all cursor-pointer truncate"
+              className="w-full appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 md:border-2 rounded-lg md:rounded-[1.25rem] py-2 md:py-3.5 pl-2.5 sm:pl-4 pr-7 sm:pr-10 text-[11px] sm:text-[13px] md:text-[14px] font-bold text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500 focus:ring-2 md:focus:ring-4 focus:ring-indigo-500/20 focus:bg-white dark:focus:bg-slate-800 transition-all cursor-pointer truncate"
             >
               {(activeTab === 'EXPENSE' ? [
                 { id: 'ALL', label: 'All' },
@@ -320,7 +320,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                 <option key={chip.id} value={chip.id}>{chip.label}</option>
               ))}
             </select>
-            <div className="absolute inset-y-0 right-0 flex items-center pr-2 sm:pr-3 pointer-events-none text-slate-400">
+            <div className="absolute inset-y-0 right-0 flex items-center pr-2 sm:pr-3 pointer-events-none text-slate-400 dark:text-slate-500">
               <ChevronDown className="w-4 h-4" />
             </div>
           </div>
@@ -416,38 +416,38 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                 }, {});
                 return Object.entries(grouped).map(([dateStr, items]) => (
                   <div key={dateStr} className="mb-2">
-                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 ml-1">{dateStr}</h3>
-                    <div className="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
+                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5 ml-1">{dateStr}</h3>
+                    <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xs border border-slate-200/80 dark:border-slate-800 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
                       {items.map(inc => {
                         const timeStr = formatTime(inc.createdAt || inc.date);
                         return (
                           <div 
                             key={inc.id} 
                             onClick={() => setSelectedTx(inc)}
-                            className="p-3 active:bg-slate-50 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none"
+                            className="p-3 active:bg-slate-50 dark:active:bg-slate-800/60 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none"
                           >
                             <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                              <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+                              <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/60 flex items-center justify-center shrink-0">
                                 {inc.isTransfer ? <Wallet size={15} /> : <ArrowDownRight size={15} />}
                               </div>
                               <div className="flex flex-col flex-1 min-w-0">
-                                <span className="text-[13px] font-bold text-slate-800 truncate block">
+                                <span className="text-[13px] font-bold text-slate-800 dark:text-slate-100 truncate block">
                                   {inc.description || 'Incoming Funds'}
                                 </span>
-                                <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold truncate mt-0.5">
+                                <div className="flex items-center gap-1.5 text-[10px] text-slate-400 dark:text-slate-500 font-semibold truncate mt-0.5">
                                   <span className="truncate max-w-[120px]">
                                     <PaymentSource source={inc.paymentSource} accounts={accounts} inline={true} />
                                   </span>
                                   {inc.transferDetails && (
                                     <>
                                       <span>•</span>
-                                      <span className="text-blue-600 font-bold uppercase truncate">{inc.transferDetails}</span>
+                                      <span className="text-blue-600 dark:text-blue-400 font-bold uppercase truncate">{inc.transferDetails}</span>
                                     </>
                                   )}
                                   {timeStr && (
                                     <>
                                       <span>•</span>
-                                      <span className="text-slate-400 flex items-center gap-0.5 shrink-0">
+                                      <span className="text-slate-400 dark:text-slate-500 flex items-center gap-0.5 shrink-0">
                                         <Clock size={8} /> {timeStr}
                                       </span>
                                     </>
@@ -462,13 +462,13 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                                   e.stopPropagation();
                                   openWhatsAppQuery(inc, accounts);
                                 }}
-                                className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 active:scale-90 transition-all cursor-pointer"
+                                className="p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 active:scale-90 transition-all cursor-pointer"
                                 title="Share on WhatsApp"
                               >
                                 <MessageSquare size={15} />
                               </button>
                               <div className="text-right shrink-0">
-                                <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${inc.isTransfer ? 'text-blue-600' : 'text-emerald-600'}`}>
+                                <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${inc.isTransfer ? 'text-blue-600 dark:text-blue-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                                   +₹{Number(inc.amount).toLocaleString('en-IN')}
                                 </span>
                               </div>
@@ -483,14 +483,14 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
             </div>
 
             {/* Desktop Table Layout */}
-            <div className="hidden md:block w-full overflow-hidden bg-white border border-slate-200 rounded-xl shadow-sm">
+            <div className="hidden md:block w-full overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200">
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Date & Time</th>
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Description</th>
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Source</th>
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right">Amount</th>
+                  <tr className="bg-slate-50/80 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Date & Time</th>
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Description</th>
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Source</th>
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Amount</th>
                     <th className="py-4 px-5"></th>
                   </tr>
                 </thead>
@@ -498,27 +498,27 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                   {filteredIncome?.map(inc => {
                     const timeStr = formatTime(inc.createdAt || inc.date);
                     return (
-                    <tr key={inc.id} className="hover:bg-slate-50/80 transition-colors group">
+                    <tr key={inc.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors group">
                       <td className="py-3.5 px-5 whitespace-nowrap">
-                        <div className="text-[12px] font-bold text-slate-700">
+                        <div className="text-[12px] font-bold text-slate-700 dark:text-slate-300">
                           {formatDate(inc.date)}
                         </div>
                         {timeStr && (
-                          <div className="text-[10px] font-semibold text-slate-400 flex items-center gap-1 mt-0.5">
-                            <Clock size={11} className="text-slate-400 shrink-0" />
+                          <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-1 mt-0.5">
+                            <Clock size={11} className="text-slate-400 dark:text-slate-500 shrink-0" />
                             <span>{timeStr}</span>
                           </div>
                         )}
                       </td>
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
-                          <div className={`p-2 rounded-lg border flex-shrink-0 ${inc.isTransfer ? 'bg-blue-50 text-blue-500 border-blue-100' : 'bg-emerald-50 text-emerald-500 border-emerald-100'}`}>
+                          <div className={`p-2 rounded-lg border flex-shrink-0 ${inc.isTransfer ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-500 dark:text-blue-400 border-blue-100 dark:border-blue-900/50' : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-500 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/50'}`}>
                             {inc.isTransfer ? <Wallet size={16} /> : <ArrowDownRight size={16} />}
                           </div>
                           <div className="flex flex-col">
-                            <span className="text-[14px] font-bold text-slate-900">{inc.description || 'Incoming Funds'}</span>
+                            <span className="text-[14px] font-bold text-slate-900 dark:text-slate-100">{inc.description || 'Incoming Funds'}</span>
                             {inc.transferDetails && (
-                              <span className="text-blue-600 text-[10px] font-bold uppercase tracking-wider">{inc.transferDetails}</span>
+                              <span className="text-blue-600 dark:text-blue-400 text-[10px] font-bold uppercase tracking-wider">{inc.transferDetails}</span>
                             )}
                           </div>
                         </div>
@@ -527,12 +527,12 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                         <div className="flex items-center gap-2">
                           {inc.paymentSource ? (
                             <PaymentSource source={inc.paymentSource} accounts={accounts} />
-                          ) : <span className="text-slate-300 font-bold">-</span>}
+                          ) : <span className="text-slate-300 dark:text-slate-600 font-bold">-</span>}
                           {calculateCashBasisIncome(inc, accounts) > 0 && <CheckCircle2 size={14} className="text-emerald-500 shrink-0" title={`Counted: ₹${calculateCashBasisIncome(inc, accounts).toLocaleString('en-IN')} in Total Income`} />}
                         </div>
                       </td>
                       <td className="py-4 px-5 text-right font-black text-lg whitespace-nowrap">
-                        <span className={inc.isTransfer ? 'text-blue-600' : 'text-emerald-600'}>
+                        <span className={inc.isTransfer ? 'text-blue-600 dark:text-blue-400' : 'text-emerald-600 dark:text-emerald-400'}>
                           +₹{Number(inc.amount).toLocaleString('en-IN')}
                         </span>
                       </td>
@@ -544,7 +544,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                               e.stopPropagation();
                               openWhatsAppQuery(inc, accounts);
                             }}
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg transition-colors cursor-pointer"
                             title="Share on WhatsApp"
                           >
                             <MessageSquare size={16} />
@@ -560,33 +560,33 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
             </div>
 
             
-  <div className="flex justify-between items-center bg-white p-4 rounded-xl border border-slate-200 mt-4 shadow-sm">
+  <div className="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 mt-4 shadow-sm">
     <button 
       onClick={() => setPage(p => Math.max(1, p - 1))}
       disabled={page === 1}
-      className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-lg disabled:opacity-50"
+      className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold rounded-lg disabled:opacity-50 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
     >
       Previous
     </button>
-    <span className="text-sm font-bold text-slate-500">
+    <span className="text-sm font-bold text-slate-500 dark:text-slate-400">
       Page {page} of {totalPagesIncome}
     </span>
     <button 
       onClick={() => setPage(p => Math.min(totalPagesIncome, p + 1))}
       disabled={page === totalPagesIncome || totalPagesIncome === 0}
-      className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-lg disabled:opacity-50"
+      className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold rounded-lg disabled:opacity-50 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
     >
       Next
     </button>
   </div>
 
             {(!filteredIncome || filteredIncome.length === 0) && (
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-12 flex flex-col items-center justify-center text-center">
-                <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4 text-slate-400">
+              <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-12 flex flex-col items-center justify-center text-center">
+                <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4 text-slate-400 dark:text-slate-500">
                   <Search size={24} />
                 </div>
-                <p className="text-slate-600 text-lg font-bold m-0 mb-1">No income records found</p>
-                <p className="text-slate-500 text-sm font-medium m-0">Try adjusting your search or filters.</p>
+                <p className="text-slate-600 dark:text-slate-300 text-lg font-bold m-0 mb-1">No income records found</p>
+                <p className="text-slate-500 dark:text-slate-400 text-sm font-medium m-0">Try adjusting your search or filters.</p>
               </div>
             )}
           </div>
@@ -606,33 +606,33 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                 }, {});
                 return Object.entries(grouped).map(([dateStr, items]) => (
                   <div key={dateStr} className="mb-2">
-                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 ml-1">{dateStr}</h3>
-                    <div className="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
+                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5 ml-1">{dateStr}</h3>
+                    <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xs border border-slate-200/80 dark:border-slate-800 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
                       {items.map(exp => {
                         const timeStr = formatTime(exp.createdAt || exp.date);
                         return (
                           <div 
                             key={exp.id} 
                             onClick={() => setSelectedTx(exp)}
-                            className={`p-3 active:bg-slate-50 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none ${exp.status === 'REJECTED' ? 'bg-red-50/30' : ''}`}
+                            className={`p-3 active:bg-slate-50 dark:active:bg-slate-800/60 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none ${exp.status === 'REJECTED' ? 'bg-red-50/30 dark:bg-red-950/20' : ''}`}
                           >
                             <div className="flex items-center gap-2.5 flex-1 min-w-0">
                               <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                                 exp.expenseType === 'ADVANCE' 
-                                  ? 'bg-blue-50 text-blue-600 border border-blue-100' 
+                                  ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/60' 
                                   : exp.expenseType === 'OFFICE_EXPENSE' 
-                                    ? 'bg-red-50 text-red-600 border border-red-100' 
-                                    : 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+                                    ? 'bg-red-50 dark:bg-rose-950/60 text-red-600 dark:text-rose-400 border border-red-100 dark:border-rose-900/60' 
+                                    : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/60'
                               }`}>
                                 {exp.expenseType === 'ADVANCE' ? <Wallet size={14} /> : exp.expenseType === 'OFFICE_EXPENSE' ? <Building2 size={14} /> : <Car size={14} />}
                               </div>
                               <div className="flex flex-col flex-1 min-w-0">
-                                <span className={`text-[13px] font-bold truncate block ${exp.status === 'REJECTED' ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                                <span className={`text-[13px] font-bold truncate block ${exp.status === 'REJECTED' ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'}`}>
                                   {exp.description}
                                 </span>
-                                <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold truncate mt-0.5">
+                                <div className="flex items-center gap-1.5 text-[10px] text-slate-400 dark:text-slate-500 font-semibold truncate mt-0.5">
                                   {exp.vehicle ? (
-                                    <span className="truncate max-w-[130px] text-slate-600 font-bold">
+                                    <span className="truncate max-w-[130px] text-slate-600 dark:text-slate-300 font-bold">
                                       {exp.vehicle.make} {exp.vehicle.model}
                                     </span>
                                   ) : (
@@ -643,13 +643,13 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                                   {exp.transferDetails && (
                                     <>
                                       <span>•</span>
-                                      <span className="text-blue-600 font-bold uppercase truncate">{exp.transferDetails}</span>
+                                      <span className="text-blue-600 dark:text-blue-400 font-bold uppercase truncate">{exp.transferDetails}</span>
                                     </>
                                   )}
                                   {timeStr && (
                                     <>
                                       <span>•</span>
-                                      <span className="text-slate-400 flex items-center gap-0.5 shrink-0">
+                                      <span className="text-slate-400 dark:text-slate-500 flex items-center gap-0.5 shrink-0">
                                         <Clock size={8} /> {timeStr}
                                       </span>
                                     </>
@@ -664,13 +664,13 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                                   e.stopPropagation();
                                   openWhatsAppQuery(exp, accounts);
                                 }}
-                                className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 active:scale-90 transition-all cursor-pointer"
+                                className="p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 active:scale-90 transition-all cursor-pointer"
                                 title="Share on WhatsApp"
                               >
                                 <MessageSquare size={15} />
                               </button>
                               <div className="text-right shrink-0">
-                                <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${exp.status === 'REJECTED' ? 'text-slate-400 line-through' : (exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600' : 'text-indigo-600')}`}>
+                                <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${exp.status === 'REJECTED' ? 'text-slate-400 dark:text-slate-500 line-through' : (exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400')}`}>
                                   -₹{Number(exp.amount).toLocaleString('en-IN')}
                                 </span>
                               </div>
@@ -685,15 +685,15 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
             </div>
 
             {/* Desktop Table Layout */}
-            <div className="hidden md:block w-full overflow-hidden bg-white border border-slate-200 rounded-xl shadow-sm">
+            <div className="hidden md:block w-full overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200">
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Date & Time</th>
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Description</th>
+                  <tr className="bg-slate-50/80 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Date & Time</th>
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Description</th>
                     {/* Paid To column removed */}
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Source</th>
-                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right">Amount</th>
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Source</th>
+                    <th className="py-4 px-5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Amount</th>
                     <th className="py-4 px-5"></th>
                   </tr>
                 </thead>
@@ -701,30 +701,30 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                   {filteredExpenses?.map(exp => {
                     const timeStr = formatTime(exp.createdAt || exp.date);
                     return (
-                    <tr key={exp.id} className={`hover:bg-slate-50/80 transition-colors group ${exp.status === 'REJECTED' ? 'bg-red-50/30' : ''}`}>
+                    <tr key={exp.id} className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors group ${exp.status === 'REJECTED' ? 'bg-red-50/30 dark:bg-red-950/20' : ''}`}>
                       <td className="py-3.5 px-5 whitespace-nowrap">
-                        <div className="text-[12px] font-bold text-slate-700">
+                        <div className="text-[12px] font-bold text-slate-700 dark:text-slate-300">
                           {formatDate(exp.date)}
                         </div>
                         {timeStr && (
-                          <div className="text-[10px] font-semibold text-slate-400 flex items-center gap-1 mt-0.5">
-                            <Clock size={11} className="text-slate-400 shrink-0" />
+                          <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-1 mt-0.5">
+                            <Clock size={11} className="text-slate-400 dark:text-slate-500 shrink-0" />
                             <span>{timeStr}</span>
                           </div>
                         )}
                       </td>
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
-                          <div className={`p-2 rounded-lg border flex-shrink-0 ${exp.expenseType === 'ADVANCE' ? 'bg-blue-50 text-blue-500 border-blue-100' : exp.expenseType === 'OFFICE_EXPENSE' ? 'bg-red-50 text-red-500 border-red-100' : 'bg-indigo-50 text-indigo-500 border-indigo-100'}`}>
+                          <div className={`p-2 rounded-lg border flex-shrink-0 ${exp.expenseType === 'ADVANCE' ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-500 dark:text-blue-400 border-blue-100 dark:border-blue-900/50' : exp.expenseType === 'OFFICE_EXPENSE' ? 'bg-red-50 dark:bg-rose-950/50 text-red-500 dark:text-rose-400 border-red-100 dark:border-rose-900/50' : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-500 dark:text-indigo-400 border-indigo-100 dark:border-indigo-900/50'}`}>
                             {exp.expenseType === 'ADVANCE' ? <Wallet size={16} /> : exp.expenseType === 'OFFICE_EXPENSE' ? <Building2 size={16} /> : <Car size={16} />}
                           </div>
                           <div className="flex flex-col">
-                            <span className={`text-[14px] font-bold ${exp.status === 'REJECTED' ? 'line-through text-slate-400' : 'text-slate-900'}`}>{exp.description}</span>
+                            <span className={`text-[14px] font-bold ${exp.status === 'REJECTED' ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-slate-100'}`}>{exp.description}</span>
                             {exp.transferDetails && (
-                              <span className="text-blue-600 text-[10px] font-bold uppercase tracking-wider">{exp.transferDetails}</span>
+                              <span className="text-blue-600 dark:text-blue-400 text-[10px] font-bold uppercase tracking-wider">{exp.transferDetails}</span>
                             )}
                             {exp.vehicle && (
-                              <span className="text-[11px] font-medium text-slate-500 mt-0.5">Linked to: <span className="font-bold text-slate-700">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration})</span></span>
+                              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Linked to: <span className="font-bold text-slate-700 dark:text-slate-300">{exp.vehicle.make} {exp.vehicle.model} ({exp.vehicle.registration})</span></span>
                             )}
                           </div>
                         </div>
@@ -737,7 +737,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                         </div>
                       </td>
                       <td className="py-4 px-5 text-right font-black text-lg whitespace-nowrap">
-                        <span className={exp.status === 'REJECTED' ? 'text-slate-400 line-through' : (exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600' : 'text-indigo-600')}>
+                        <span className={exp.status === 'REJECTED' ? 'text-slate-400 dark:text-slate-500 line-through' : (exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400')}>
                           -₹{Number(exp.amount).toLocaleString('en-IN')}
                         </span>
                       </td>
@@ -749,7 +749,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
                               e.stopPropagation();
                               openWhatsAppQuery(exp, accounts);
                             }}
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg transition-colors cursor-pointer"
                             title="Share on WhatsApp"
                           >
                             <MessageSquare size={16} />
@@ -765,33 +765,33 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
             </div>
 
             
-  <div className="flex justify-between items-center bg-white p-4 rounded-xl border border-slate-200 mt-4 shadow-sm">
+  <div className="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 mt-4 shadow-sm">
     <button 
       onClick={() => setPage(p => Math.max(1, p - 1))}
       disabled={page === 1}
-      className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-lg disabled:opacity-50"
+      className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold rounded-lg disabled:opacity-50 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
     >
       Previous
     </button>
-    <span className="text-sm font-bold text-slate-500">
+    <span className="text-sm font-bold text-slate-500 dark:text-slate-400">
       Page {page} of {totalPagesExpenses}
     </span>
     <button 
       onClick={() => setPage(p => Math.min(totalPagesExpenses, p + 1))}
       disabled={page === totalPagesExpenses || totalPagesExpenses === 0}
-      className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-lg disabled:opacity-50"
+      className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold rounded-lg disabled:opacity-50 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
     >
       Next
     </button>
   </div>
 
             {(!filteredExpenses || filteredExpenses.length === 0) && (
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-12 flex flex-col items-center justify-center text-center">
-                <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4 text-slate-400">
+              <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-12 flex flex-col items-center justify-center text-center">
+                <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4 text-slate-400 dark:text-slate-500">
                   <Search size={24} />
                 </div>
-                <p className="text-slate-600 text-lg font-bold m-0 mb-1">No expense records found</p>
-                <p className="text-slate-500 text-sm font-medium m-0">Try adjusting your search or filters.</p>
+                <p className="text-slate-600 dark:text-slate-300 text-lg font-bold m-0 mb-1">No expense records found</p>
+                <p className="text-slate-500 dark:text-slate-400 text-sm font-medium m-0">Try adjusting your search or filters.</p>
               </div>
             )}
           </div>

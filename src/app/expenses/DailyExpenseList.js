@@ -70,7 +70,7 @@ export default function DailyExpenseList({
 
           {/* High-density Mobile Cards (Flutter-style) */}
           <div className="flex flex-col gap-2.5 md:hidden">
-            <div className="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
+            <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xs border border-slate-200/80 dark:border-slate-800 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
               {exps.map(exp => {
                 const timeStr = exp.createdAt 
                   ? new Date(exp.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) 
@@ -80,13 +80,13 @@ export default function DailyExpenseList({
                   <div
                     key={exp.id}
                     onClick={() => setSelectedTx(exp)}
-                    className="p-3 active:bg-slate-50 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none"
+                    className="p-3 active:bg-slate-50 dark:active:bg-slate-800/60 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none"
                   >
                     <div className="flex items-center gap-2.5 flex-1 min-w-0">
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                        exp.expenseType === 'INCOME' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' :
-                        exp.expenseType === 'ADVANCE' ? 'bg-blue-50 text-blue-600 border border-blue-100' :
-                        exp.expenseType === 'OFFICE_EXPENSE' ? 'bg-red-50 text-red-600 border border-red-100' : 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+                        exp.expenseType === 'INCOME' ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800' :
+                        exp.expenseType === 'ADVANCE' ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800' :
+                        exp.expenseType === 'OFFICE_EXPENSE' ? 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-100 dark:border-red-800' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800'
                       }`}>
                         {exp.expenseType === 'INCOME' ? <Wallet size={14} /> :
                          exp.expenseType === 'ADVANCE' ? <Wallet size={14} /> :
@@ -94,29 +94,29 @@ export default function DailyExpenseList({
                       </div>
                       
                       <div className="flex flex-col flex-1 min-w-0">
-                        <span className="text-[13px] font-bold text-slate-800 truncate block">
+                        <span className="text-[13px] font-bold text-slate-800 dark:text-slate-100 truncate block">
                           {exp.description}
                         </span>
-                        <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold truncate mt-0.5">
+                        <div className="flex items-center gap-1.5 text-[10px] text-slate-400 dark:text-slate-500 font-semibold truncate mt-0.5">
                           {exp.vehicle ? (
-                            <span className="truncate max-w-[130px] text-slate-600 font-bold">
+                            <span className="truncate max-w-[130px] text-slate-600 dark:text-slate-300 font-bold">
                               {exp.vehicle.make} {exp.vehicle.model}
                             </span>
                           ) : (
-                            <span className="truncate max-w-[130px]">
+                            <span className="truncate max-w-[130px] text-slate-600 dark:text-slate-300">
                               {renderPaymentSource(exp.paymentSource)}
                             </span>
                           )}
                           {exp.recipient && (
                             <>
                               <span>•</span>
-                              <span className="text-slate-600 font-bold capitalize truncate">{exp.recipient}</span>
+                              <span className="text-slate-600 dark:text-slate-300 font-bold capitalize truncate">{exp.recipient}</span>
                             </>
                           )}
                           {timeStr && (
                             <>
                               <span>•</span>
-                              <span className="text-slate-400 flex items-center gap-0.5 shrink-0">
+                              <span className="text-slate-400 dark:text-slate-500 flex items-center gap-0.5 shrink-0">
                                 <Clock size={8} /> {timeStr}
                               </span>
                             </>
@@ -132,21 +132,21 @@ export default function DailyExpenseList({
                           e.stopPropagation();
                           openWhatsAppQuery(exp, accounts);
                         }}
-                        className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 active:scale-90 transition-all cursor-pointer"
+                        className="p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 active:scale-90 transition-all cursor-pointer"
                         title="Share on WhatsApp"
                       >
                         <MessageSquare size={15} />
                       </button>
                       <div className="flex flex-col items-end gap-0.5">
                         <span className={`text-[13px] sm:text-[14px] font-black tracking-tight ${
-                          exp.expenseType === 'INCOME' ? 'text-emerald-600' :
-                          exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600' : 'text-indigo-600'
+                          exp.expenseType === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' :
+                          exp.expenseType === 'OFFICE_EXPENSE' ? 'text-red-600 dark:text-red-400' : 'text-indigo-600 dark:text-indigo-400'
                         }`}>
                           {exp.expenseType === 'INCOME' ? '+' : '-'}₹{Number(exp.amount).toLocaleString('en-IN')}
                         </span>
                         {exp.status && exp.status !== 'APPROVED' && (
                           <span className={`text-[8px] font-black uppercase px-1.5 py-0.2 rounded ${
-                            exp.status === 'PENDING' ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-red-50 text-red-600 border border-red-200'
+                            exp.status === 'PENDING' ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800' : 'bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800'
                           }`}>
                             {exp.status}
                           </span>
@@ -160,7 +160,7 @@ export default function DailyExpenseList({
           </div>
 
           {/* Desktop Table */}
-          <div className="hidden md:block w-full overflow-hidden bg-white border border-slate-200 rounded-xl shadow-sm">
+          <div className="hidden md:block w-full overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm">
             <table className="w-full text-left border-collapse">
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {exps.map(exp => (

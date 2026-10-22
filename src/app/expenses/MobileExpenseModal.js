@@ -36,27 +36,27 @@ export default function MobileExpenseModal({
         <div className="fixed inset-0 z-[100] flex flex-col justify-end bg-slate-900/60 backdrop-blur-md p-0 lg:hidden transition-all">
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
           
-          <div className="bg-slate-50 rounded-t-[1.75rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full duration-500 ease-out border-t border-slate-200">
+          <div className="bg-slate-50 dark:bg-slate-900 rounded-t-[1.75rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full duration-500 ease-out border-t border-slate-200 dark:border-slate-800">
             
             {/* Mobile Drag Indicator */}
-            <div className="flex justify-center pt-3 pb-1 bg-white shrink-0">
+            <div className="flex justify-center pt-3 pb-1 bg-white dark:bg-slate-900 shrink-0">
               <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
             </div>
 
             {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between sticky top-0 z-20 shrink-0">
-              <h2 className="text-xl font-black text-slate-900 m-0 tracking-tight">New Transaction</h2>
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between sticky top-0 z-20 shrink-0">
+              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 m-0 tracking-tight">New Transaction</h2>
               <button 
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="text-slate-400 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border-none cursor-pointer p-2 rounded-full transition-colors"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-none cursor-pointer p-2 rounded-full transition-colors"
               >
                 <X size={20} strokeWidth={2.5} />
               </button>
             </div>
             
             {/* Content (Expense Form) */}
-            <div className="flex-1 overflow-y-auto min-h-0 p-4 bg-slate-50 pb-20" style={{ scrollbarWidth: 'thin' }}>
+            <div className="flex-1 overflow-y-auto min-h-0 p-4 bg-slate-50 dark:bg-slate-950 pb-20" style={{ scrollbarWidth: 'thin' }}>
               <ExpenseForm 
                 vehicles={vehicles} 
                 accounts={accounts} 

@@ -19,7 +19,7 @@ export default function DateSelector({ defaultDate }) {
       type="date" 
       defaultValue={defaultDate}
       onChange={handleChange}
-      className="p-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-sm outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-bold shadow-sm"
+      className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-sm outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-bold shadow-sm"
     />
   );
 }

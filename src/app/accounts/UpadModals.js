@@ -207,20 +207,20 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
       </>
 
       {activeModal === 'advance' && mounted && createPortal(
-        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="absolute inset-0" onClick={() => setActiveModal(null)}></div>
-          <div className="bg-white rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300">
-            <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 shrink-0">
-              <div className="w-12 h-1.5 bg-slate-200 rounded-full"></div>
+          <div className="bg-white dark:bg-slate-900 border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300">
+            <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 dark:bg-slate-900 shrink-0">
+              <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
             </div>
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between sticky top-0 z-10 shrink-0">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between sticky top-0 z-10 shrink-0">
               <div className="flex items-center gap-2">
-                <ArrowUpRight size={18} className="text-blue-600" />
-                <h2 className="text-lg font-bold text-slate-900 m-0">Give Advance</h2>
+                <ArrowUpRight size={18} className="text-blue-600 dark:text-blue-400" />
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 m-0">Give Advance</h2>
               </div>
               <button 
                 onClick={() => { setActiveModal(null); setAmount(''); setError(null); }}
-                className="text-slate-400 hover:text-slate-700 bg-transparent border-none cursor-pointer p-1 rounded-md hover:bg-slate-200 transition-colors"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 bg-transparent border-none cursor-pointer p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
               >
                 <X size={20} />
               </button>
@@ -228,15 +228,15 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
             
             <form onSubmit={handleAdvanceSubmit} className="overflow-y-auto p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5">
               {error && (
-                <div className="bg-red-50 text-red-600 border border-red-200 p-4 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm">
+                <div className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 p-4 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm">
                   <AlertCircle size={18} />
                   {error}
                 </div>
               )}
 
-              <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 flex flex-col gap-4">
+              <div className="bg-slate-50/50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col gap-4">
                 <div>
-                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Select Person</label>
+                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Select Person</label>
                   <select 
                     name="accountId" 
                     required 
@@ -251,7 +251,7 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                           document.getElementById('salary-checkbox-container').classList.add('hidden');
                        }
                     }}
-                    className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 focus:bg-white transition-all cursor-pointer"
+                    className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-900 dark:text-slate-100 text-[15px] font-bold outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-700 transition-all cursor-pointer"
                   >
                     <option value="">Select Account...</option>
                     {upadAccounts.map(acc => (
@@ -260,18 +260,18 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                   </select>
                 </div>
                 
-                <div id="salary-checkbox-container" className="hidden bg-blue-50/50 p-3 rounded-xl border border-blue-100">
+                <div id="salary-checkbox-container" className="hidden bg-blue-50/50 dark:bg-blue-950/30 p-3 rounded-xl border border-blue-100 dark:border-blue-900/50">
                   <label className="flex items-center gap-3 cursor-pointer">
-                    <input type="checkbox" name="isSalary" value="true" className="w-5 h-5 rounded border-blue-300 text-blue-600 focus:ring-blue-500 bg-white" />
+                    <input type="checkbox" name="isSalary" value="true" className="w-5 h-5 rounded border-blue-300 dark:border-blue-700 text-blue-600 focus:ring-blue-500 bg-white dark:bg-slate-800" />
                     <div className="flex flex-col">
-                      <span className="text-sm font-bold text-blue-900">Mark as Salary Payment</span>
-                      <span className="text-[10px] font-medium text-blue-600/80">Check this if you are paying salary (does not affect Upad/Advance balance)</span>
+                      <span className="text-sm font-bold text-blue-900 dark:text-blue-300">Mark as Salary Payment</span>
+                      <span className="text-[10px] font-medium text-blue-600/80 dark:text-blue-400/80">Check this if you are paying salary (does not affect Upad/Advance balance)</span>
                     </div>
                   </label>
                 </div>
 
                 <div>
-                  <label className="text-[11px] uppercase tracking-wider font-bold text-blue-700 mb-1.5 block">Amount (₹)</label>
+                  <label className="text-[11px] uppercase tracking-wider font-bold text-blue-700 dark:text-blue-400 mb-1.5 block">Amount (₹)</label>
                   <input 
                     type="text" 
                     inputMode="decimal"
@@ -280,7 +280,7 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                     value={amount}
                     onChange={handleAmountChange}
                     placeholder="e.g. 5,000" 
-                    className="w-full p-4 rounded-xl border border-blue-100 bg-white shadow-[0_2px_10px_-4px_rgba(37,99,235,0.15)] text-blue-950 text-[16px] font-black outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-blue-200" 
+                    className="w-full p-4 rounded-xl border border-blue-100 dark:border-blue-900/60 bg-white dark:bg-slate-800 shadow-[0_2px_10px_-4px_rgba(37,99,235,0.15)] text-blue-950 dark:text-blue-200 text-[16px] font-black outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-blue-200 dark:placeholder:text-blue-400" 
                   />
                 </div>
                 
@@ -288,11 +288,11 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                   const selectedAcc = upadAccounts.find(a => a.id === selectedAdvanceAccountId);
                   if (selectedAcc && (selectedAcc.type === 'DSA_AGENT' || selectedAcc.type === 'FINANCIER')) {
                     return (
-                      <div className="border-t border-slate-200 pt-3 mt-1">
-                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Settle Agent's Pending Balance In:</label>
+                      <div className="border-t border-slate-200 dark:border-slate-800 pt-3 mt-1">
+                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Settle Agent's Pending Balance In:</label>
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => setAdvanceAgentSettleMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advanceAgentSettleMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}>💵 Cash Balance</button>
-                          <button type="button" onClick={() => setAdvanceAgentSettleMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advanceAgentSettleMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}>🏦 Bank Balance</button>
+                          <button type="button" onClick={() => setAdvanceAgentSettleMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advanceAgentSettleMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>💵 Cash Balance</button>
+                          <button type="button" onClick={() => setAdvanceAgentSettleMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advanceAgentSettleMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>🏦 Bank Balance</button>
                         </div>
                         <input type="hidden" name="agentBalanceType" value={advanceAgentSettleMode} />
                       </div>
@@ -302,26 +302,26 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                 })()}
               </div>
 
-              <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 flex flex-col gap-4">
+              <div className="bg-slate-50/50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col gap-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Date</label>
-                    <input type="date" name="date" required defaultValue={getLocalDateString()} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-700 text-[15px] font-bold outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 focus:bg-white transition-all cursor-pointer" />
+                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Date</label>
+                    <input type="date" name="date" required defaultValue={getLocalDateString()} className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-700 dark:text-slate-200 text-[15px] font-bold outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-700 transition-all cursor-pointer" />
                   </div>
                   
                   <div>
-                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Payment Account</label>
+                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Payment Account</label>
                     <div className="flex gap-2 mb-2">
-                      <button type="button" onClick={() => setAdvancePayMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advancePayMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}>💵 Cash</button>
-                      <button type="button" onClick={() => setAdvancePayMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advancePayMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}>🏦 Bank</button>
+                      <button type="button" onClick={() => setAdvancePayMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advancePayMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>💵 Cash</button>
+                      <button type="button" onClick={() => setAdvancePayMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advancePayMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>🏦 Bank</button>
                     </div>
                     {advancePayMode === 'CASH' ? (
                       <>
-                        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-bold text-emerald-700">💵 Cash Account (Auto-selected)</div>
+                        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-sm font-bold text-emerald-700 dark:text-emerald-300">💵 Cash Account (Auto-selected)</div>
                         <input type="hidden" name="sourceAccountId" value={ledgerAccounts.find(a => a.type === 'CASH')?.id || ''} />
                       </>
                     ) : (
-                      <select name="sourceAccountId" required className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 focus:bg-white transition-all cursor-pointer">
+                      <select name="sourceAccountId" required className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-900 dark:text-slate-100 text-[15px] font-bold outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-700 transition-all cursor-pointer">
                         <option value="">Select Bank Account...</option>
                         {ledgerAccounts.filter(acc => acc.type === 'BANK').map(acc => (
                           <option key={acc.id} value={acc.id}>{acc.name}</option>
@@ -332,8 +332,8 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                 </div>
 
                 <div>
-                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Description / Note</label>
-                  <input type="text" name="description" placeholder="e.g. Advance given" className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 focus:bg-white transition-all" />
+                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Description / Note</label>
+                  <input type="text" name="description" placeholder="e.g. Advance given" className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-900 dark:text-slate-100 text-[15px] font-bold outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-700 transition-all" />
                 </div>
               </div>
               
@@ -351,20 +351,20 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
       )}
 
       {activeModal === 'settle' && mounted && createPortal(
-        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="absolute inset-0" onClick={() => setActiveModal(null)}></div>
-          <div className="bg-white rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300">
-            <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 shrink-0">
-              <div className="w-12 h-1.5 bg-slate-200 rounded-full"></div>
+          <div className="bg-white dark:bg-slate-900 border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300">
+            <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 dark:bg-slate-900 shrink-0">
+              <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
             </div>
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between sticky top-0 z-10 shrink-0">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between sticky top-0 z-10 shrink-0">
               <div className="flex items-center gap-2">
-                <ArrowUpRight size={18} className="text-emerald-600" />
-                <h2 className="text-lg font-bold text-slate-900 m-0">Pay Bill</h2>
+                <ArrowUpRight size={18} className="text-emerald-600 dark:text-emerald-400" />
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 m-0">Pay Bill</h2>
               </div>
               <button 
                 onClick={() => { setActiveModal(null); setAmount(''); setError(null); setSelectedBillAccountId(''); }}
-                className="text-slate-400 hover:text-slate-700 bg-transparent border-none cursor-pointer p-1 rounded-md hover:bg-slate-200 transition-colors"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 bg-transparent border-none cursor-pointer p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
               >
                 <X size={20} />
               </button>
@@ -372,21 +372,21 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
             
             <form onSubmit={handleSettleSubmit} className="overflow-y-auto p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5">
               {error && (
-                <div className="bg-red-50 text-red-600 border border-red-200 p-4 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm">
+                <div className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 p-4 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm">
                   <AlertCircle size={18} />
                   {error}
                 </div>
               )}
 
-              <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 flex flex-col gap-4">
+              <div className="bg-slate-50/50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col gap-4">
                 <div>
-                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Select Person / Vendor</label>
+                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Select Person / Vendor</label>
                   <select 
                     name="accountId" 
                     required 
                     value={selectedBillAccountId}
                     onChange={(e) => setSelectedBillAccountId(e.target.value)}
-                    className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 focus:bg-white transition-all cursor-pointer"
+                    className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-900 dark:text-slate-100 text-[15px] font-bold outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-700 transition-all cursor-pointer"
                   >
                     <option value="">Select Account...</option>
                     {upadAccounts.filter(acc => acc.type !== 'STAFF').map(acc => (
@@ -398,9 +398,9 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                     const bal = acc?.currentBalance || 0;
                     const pendingAmount = Math.abs(bal);
                     return (
-                      <div className="mt-2 text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                      <div className="mt-2 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1">
                         Pending Amount Owed:{' '}
-                        <span className="text-[13px] font-black text-rose-600">
+                        <span className="text-[13px] font-black text-rose-600 dark:text-rose-400">
                           ₹{pendingAmount.toLocaleString('en-IN')}
                         </span>
                       </div>
@@ -409,7 +409,7 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                 </div>
 
                 <div>
-                  <label className="text-[11px] uppercase tracking-wider font-bold text-emerald-700 mb-1.5 block">Amount (₹)</label>
+                  <label className="text-[11px] uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400 mb-1.5 block">Amount (₹)</label>
                   <input 
                     type="text" 
                     inputMode="decimal"
@@ -418,7 +418,7 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                     value={amount}
                     onChange={handleAmountChange}
                     placeholder="e.g. 1,500" 
-                    className="w-full p-4 rounded-xl border border-emerald-100 bg-white shadow-[0_2px_10px_-4px_rgba(16,185,129,0.15)] text-emerald-950 text-[16px] font-black outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-emerald-200" 
+                    className="w-full p-4 rounded-xl border border-emerald-100 dark:border-emerald-900/60 bg-white dark:bg-slate-800 shadow-[0_2px_10px_-4px_rgba(16,185,129,0.15)] text-emerald-950 dark:text-emerald-200 text-[16px] font-black outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-emerald-200 dark:placeholder:text-emerald-500" 
                   />
                 </div>
                 
@@ -426,11 +426,11 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                   const selectedAcc = upadAccounts.find(a => a.id === selectedBillAccountId);
                   if (selectedAcc && (selectedAcc.type === 'DSA_AGENT' || selectedAcc.type === 'FINANCIER')) {
                     return (
-                      <div className="border-t border-slate-200 pt-3 mt-1">
-                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Settle Agent's Pending Balance In:</label>
+                      <div className="border-t border-slate-200 dark:border-slate-800 pt-3 mt-1">
+                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Settle Agent's Pending Balance In:</label>
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => setBillAgentSettleMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billAgentSettleMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}>💵 Cash Balance</button>
-                          <button type="button" onClick={() => setBillAgentSettleMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billAgentSettleMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}>🏦 Bank Balance</button>
+                          <button type="button" onClick={() => setBillAgentSettleMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billAgentSettleMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>💵 Cash Balance</button>
+                          <button type="button" onClick={() => setBillAgentSettleMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billAgentSettleMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>🏦 Bank Balance</button>
                         </div>
                         <input type="hidden" name="agentBalanceType" value={billAgentSettleMode} />
                       </div>
@@ -440,32 +440,32 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                 })()}
               </div>
 
-              <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 flex flex-col gap-4">
+              <div className="bg-slate-50/50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col gap-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Date</label>
+                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Date</label>
                     <input 
                       type="date" 
                       name="date" 
                       required
                       defaultValue={getLocalDateString()}
-                      className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-700 text-[15px] font-bold outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 focus:bg-white transition-all cursor-pointer" 
+                      className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-700 dark:text-slate-200 text-[15px] font-bold outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-700 transition-all cursor-pointer" 
                     />
                   </div>
 
                   <div>
-                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Pay From</label>
+                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Pay From</label>
                     <div className="flex gap-2 mb-2">
-                      <button type="button" onClick={() => setBillPayMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billPayMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}>💵 Cash</button>
-                      <button type="button" onClick={() => setBillPayMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billPayMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}>🏦 Bank</button>
+                      <button type="button" onClick={() => setBillPayMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billPayMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>💵 Cash</button>
+                      <button type="button" onClick={() => setBillPayMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billPayMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>🏦 Bank</button>
                     </div>
                     {billPayMode === 'CASH' ? (
                       <>
-                        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-bold text-emerald-700">💵 Cash Account (Auto-selected)</div>
+                        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-sm font-bold text-emerald-700 dark:text-emerald-300">💵 Cash Account (Auto-selected)</div>
                         <input type="hidden" name="sourceAccountId" value={ledgerAccounts.find(a => a.type === 'CASH')?.id || ''} />
                       </>
                     ) : (
-                      <select name="sourceAccountId" required className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 focus:bg-white transition-all cursor-pointer">
+                      <select name="sourceAccountId" required className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-900 dark:text-slate-100 text-[15px] font-bold outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-700 transition-all cursor-pointer">
                         <option value="">Select Bank Account...</option>
                         {ledgerAccounts.filter(acc => acc.type === 'BANK').map(acc => (
                           <option key={acc.id} value={acc.id}>{acc.name}</option>
@@ -476,12 +476,12 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                 </div>
 
                 <div>
-                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Description / Note</label>
+                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Description / Note</label>
                   <input 
                     type="text" 
                     name="description" 
                     placeholder="e.g. Paid for repair bill" 
-                    className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] font-bold outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 focus:bg-white transition-all" 
+                    className="w-full p-4 rounded-xl border border-transparent dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-inner text-slate-900 dark:text-slate-100 text-[15px] font-bold outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-700 transition-all" 
                   />
                 </div>
               </div>

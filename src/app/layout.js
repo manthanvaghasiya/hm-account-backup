@@ -19,7 +19,10 @@ const geistMono = Geist_Mono({
 });
 
 export const viewport = {
-  themeColor: '#f8fafc', // slate-50 to match background, or slate-950 if we want a dark top bar
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f8fafc' },
+    { media: '(prefers-color-scheme: dark)', color: '#080c15' },
+  ],
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1, // Prevents iOS auto-zoom on inputs
@@ -78,6 +81,10 @@ export default async function RootLayout({ children }) {
                   } else {
                     document.documentElement.classList.remove('dark');
                     document.documentElement.setAttribute('data-theme', 'light');
+                  }
+                  var meta = document.querySelector('meta[name="theme-color"]');
+                  if (meta) {
+                    meta.setAttribute('content', isDark ? '#080c15' : '#f8fafc');
                   }
                 } catch(e) {}
               })();

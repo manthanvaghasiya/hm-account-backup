@@ -75,36 +75,36 @@ export default function PendingApprovalsModal({ pendingExpenses, accounts }) {
       {mounted && isOpen && createPortal(
         <div className="fixed inset-0 z-[100] flex flex-col justify-end md:flex-row md:justify-end bg-slate-900/40 backdrop-blur-sm">
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
-          <div className="w-full h-[85dvh] md:h-full md:max-w-md bg-white shadow-2xl flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-right duration-300 rounded-t-3xl md:rounded-none">
+          <div className="w-full h-[85dvh] md:h-full md:max-w-md bg-white dark:bg-slate-900 shadow-2xl flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-right duration-300 rounded-t-3xl md:rounded-none border-l border-slate-200 dark:border-slate-800">
             {/* Mobile Drag Handle */}
-            <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 rounded-t-3xl border-b border-slate-100">
-              <div className="w-12 h-1.5 bg-slate-200 rounded-full"></div>
+            <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 dark:bg-slate-900 rounded-t-3xl border-b border-slate-100 dark:border-slate-800">
+              <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
             </div>
             
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50 sticky top-0 z-10">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900 sticky top-0 z-10">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-200 dark:border-amber-800">
                   <Bell size={18} />
                 </div>
-                <h2 className="text-lg font-bold text-slate-900 m-0">Pending Expenses</h2>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 m-0">Pending Expenses</h2>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
-                className="text-slate-400 hover:text-slate-700 p-1 rounded-md hover:bg-slate-200 transition-colors"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 bg-slate-50/50">
+            <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 bg-slate-50/50 dark:bg-slate-950/50">
               {pendingCount === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-slate-400 gap-2">
-                  <CheckCircle size={48} className="text-slate-300" />
+                <div className="flex flex-col items-center justify-center h-full text-slate-400 dark:text-slate-500 gap-2">
+                  <CheckCircle size={48} className="text-slate-300 dark:text-slate-700" />
                   <p className="font-medium text-sm">All caught up! No pending requests.</p>
                 </div>
               ) : (
                 pendingExpenses.map(exp => (
-                  <div key={exp.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-3">
+                  <div key={exp.id} className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col gap-3">
                     <div className="flex justify-between items-start">
                       <div className="flex items-start gap-3">
                         <div className={`mt-0.5 p-2 rounded-lg border ${

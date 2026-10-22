@@ -149,13 +149,23 @@ html.dark .glass-card:hover {
   }
 }
 
-/* Safe area inset utilities for PWA */
+/* Safe area inset utilities for PWA & mobile devices with camera cutouts (OnePlus, iPhone, Samsung) */
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 20px) !important;
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 20px) !important;
 }
 .pt-safe {
-  padding-top: env(safe-area-inset-top, 20px) !important;
+  padding-top: max(env(safe-area-inset-top, 0px), 24px) !important;
 }
+
+@media (max-width: 767px) {
+  .mobile-safe-main {
+    padding-top: max(env(safe-area-inset-top, 0px), 10px) !important;
+  }
+  .mobile-sheet-wrapper {
+    padding-top: max(env(safe-area-inset-top, 0px), 32px) !important;
+  }
+}
+
 
 /* ==========================================================================
    PREMIUM DARK MODE THEME STYLES (Ultra-Polished, Comprehensive Everywhere)

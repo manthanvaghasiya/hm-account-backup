@@ -221,31 +221,44 @@ export default function Sidebar({ session, initialMonth }) {
 
       {/* Mobile 'More' Sheet */}
       {isExpanded && (
-        <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
-          <div className="absolute inset-0 bg-slate-950/40 dark:bg-slate-950/70 backdrop-blur-sm transition-opacity" onClick={() => setIsExpanded(false)} />
-          <div ref={mobileSheetRef} className="bg-white dark:bg-slate-950 rounded-t-[2.5rem] p-6 pb-28 relative z-50 animate-in slide-in-from-bottom-full duration-300 shadow-2xl border-t border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 max-h-[85vh] overflow-y-auto">
-            <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-800 rounded-full mx-auto mb-6 shrink-0"></div>
-
-            <div className="flex items-center justify-between mb-6 px-1">
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-full bg-indigo-50 dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-base shadow-xs">
-                  {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
+        <div 
+          className="md:hidden fixed inset-0 z-50 flex flex-col justify-end mobile-sheet-wrapper"
+          style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 32px)' }}
+        >
+          <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/80 backdrop-blur-sm transition-opacity" onClick={() => setIsExpanded(false)} />
+          <div 
+            ref={mobileSheetRef} 
+            className="bg-white dark:bg-slate-950 rounded-t-[2.25rem] relative z-50 animate-in slide-in-from-bottom-full duration-300 shadow-2xl border-t border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden"
+            style={{ 
+              maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 32px)',
+              paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)'
+            }}
+          >
+            {/* Dedicated Non-Scrolling Sticky Top Header (Pinned safely below notch & status bar) */}
+            <div className="px-6 pt-3.5 pb-3 border-b border-slate-100 dark:border-slate-800/80 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md shrink-0">
+              <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-3 shrink-0"></div>
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-indigo-50 dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-sm shadow-xs">
+                    {session?.name ? session.name.charAt(0).toUpperCase() : 'U'}
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-slate-900 dark:text-white text-sm m-0 leading-tight">{session?.name || 'Hariram User'}</h3>
+                    <p className="text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-400 font-bold m-0 mt-0.5">{session?.role}</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 dark:text-white text-base m-0 leading-tight">{session?.name}</h3>
-                  <p className="text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-400 font-bold m-0 mt-0.5">{session?.role}</p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsExpanded(false)}
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <X size={16} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsExpanded(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
-              >
-                <X size={16} />
-              </button>
             </div>
 
-            <div className="flex flex-col gap-2">
+            {/* Scrollable Sheet Content (Items scroll underneath the pinned header) */}
+            <div className="overflow-y-auto px-5 py-3.5 flex flex-col gap-2.5">
               {navItems.filter(item => !item.role || item.role === session?.role).slice(session?.role === 'STAFF' ? 2 : 4).map((item) => (
                 <Link
                   key={item.path}
@@ -261,19 +274,19 @@ export default function Sidebar({ session, initialMonth }) {
                 </Link>
               ))}
 
-              <div className="h-px bg-slate-200 dark:bg-slate-800 my-2 mx-1"></div>
+              <div className="h-px bg-slate-200 dark:bg-slate-800 my-1 mx-1"></div>
 
-              {/* Display Theme (Light / Dark) */}
+              {/* Display Mode (Light / Dark) */}
               <div className="px-1 py-1">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Display Theme</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Display Mode</div>
                 <ThemeToggle isExpanded={true} />
               </div>
 
-              <div className="h-px bg-slate-200 dark:bg-slate-800 my-2 mx-1"></div>
+              <div className="h-px bg-slate-200 dark:bg-slate-800 my-1 mx-1"></div>
 
               <GlobalMonthSelector isExpanded={true} currentDate={globalMonth} onChangeMonth={handleMonthChange} />
 
-              <form action={logout} className="mt-2">
+              <form action={logout} className="mt-1">
                 <button type="submit" className="w-full flex items-center gap-3.5 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold transition-all active:scale-[0.98] border border-rose-200 dark:border-rose-500/20">
                   <div className="p-2 bg-rose-100 dark:bg-transparent rounded-xl text-rose-600 dark:text-rose-400">
                     <LogOut size={18} />

@@ -73,9 +73,15 @@ export default function PendingApprovalsModal({ pendingExpenses, accounts }) {
       </button>
 
       {mounted && isOpen && createPortal(
-        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:flex-row md:justify-end bg-slate-900/40 backdrop-blur-sm">
+        <div 
+          className="fixed inset-0 z-[100] flex flex-col justify-end md:flex-row md:justify-end bg-slate-900/40 backdrop-blur-sm mobile-sheet-wrapper"
+          style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 28px)' }}
+        >
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
-          <div className="w-full h-[85dvh] md:h-full md:max-w-md bg-white dark:bg-slate-900 shadow-2xl flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-right duration-300 rounded-t-3xl md:rounded-none border-l border-slate-200 dark:border-slate-800">
+          <div 
+            className="w-full h-[85dvh] md:h-full md:max-w-md bg-white dark:bg-slate-900 shadow-2xl flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-right duration-300 rounded-t-3xl md:rounded-none border-l border-slate-200 dark:border-slate-800"
+            style={{ maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 28px)' }}
+          >
             {/* Mobile Drag Handle */}
             <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 dark:bg-slate-900 rounded-t-3xl border-b border-slate-100 dark:border-slate-800">
               <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>

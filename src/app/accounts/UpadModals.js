@@ -207,9 +207,15 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
       </>
 
       {activeModal === 'advance' && mounted && createPortal(
-        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div 
+          className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm mobile-sheet-wrapper"
+          style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 28px)' }}
+        >
           <div className="absolute inset-0" onClick={() => setActiveModal(null)}></div>
-          <div className="bg-white dark:bg-slate-900 border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300">
+          <div 
+            className="bg-white dark:bg-slate-900 border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300"
+            style={{ maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 28px)' }}
+          >
             <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 dark:bg-slate-900 shrink-0">
               <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
             </div>
@@ -351,9 +357,15 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
       )}
 
       {activeModal === 'settle' && mounted && createPortal(
-        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div 
+          className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm mobile-sheet-wrapper"
+          style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 28px)' }}
+        >
           <div className="absolute inset-0" onClick={() => setActiveModal(null)}></div>
-          <div className="bg-white dark:bg-slate-900 border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300">
+          <div 
+            className="bg-white dark:bg-slate-900 border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-sm h-[85vh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300"
+            style={{ maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 28px)' }}
+          >
             <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 dark:bg-slate-900 shrink-0">
               <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
             </div>

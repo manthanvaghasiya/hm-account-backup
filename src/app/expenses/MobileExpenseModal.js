@@ -33,10 +33,16 @@ export default function MobileExpenseModal({
       </button>
 
       {mounted && isOpen && createPortal(
-        <div className="fixed inset-0 z-[100] flex flex-col justify-end bg-slate-900/60 backdrop-blur-md p-0 lg:hidden transition-all">
+        <div 
+          className="fixed inset-0 z-[100] flex flex-col justify-end bg-slate-900/60 backdrop-blur-md p-0 lg:hidden transition-all mobile-sheet-wrapper"
+          style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 28px)' }}
+        >
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
           
-          <div className="bg-slate-50 dark:bg-slate-900 rounded-t-[1.75rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90vh] overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full duration-500 ease-out border-t border-slate-200 dark:border-slate-800">
+          <div 
+            className="bg-slate-50 dark:bg-slate-900 rounded-t-[1.75rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full duration-500 ease-out border-t border-slate-200 dark:border-slate-800"
+            style={{ maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 28px)' }}
+          >
             
             {/* Mobile Drag Indicator */}
             <div className="flex justify-center pt-3 pb-1 bg-white dark:bg-slate-900 shrink-0">

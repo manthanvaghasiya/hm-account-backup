@@ -96,7 +96,7 @@ export default async function RootLayout({ children }) {
         <ToastProvider />
         <Sidebar session={session} initialMonth={initialMonth} />
         <div 
-          className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 md:pb-0 relative scroll-smooth transition-colors duration-200"
+          className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 md:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 5.5rem)' }}
         >
           {children}

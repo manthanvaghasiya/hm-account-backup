@@ -319,16 +319,29 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2">
-                <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500">Reg. Number</label>
-                <input 
-                  type="text" 
-                  name="registration" 
-                  required 
-                  placeholder="e.g. GJ05DE1234" 
-                  onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }}
-                  className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white font-black uppercase tracking-wider transition-all" 
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div className="flex flex-col gap-2">
+                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500">Reg. Number</label>
+                  <input 
+                    type="text" 
+                    name="registration" 
+                    required 
+                    placeholder="e.g. GJ05DE1234" 
+                    onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }}
+                    className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white font-black uppercase tracking-wider transition-all" 
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500">Model Year</label>
+                  <input 
+                    type="number" 
+                    name="year" 
+                    placeholder="e.g. 2018" 
+                    min="1990" 
+                    max="2035" 
+                    className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white font-bold transition-all" 
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">

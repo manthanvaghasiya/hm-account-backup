@@ -34,7 +34,7 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
       customerMobile: car.customerMobile,
       date: car.saleDate || new Date(),
       isLoanBooking: isLoanAgent,
-      vehicleInfo: `${car.make} ${car.model} (${car.registration || 'Unregistered'})`,
+      vehicleInfo: `${car.make} ${car.model}${car.year ? ` (${car.year})` : ''} (${car.registration || 'Unregistered'})`,
       type: 'DEBIT',
       description: `Auto-Entry: Pending Receivable from vehicle sale`
     });
@@ -56,8 +56,9 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
           >
             <div className="flex justify-between items-start">
               <div className="pr-2">
-                <h4 className="m-0 font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 flex-wrap">
-                  {car.make} {car.model}
+                <h4 className="m-0 font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 flex-wrap">
+                  <span>{car.make} {car.model}</span>
+                  {car.year && <span className="text-slate-500 dark:text-slate-400 font-bold text-[12px]">({car.year})</span>}
                   <span className="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-sm">
                     {car.registration || 'UNREG'}
                   </span>
@@ -168,7 +169,8 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
               >
                 <td className="py-4 px-6 align-top">
                   <h4 className="m-0 mb-1 font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    {car.make} {car.model}
+                    <span>{car.make} {car.model}</span>
+                    {car.year && <span className="text-slate-500 dark:text-slate-400 font-bold text-sm">({car.year})</span>}
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider px-2 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-sm">{car.registration || 'UNREG'}</span>
                     {car.partnerships && car.partnerships.length > 0 && <span className="text-[9px] uppercase tracking-wider bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400 px-1.5 py-0.5 rounded font-bold border border-purple-200 dark:border-purple-800">Partnered</span>}
                   </h4>

@@ -27,6 +27,7 @@ model Vehicle {
   id                     String        @id @default(uuid())
   make                   String
   model                  String
+  year                   Int?
   registration           String?       @unique
   status                 VehicleStatus @default(IN_STOCK)
   isLegacy               Boolean       @default(false)

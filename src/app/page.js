@@ -52,6 +52,7 @@ export default async function Home() {
         id: true,
         make: true,
         model: true,
+        year: true,
         registration: true,
         saleDate: true,
         purchasePrice: true,
@@ -162,7 +163,7 @@ export default async function Home() {
                   <div className="flex justify-between items-start">
                     <div>
                       <div className="font-bold text-primary flex items-center gap-2">
-                        {car.make} {car.model} ({car.registration})
+                        {car.make} {car.model}{car.year ? ` (${car.year})` : ''} ({car.registration})
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                         Sold: {car.saleDate ? new Date(car.saleDate).toLocaleDateString('en-GB') : '-'}
@@ -240,7 +241,7 @@ export default async function Home() {
                       </td>
                       <td className="py-4 px-6">
                         <div className="font-bold text-primary flex items-center gap-2">
-                          {car.make} {car.model} ({car.registration})
+                          {car.make} {car.model}{car.year ? ` (${car.year})` : ''} ({car.registration})
                           <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-sm">
                             {car.registration || 'UNREG'}
                           </span>

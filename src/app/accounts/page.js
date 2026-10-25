@@ -32,6 +32,7 @@ export default async function AccountsPage() {
       id: true,
       make: true,
       model: true,
+      year: true,
       registration: true,
       salePendingBalance: true,
       receivableAccountId: true,

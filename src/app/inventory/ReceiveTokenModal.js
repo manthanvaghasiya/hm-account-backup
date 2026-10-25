@@ -237,7 +237,7 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
             <div className="flex items-center gap-2 mt-1">
               <span className="text-xs sm:text-sm font-bold text-slate-500">
                 {activeVehicle
-                  ? `${activeVehicle.make} ${activeVehicle.model} (${(activeVehicle.registration || 'UNREGISTERED').toUpperCase()})`
+                  ? `${activeVehicle.make} ${activeVehicle.model}${activeVehicle.year ? ` (${activeVehicle.year})` : ''} (${(activeVehicle.registration || 'UNREGISTERED').toUpperCase()})`
                   : 'Select a vehicle below'}
               </span>
             </div>

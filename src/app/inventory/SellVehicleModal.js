@@ -175,7 +175,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
             customerMobile: res.customerMobile,
             date: res.saleDate,
             isLoanBooking: isLoanAgent,
-            vehicleInfo: res.vehicleInfo ? `${res.vehicleInfo.make} ${res.vehicleInfo.model} (${res.vehicleInfo.registration || 'Unregistered'})` : '',
+            vehicleInfo: res.vehicleInfo ? `${res.vehicleInfo.make} ${res.vehicleInfo.model}${res.vehicleInfo.year ? ` (${res.vehicleInfo.year})` : ''} (${res.vehicleInfo.registration || 'Unregistered'})` : '',
             type: isLoanAgent ? 'CREDIT' : 'DEBIT',
             description: isLoanAgent
               ? `Auto-Entry: Pending Loan Disbursement from car sale`
@@ -244,7 +244,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
                       </div>
                       <h3 className="text-xl font-black text-slate-900 tracking-tight mb-2">No Token Received</h3>
                       <p className="text-slate-500 text-sm font-medium mb-6">
-                        The vehicle <strong className="text-slate-700">{vehicleNeedingTokenConfirm.make} {vehicleNeedingTokenConfirm.model}</strong> has not received any token yet. 
+                        The vehicle <strong className="text-slate-700">{vehicleNeedingTokenConfirm.make} {vehicleNeedingTokenConfirm.model}{vehicleNeedingTokenConfirm.year ? ` (${vehicleNeedingTokenConfirm.year})` : ''}</strong> has not received any token yet. 
                         Do you want to continue selling it directly, or wait and add a token first?
                       </p>
                     </div>

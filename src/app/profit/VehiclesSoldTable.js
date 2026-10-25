@@ -40,7 +40,9 @@ export default function VehiclesSoldTable({ vehicles, accounts }) {
                     onClick={() => setSelectedCar(v)}
                   >
                     <td className="px-6 py-4">
-                      <div className="font-bold text-slate-900 dark:text-slate-100 text-[15px] group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{v.make} {v.model}</div>
+                      <div className="font-bold text-slate-900 dark:text-slate-100 text-[15px] group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                        {v.make} {v.model}{v.year ? ` (${v.year})` : ''}
+                      </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1 inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
                         {v.registration || 'Unregistered'}
                       </div>

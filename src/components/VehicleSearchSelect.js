@@ -39,7 +39,8 @@ export default function VehicleSearchSelect({
     const make = (v.make || '').toLowerCase();
     const model = (v.model || '').toLowerCase();
     const reg = (v.registration || '').toLowerCase();
-    return make.includes(searchTerm) || model.includes(searchTerm) || reg.includes(searchTerm);
+    const year = (v.year ? v.year.toString() : '');
+    return make.includes(searchTerm) || model.includes(searchTerm) || reg.includes(searchTerm) || year.includes(searchTerm);
   });
 
   return (
@@ -55,7 +56,7 @@ export default function VehicleSearchSelect({
       >
         <span className="truncate">
           {selectedVehicle 
-            ? `${selectedVehicle.make} ${selectedVehicle.model} ${selectedVehicle.registration ? `(${selectedVehicle.registration.toUpperCase()})` : '(UNREGISTERED)'} ${selectedVehicle.status === 'SOLD' ? ' - SOLD' : ''} ${showCost && selectedVehicle.totalCost ? `- Cost: ₹${selectedVehicle.totalCost.toLocaleString('en-IN')}` : ''}`
+            ? `${selectedVehicle.make} ${selectedVehicle.model}${selectedVehicle.year ? ` (${selectedVehicle.year})` : ''} ${selectedVehicle.registration ? `(${selectedVehicle.registration.toUpperCase()})` : '(UNREGISTERED)'} ${selectedVehicle.status === 'SOLD' ? ' - SOLD' : ''} ${showCost && selectedVehicle.totalCost ? `- Cost: ₹${selectedVehicle.totalCost.toLocaleString('en-IN')}` : ''}`
             : placeholder}
         </span>
         <ChevronDown size={16} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
@@ -110,7 +111,7 @@ export default function VehicleSearchSelect({
                   >
                     <span className="flex flex-col">
                       <span>
-                        {v.make} {v.model} <span className={`text-xs uppercase ${isSelected ? 'text-indigo-500' : 'text-slate-400'}`}>({(v.registration || 'UNREGISTERED').toUpperCase()})</span>
+                        {v.make} {v.model}{v.year ? ` (${v.year})` : ''} <span className={`text-xs uppercase ${isSelected ? 'text-indigo-500' : 'text-slate-400'}`}>({(v.registration || 'UNREGISTERED').toUpperCase()})</span>
                         {v.status === 'SOLD' && <span className="ml-2 text-[10px] bg-red-100 text-red-600 px-1 py-0.5 rounded font-bold">SOLD</span>}
                       </span>
                       {showCost && v.totalCost && (

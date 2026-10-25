@@ -37,6 +37,7 @@ export default async function HistoryPage() {
       id: true,
       make: true,
       model: true,
+      year: true,
       registration: true,
       status: true,
       purchasePrice: true,
@@ -53,6 +54,7 @@ export default async function HistoryPage() {
       id: v.id,
       make: v.make,
       model: v.model,
+      year: v.year,
       registration: v.registration,
       status: v.status,
       totalCost
@@ -95,6 +97,7 @@ export default async function HistoryPage() {
     id: v.id,
     make: v.make,
     model: v.model,
+    year: v.year,
     registration: v.registration,
     salePrice: Number(v.salePrice || 0),
     purchasePrice: Number(v.purchasePrice || 0),

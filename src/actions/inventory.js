@@ -201,6 +201,7 @@ export async function addVehicle(formData) {
     const rawData = {
       make: formData.get('make'),
       model: formData.get('model'),
+      year: formData.get('year'),
       registration: formData.get('registration') ? formData.get('registration').toString().trim().toUpperCase() : null,
       purchasePrice: formData.get('purchasePrice'),
       purchaseDate: formData.get('purchaseDate'),
@@ -218,7 +219,7 @@ export async function addVehicle(formData) {
       throw err;
     }
 
-    const { make, model, registration, purchasePrice, purchaseDate, isLegacy, legacyExpenses } = parsed;
+    const { make, model, year, registration, purchasePrice, purchaseDate, isLegacy, legacyExpenses } = parsed;
 
     const receivedDocsJson = formData.get('receivedDocsJson');
     let receivedDocs = [];
@@ -345,6 +346,7 @@ export async function addVehicle(formData) {
         data: {
           make,
           model,
+          year: year || null,
           registration,
           purchasePrice,
           purchaseDate,
@@ -1158,6 +1160,9 @@ export async function editVehicleAdvanced(formData) {
     const vehicleId = formData.get('vehicleId');
     const make = formData.get('make');
     const model = formData.get('model');
+    const yearRaw = formData.get('year');
+    const parsedYear = yearRaw !== null && yearRaw !== undefined && yearRaw !== '' ? parseInt(yearRaw.toString(), 10) : null;
+    const year = !isNaN(parsedYear) && parsedYear > 0 ? parsedYear : null;
     const registration = formData.get('registration') ? formData.get('registration').toString().trim().toUpperCase() : null;
     
     // Parse financials
@@ -1181,7 +1186,7 @@ export async function editVehicleAdvanced(formData) {
       
       if (!existing) throw new Error('Vehicle not found');
 
-      let dataToUpdate = { make, model, registration };
+      let dataToUpdate = { make, model, registration, year };
 
         if (existing.isLegacy) {
           if (purchasePrice !== undefined) dataToUpdate.purchasePrice = purchasePrice;

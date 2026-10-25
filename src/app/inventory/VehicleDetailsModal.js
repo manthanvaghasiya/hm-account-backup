@@ -595,7 +595,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-2xl font-black text-slate-900 tracking-tight m-0 mb-1">
-                {car.make} {car.model}
+                {car.make} {car.model}{car.year ? ` (${car.year})` : ''}
               </h2>
               {!isEditMode && !isDeleteMode && (
                 <div className="flex items-center gap-1.5">
@@ -679,6 +679,19 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
               <div className="flex flex-col gap-2">
                 <label className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Model</label>
                 <input type="text" name="model" defaultValue={car.model} required className="w-full p-3 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500 bg-white font-bold text-sm" />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Model Year</label>
+                <input 
+                  type="number" 
+                  name="year" 
+                  defaultValue={car.year || ''} 
+                  placeholder="e.g. 2018"
+                  min="1990"
+                  max="2035"
+                  className="w-full p-3 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500 bg-white font-bold text-sm" 
+                />
               </div>
 
               <div className="flex flex-col gap-2">

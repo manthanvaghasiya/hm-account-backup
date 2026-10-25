@@ -23,6 +23,11 @@ export const ZOptionalId = z.string().uuid().optional().or(z.literal(''));
 export const AddVehicleSchema = z.object({
   make: z.string().min(1, "Make is required"),
   model: z.string().min(1, "Model is required"),
+  year: z.preprocess((val) => {
+    if (val === undefined || val === null || val === '') return null;
+    const parsed = parseInt(val, 10);
+    return isNaN(parsed) ? null : parsed;
+  }, z.number().int().min(1980, "Year must be 1980 or later").max(2040, "Year must be 2040 or earlier").optional().nullable()),
   registration: z.preprocess((val) => {
     if (typeof val === 'string' && val.trim()) return val.trim().toUpperCase();
     return val;

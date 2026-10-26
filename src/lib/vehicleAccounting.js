@@ -1,11 +1,28 @@
+import { toDecimal, math } from './math.js';
+
 /**
  * Domain service for vehicle financial calculations and transaction classification.
- * Provides resilient, backward-compatible transaction classification and profit math.
+ * Provides resilient, deterministic, backward-compatible transaction classification and profit math.
  */
+
+// Regex for settlement of pending sales / receivables
+const SETTLEMENT_REGEX = /(received\s*pending|payment\s*settled?|customer\s*payment\s*settled?|agent\s*car\s*payment\s*settled?|settlement|installment|kist|baki\s*jama|loan\s*disbursement\s*(received|settled)|cleared\s*account)/i;
+
+// Regex for payment of vendor udhari
+const UDHARI_PAYMENT_REGEX = /(paid\s*pending\s*udhari|paid\s*udhari|vendor\s*payment|seller\s*payment|cleared\s*udhari|settled\s*udhari|paid\s*to\s*seller|from\s*partner\s*capital)/i;
+
+// Regex for loan disbursement pending creation
+const LOAN_PENDING_REGEX = /(pending\s*loan\s*disbursement|loan\s*disbursement\s*from\s*(car\s*)?sale)/i;
+
+const REFUND_REGEX = /refund/i;
+const TRANSFER_REGEX = /transfer/i;
 
 /**
  * Classifies a transaction attached to a vehicle and determines its financial impact.
+ * Resilient against custom descriptions and typos, with backward-compatibility for historical ledger records.
+ * 
  * @param {Object} t - Transaction record
+ * @param {Object} [vehicleContext] - Optional vehicle object to provide contextual state
  * @returns {{
  *   purchasePriceDelta: number,
  *   purchasePendingDelta: number,
@@ -13,7 +30,7 @@
  *   salePendingDelta: number
  * }}
  */
-export function classifyVehicleTransaction(t) {
+export function classifyVehicleTransaction(t, vehicleContext = null) {
   const result = {
     purchasePriceDelta: 0,
     purchasePendingDelta: 0,
@@ -23,34 +40,66 @@ export function classifyVehicleTransaction(t) {
 
   if (!t) return result;
 
-  const amt = Number(t.amount || 0);
+  const amt = toDecimal(t.amount || 0).toNumber();
   if (amt === 0) return result;
 
   const desc = (t.description || '').toLowerCase();
   const mode = t.transactionMode;
   const type = t.type;
   const category = t.category;
+  const accountType = t.account?.type;
+  const isBankOrCash = accountType === 'BANK' || accountType === 'CASH' || mode === 'BANK' || mode === 'CASH';
 
+  // ==========================================
+  // 1. VEHICLE PURCHASE TRANSACTIONS
+  // ==========================================
   if (category === 'VEHICLE_PURCHASE') {
-    // A BANK or CASH account must NEVER be treated as a Pending Udhari payable ledger
-    const isBankOrCash = t.account && (t.account.type === 'BANK' || t.account.type === 'CASH');
-    const isPaid = desc.includes('paid pending udhari') || desc.includes('paid udhari') || desc.includes('from partner capital');
+    const isVendorLedger = vehicleContext?.payableAccountId && t.accountId === vehicleContext.payableAccountId;
+    const isPaid = UDHARI_PAYMENT_REGEX.test(desc) || (isBankOrCash && /(paid|cleared|settled?)\s*(pending)?/i.test(desc) && !desc.includes('pending udhari'));
 
-    if (!isBankOrCash && !isPaid && ((mode === 'PENDING' && type === 'CREDIT') || (type === 'CREDIT' && (desc.includes('pending udhari') || desc.includes('legacy pending udhari'))))) {
-      result.purchasePriceDelta = amt;
-      result.purchasePendingDelta = amt;
-    } else if (desc.includes('received payment for udhari')) {
-      // Vendor contra ledger leg: balances vendor account without adding to car purchase price or pending balance
+    // Case A: Vendor Contra Ledger Leg (e.g. balancing vendor's account when paid)
+    if (desc.includes('received payment for udhari') || (isVendorLedger && type === 'DEBIT')) {
       result.purchasePriceDelta = 0;
       result.purchasePendingDelta = 0;
-    } else if (isPaid) {
-      result.purchasePendingDelta = -amt;
-    } else if (type === 'DEBIT') {
-      result.purchasePriceDelta = amt;
+      return result;
     }
-  } else if (category === 'VEHICLE_SALE') {
-    const isBankOrCash = t.account ? (t.account.type === 'BANK' || t.account.type === 'CASH') : (mode === 'BANK' || mode === 'CASH');
-    const isSettlement = 
+
+    // Case B: Vendor Udhari Booking (Credit on vendor account creates purchase price + pending udhari liability)
+    const isUdhariBooking = (!isBankOrCash && !isPaid && (
+      mode === 'PENDING' ||
+      desc.includes('pending udhari') ||
+      desc.includes('legacy pending udhari') ||
+      type === 'CREDIT'
+    ));
+
+    if (type === 'CREDIT' && isUdhariBooking) {
+      result.purchasePriceDelta = amt;
+      result.purchasePendingDelta = amt;
+      return result;
+    }
+
+    // Case C: Firm pays money towards pending udhari from Cash or Bank
+    if (isBankOrCash && isPaid) {
+      result.purchasePendingDelta = -amt;
+      return result;
+    }
+
+    // Case D: Direct purchase payment made by firm
+    if (type === 'DEBIT') {
+      result.purchasePriceDelta = amt;
+      return result;
+    }
+  }
+
+  // ==========================================
+  // 2. VEHICLE SALE TRANSACTIONS
+  // ==========================================
+  else if (category === 'VEHICLE_SALE') {
+    const isReceivableLedger = vehicleContext?.receivableAccountId && t.accountId === vehicleContext.receivableAccountId;
+    const isCustomerAccount = accountType === 'UGHRANI' || (t.account?.name || '').includes('(Customer)');
+    const isLoanAgentAccount = accountType === 'FINANCIER' || accountType === 'DSA_AGENT';
+
+    const matchesSettlementText = SETTLEMENT_REGEX.test(desc) || 
       desc.includes('received pending payment') || 
       desc.includes('received pending') || 
       desc.includes('payment received for pending') || 
@@ -65,18 +114,22 @@ export function classifyVehicleTransaction(t) {
       desc.includes('loan disbursement received') ||
       desc.includes('loan disbursement settled');
 
-    const isPendingLoan = 
-      type === 'CREDIT' && (
-        desc.includes('pending loan disbursement') || 
-        desc.includes('loan disbursement from sale') ||
-        desc.includes('loan disbursement from car sale')
-      );
+    const isPendingLoan = type === 'CREDIT' && (
+      LOAN_PENDING_REGEX.test(desc) || 
+      desc.includes('pending loan disbursement') || 
+      desc.includes('loan disbursement from sale') ||
+      desc.includes('loan disbursement from car sale')
+    );
 
+    // Case A: Loan Agent Receivable Leg
     if (isPendingLoan) {
-      // Loan agent receivable leg: firm is owed loan disbursement from the agent
       result.salePriceDelta = amt;
       result.salePendingDelta = amt;
-    } else if (mode === 'PENDING') {
+      return result;
+    }
+
+    // Case B: Explicit Pending Mode (e.g. initial credit sale)
+    if (mode === 'PENDING') {
       if (type === 'DEBIT') {
         result.salePriceDelta = amt;
         result.salePendingDelta = amt;
@@ -84,39 +137,49 @@ export function classifyVehicleTransaction(t) {
         result.salePriceDelta = -amt;
         result.salePendingDelta = -amt;
       }
-    } else if (type === 'CREDIT' && isSettlement) {
-      const isPaymentReceivedLeg = 
-        isBankOrCash || 
-        desc.includes('payment received via loan agent') ||
-        desc.includes('payment received via financier') ||
-        desc.includes('received via loan agent') ||
-        desc.includes('received via financier');
+      return result;
+    }
 
-      if (isPaymentReceivedLeg) {
-        // Bank, Cash, Loan Agent, or Financier leg: money received against the pending balance
-        result.salePriceDelta = 0;
-        result.salePendingDelta = -amt;
-      } else {
-        // Customer contra ledger leg: balances the initial debit
+    // Case C: Contra Ledger Legs
+    if (type === 'CREDIT' && matchesSettlementText && !isBankOrCash) {
+      // Customer contra leg
+      result.salePriceDelta = 0;
+      result.salePendingDelta = 0;
+      return result;
+    }
+
+    if (type === 'DEBIT' && (isLoanAgentAccount || isReceivableLedger) && matchesSettlementText) {
+      // Loan Agent contra leg
+      result.salePriceDelta = 0;
+      result.salePendingDelta = 0;
+      return result;
+    }
+
+    // Case D: Money Received against Pending Balance (Settlement)
+    if (type === 'CREDIT' && matchesSettlementText) {
+      result.salePriceDelta = 0;
+      result.salePendingDelta = -amt;
+      return result;
+    }
+
+    // Case E: Upfront Sale Credit (Cash, Bank, or Down payment received upon sale)
+    if (type === 'CREDIT') {
+      result.salePriceDelta = amt;
+      return result;
+    }
+
+    // Case F: Special Debit adjustments
+    if (type === 'DEBIT') {
+      if (TRANSFER_REGEX.test(desc)) {
         result.salePriceDelta = 0;
         result.salePendingDelta = 0;
+      } else if (desc.includes('pending receivable') || (isReceivableLedger && !matchesSettlementText)) {
+        result.salePriceDelta = amt;
+        result.salePendingDelta = amt;
+      } else if (REFUND_REGEX.test(desc)) {
+        result.salePriceDelta = -amt;
       }
-    } else if (type === 'DEBIT' && isSettlement) {
-      // Loan Agent contra ledger leg when loan agent pays us: balances the initial pending loan credit
-      result.salePriceDelta = 0;
-      result.salePendingDelta = 0;
-    } else if (type === 'CREDIT') {
-      // Handles both "Advance Received" and generic sale credits
-      result.salePriceDelta = amt;
-    } else if (type === 'DEBIT' && desc.includes('transferred')) {
-      // Transfer of existing receivable between ledgers; does NOT add to car sale price or pending balance
-      result.salePriceDelta = 0;
-      result.salePendingDelta = 0;
-    } else if (type === 'DEBIT' && desc.includes('pending receivable')) {
-      result.salePriceDelta = amt;
-      result.salePendingDelta = amt;
-    } else if (type === 'DEBIT' && desc.includes('refund')) {
-      result.salePriceDelta = -amt;
+      return result;
     }
   }
 
@@ -138,20 +201,20 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
   let salePendingBalance = 0;
 
   for (const t of txs) {
-    const impacts = classifyVehicleTransaction(t);
-    purchasePrice += impacts.purchasePriceDelta;
-    purchasePendingBalance += impacts.purchasePendingDelta;
-    salePrice += impacts.salePriceDelta;
-    salePendingBalance += impacts.salePendingDelta;
+    const impacts = classifyVehicleTransaction(t, vehicle);
+    purchasePrice = math.add(purchasePrice, impacts.purchasePriceDelta);
+    purchasePendingBalance = math.add(purchasePendingBalance, impacts.purchasePendingDelta);
+    salePrice = math.add(salePrice, impacts.salePriceDelta);
+    salePendingBalance = math.add(salePendingBalance, impacts.salePendingDelta);
   }
 
   // Count APPLIED tokens towards the vehicle's total sale price
   const appliedTokensTotal = (vehicle.tokens || [])
     .filter(t => t.status === 'APPLIED')
-    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    .reduce((sum, t) => math.add(sum, t.amount || 0), 0);
 
   if (salePrice > 0 || vehicle.status === 'SOLD') {
-    salePrice += appliedTokensTotal;
+    salePrice = math.add(salePrice, appliedTokensTotal);
   }
 
   // Check if an authentic udhari transaction exists in transactions (on non-bank/cash account)
@@ -176,48 +239,48 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
       if (desc.includes('partner capital') || desc.includes("partner's capital")) return false;
       return true;
     })
-    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    .reduce((sum, t) => math.add(sum, t.amount || 0), 0);
 
   const partnerInvestmentTotal = (vehicle.partnerships || [])
-    .reduce((sum, p) => sum + Number(p.investmentAmount || 0), 0);
+    .reduce((sum, p) => math.add(sum, p.investmentAmount || 0), 0);
 
   let effectivePurchasePrice;
   let finalPurchasePending;
 
   if (vehicle.isLegacy) {
-    effectivePurchasePrice = Number(vehicle.purchasePrice || 0);
-    finalPurchasePending = Math.max(0, Number(vehicle.purchasePendingBalance || 0));
+    effectivePurchasePrice = toDecimal(vehicle.purchasePrice || 0).toNumber();
+    finalPurchasePending = Math.max(0, toDecimal(vehicle.purchasePendingBalance || 0).toNumber());
   } else if (hasUdhariTx) {
-    effectivePurchasePrice = purchasePrice > 0 ? purchasePrice : Number(vehicle.purchasePrice || 0);
+    effectivePurchasePrice = purchasePrice > 0 ? purchasePrice : toDecimal(vehicle.purchasePrice || 0).toNumber();
     finalPurchasePending = Math.max(0, purchasePendingBalance);
   } else if (partnerInvestmentTotal > 0) {
     // For partnered vehicles: total purchase price is firm's own payments + partner investments
-    const totalLegitFunding = firmPaidForVehicle + partnerInvestmentTotal;
+    const totalLegitFunding = math.add(firmPaidForVehicle, partnerInvestmentTotal);
     effectivePurchasePrice = totalLegitFunding;
-    finalPurchasePending = Math.max(0, Number(vehicle.purchasePendingBalance || 0));
+    finalPurchasePending = Math.max(0, toDecimal(vehicle.purchasePendingBalance || 0).toNumber());
   } else {
     // When no vendor account/udhari transaction exists, transactions reflect payments made so far.
-    effectivePurchasePrice = Math.max(Number(vehicle.purchasePrice || 0), firmPaidForVehicle);
-    finalPurchasePending = Math.max(0, effectivePurchasePrice - firmPaidForVehicle);
+    effectivePurchasePrice = Math.max(toDecimal(vehicle.purchasePrice || 0).toNumber(), firmPaidForVehicle);
+    finalPurchasePending = Math.max(0, math.sub(effectivePurchasePrice, firmPaidForVehicle));
   }
 
-  const totalExpenses = (vehicle.expenses || []).reduce((sum, exp) => sum + Number(exp.amount || 0), 0);
-  const legacyExp = Number(vehicle.legacyExpenses || 0);
-  const totalCost = effectivePurchasePrice + totalExpenses + legacyExp;
+  const totalExpenses = (vehicle.expenses || []).reduce((sum, exp) => math.add(sum, exp.amount || 0), 0);
+  const legacyExp = toDecimal(vehicle.legacyExpenses || 0).toNumber();
+  const totalCost = math.add(effectivePurchasePrice, math.add(totalExpenses, legacyExp));
 
   let profit = null;
-  const finalSalePrice = salePrice > 0 ? salePrice : Number(vehicle.salePrice || 0);
+  const finalSalePrice = salePrice > 0 ? salePrice : toDecimal(vehicle.salePrice || 0).toNumber();
   if (vehicle.status === 'SOLD' && finalSalePrice > 0) {
-    profit = finalSalePrice - totalCost;
+    profit = math.sub(finalSalePrice, totalCost);
   } else if (vehicle.status === 'SOLD') {
-    profit = 0 - totalCost;
+    profit = math.sub(0, totalCost);
   }
 
   // Compute partner profit shares
   const partnerShares = [];
   if (profit !== null && vehicle.partnerships && vehicle.partnerships.length > 0) {
     for (const partnership of vehicle.partnerships) {
-      const pct = Number(partnership.profitSharePercentage || 0);
+      const pct = toDecimal(partnership.profitSharePercentage || 0).toNumber();
       const profitShare = Math.round((profit * (pct / 100)) * 100) / 100;
       partnerShares.push({
         partnershipId: partnership.id,

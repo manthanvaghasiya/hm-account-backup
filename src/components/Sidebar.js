@@ -222,7 +222,7 @@ export default function Sidebar({ session, initialMonth }) {
       {/* Mobile 'More' Sheet */}
       {isExpanded && (
         <div 
-          className="md:hidden fixed inset-0 z-50 flex flex-col justify-end mobile-sheet-wrapper"
+          className="md:hidden fixed inset-0 z-[60] flex flex-col justify-end mobile-sheet-wrapper"
           style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 32px)' }}
         >
           <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/80 backdrop-blur-sm transition-opacity" onClick={() => setIsExpanded(false)} />
@@ -230,8 +230,7 @@ export default function Sidebar({ session, initialMonth }) {
             ref={mobileSheetRef} 
             className="bg-white dark:bg-slate-950 rounded-t-[2.25rem] relative z-50 animate-in slide-in-from-bottom-full duration-300 shadow-2xl border-t border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden"
             style={{ 
-              maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 32px)',
-              paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)'
+              maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 32px)'
             }}
           >
             {/* Dedicated Non-Scrolling Sticky Top Header (Pinned safely below notch & status bar) */}
@@ -258,7 +257,10 @@ export default function Sidebar({ session, initialMonth }) {
             </div>
 
             {/* Scrollable Sheet Content (Items scroll underneath the pinned header) */}
-            <div className="overflow-y-auto px-5 py-3.5 flex flex-col gap-2.5">
+            <div 
+              className="overflow-y-auto min-h-0 flex-1 px-5 pt-3.5 flex flex-col gap-2.5"
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.75rem)' }}
+            >
               {navItems.filter(item => !item.role || item.role === session?.role).slice(session?.role === 'STAFF' ? 2 : 4).map((item) => (
                 <Link
                   key={item.path}

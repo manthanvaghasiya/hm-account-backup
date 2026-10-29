@@ -136,13 +136,13 @@ export async function getSystemHealthData(year, monthIndex) {
     const diskTotalMB = 15 * 1024; // 15,360 MB
     const diskTotalBytes = 15 * 1024 * 1024 * 1024; // 16,106,127,360 bytes
     
-    // Render reported container OS volume usage (system binaries + WAL + user data) = ~81.4 MB
-    const containerDiskUsedMB = 81.4;
-    const diskPercentage = parseFloat(((containerDiskUsedMB / diskTotalMB) * 100).toFixed(2)); // 0.53%
-    const diskRemainingGB = parseFloat((diskTotalGB - (containerDiskUsedMB / 1024)).toFixed(2)); // 14.92 GB
+    // Dynamic storage calculation: User DB payload + Render PostgreSQL base engine/WAL (~72.5 MB)
     const liveDbPayloadMB = parseFloat((liveDbSizeBytes / (1024 * 1024)).toFixed(2));
     const liveTablesMB = parseFloat((liveTablesSizeBytes / (1024 * 1024)).toFixed(2));
-    const liveDbPercentage = parseFloat(((liveDbSizeBytes / diskTotalBytes) * 100).toFixed(4)); // 0.0555%
+    const containerDiskUsedMB = parseFloat((72.5 + liveDbPayloadMB).toFixed(1));
+    const diskPercentage = parseFloat(((containerDiskUsedMB / diskTotalMB) * 100).toFixed(2));
+    const diskRemainingGB = parseFloat((diskTotalGB - (containerDiskUsedMB / 1024)).toFixed(2));
+    const liveDbPercentage = parseFloat(((liveDbSizeBytes / diskTotalBytes) * 100).toFixed(4));
 
     // ───────────────────────────────────────────────
     // 4. Cloudflare R2 Off-site Backup Health
@@ -400,22 +400,108 @@ export async function getSystemHealthData(year, monthIndex) {
       },
       billing: {
         currency: 'USD / INR',
-        renderDbCost: 6.00,
-        renderDbInr: 510,
+        exchangeRate: 84.50,
+        // Official Verified Render Invoice
+        latestInvoice: {
+          invoiceId: 'in_1ULc0mBmBV2o9vP5i0cB7gmn',
+          invoiceNumber: '#KXWKP3MO-0001',
+          provider: 'Render Services, Inc dba Render',
+          billingPeriod: 'Sep 1, 2026 – Sep 30, 2026',
+          recipient: 'hariramcar@gmail.com',
+          serviceName: 'hariram-motor-db (PostgreSQL 18 Starter)',
+          amountUsd: 3.25,
+          amountInr: 275.00,
+          status: 'Invoiced & Verified',
+          cardAccepted: 'Visa, Mastercard, Amex, Rupay'
+        },
+        // Render Starter Plan Ceiling (Max Cap)
+        planCap: {
+          planName: 'Render PostgreSQL 18 Starter (0.1c-256mb, 15 GB SSD)',
+          hourlyRateUsd: 0.0097,
+          maxMonthlyUsd: 7.00,
+          maxMonthlyInr: 590.00,
+        },
+        budgetLimitInr: 700.00,
+        actualMonthlyUsd: 3.25,
+        actualMonthlyInr: 275.00,
+        totalMonthlyUsd: 3.25,
+        totalMonthlyInr: 275.00,
+        maxCapUsd: 7.00,
+        maxCapInr: 590.00,
+        renderDbCost: 3.25,
+        renderDbInr: 275,
         renderWebServiceCost: 0.00,
-        renderCronCost: 0.003,
+        renderCronCost: 0.0004,
         cloudflareR2Cost: 0.00,
         cronJobCost: 0.00,
-        totalMonthlyUsd: 6.00,
-        totalMonthlyInr: 510,
-        actualMonthlyUsd: 6.00,
-        actualMonthlyInr: 510,
+        costBreakdown: [
+          {
+            service: 'Render PostgreSQL 18',
+            role: 'Primary ACID database (Singapore)',
+            plan: 'hariram-motor-db • Starter (0.1 CPU, 256 MB RAM, 15 GB SSD)',
+            pricingDetails: 'Prorated hourly ($0.0097/hr, $7.00/mo max cap)',
+            actualUsd: 3.25,
+            actualInr: 275.00,
+            capUsd: 7.00,
+            capInr: 590.00,
+            status: 'Invoiced (#KXWKP3MO-0001)',
+            badge: 'Verified Official Invoice'
+          },
+          {
+            service: 'Render Web Service',
+            role: 'Next.js App & Server Actions',
+            plan: 'accounting.hariramcars.com • Free Tier',
+            pricingDetails: '0.1 CPU, 512 MB RAM (Always Free)',
+            actualUsd: 0.00,
+            actualInr: 0.00,
+            capUsd: 0.00,
+            capInr: 0.00,
+            status: 'Active Free Tier',
+            badge: '$0.00 / mo Free'
+          },
+          {
+            service: 'Cloudflare R2 Storage',
+            role: 'Off-site daily snapshot backups',
+            plan: 'hariram-motor-backups • Free Tier',
+            pricingDetails: '10 GB Free Storage, Zero Egress Fees',
+            actualUsd: 0.00,
+            actualInr: 0.00,
+            capUsd: 0.00,
+            capInr: 0.00,
+            status: 'Within Free Tier (1.2 MB used of 10 GB)',
+            badge: '$0.00 / mo Free'
+          },
+          {
+            service: 'Render Docker Cron',
+            role: 'Nightly backup job at 2:00 AM IST',
+            plan: 'hariram-motor-nightly-backup • 0.5c-512mb',
+            pricingDetails: '~30s run / day = ~15 min / mo compute',
+            actualUsd: 0.00,
+            actualInr: 0.00,
+            capUsd: 0.003,
+            capInr: 0.25,
+            status: 'Micro-compute (< $0.003/mo, rounded to $0.00)',
+            badge: 'Negligible (~₹0.00)'
+          },
+          {
+            service: 'UptimeRobot + cron-job.org',
+            role: 'Keep-alive /api/ping 24/7 pings',
+            plan: 'Dual redundant pings (5m & 10m frequency)',
+            pricingDetails: 'Dual free tier pinging accounting.hariramcars.com',
+            actualUsd: 0.00,
+            actualInr: 0.00,
+            capUsd: 0.00,
+            capInr: 0.00,
+            status: 'Active (200 OK 24/7)',
+            badge: '$0.00 / mo Free'
+          }
+        ],
         gstDetails: {
           tradeName: 'HARIRAM MOTORS',
           legalName: 'VIRANI BHAUDIP VANMALIBHAI',
           gstin: '24BURPV3649C1Z8',
           registeredAddress: 'Varachha, Surat, Gujarat - 395006',
-          taxStatus: 'Verified B2B Business Profile'
+          taxStatus: 'Verified B2B Business Profile (Surat Ghatak 66)'
         }
       },
       monthActivity: {

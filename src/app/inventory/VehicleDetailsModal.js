@@ -594,8 +594,21 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
         <div className="px-6 py-5 border-b border-slate-200 bg-white flex justify-between items-start shrink-0">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-2xl font-black text-slate-900 tracking-tight m-0 mb-1">
-                {car.make} {car.model}{car.year ? ` (${car.year})` : ''}
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight m-0 mb-1 flex items-center gap-2 flex-wrap">
+                <span>{car.make} {car.model}</span>
+                {car.year ? (
+                  <span className="text-indigo-600 font-bold text-base bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                    ({car.year})
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => setIsEditMode(true)}
+                    className="text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded border border-dashed border-indigo-300 cursor-pointer"
+                    title="Click to enter model year"
+                  >
+                    + Set Year
+                  </button>
+                )}
               </h2>
               {!isEditMode && !isDeleteMode && (
                 <div className="flex items-center gap-1.5">

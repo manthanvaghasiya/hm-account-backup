@@ -133,7 +133,19 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                           <div className="flex items-start justify-between">
                             <h3 className="m-0 text-slate-900 dark:text-slate-100 font-bold text-[15px] tracking-tight flex items-center gap-1.5 flex-wrap leading-tight">
                               <span>{car.make} {car.model}</span>
-                              {car.year && <span className="text-slate-500 dark:text-slate-400 font-bold text-[13px]">({car.year})</span>}
+                              {car.year ? (
+                                <span className="text-indigo-600 dark:text-indigo-400 font-bold text-[12px] bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200/60 dark:border-indigo-800/60">
+                                  ({car.year})
+                                </span>
+                              ) : (
+                                <span 
+                                  onClick={(e) => { e.stopPropagation(); setSelectedCar(car); }}
+                                  className="text-[10px] font-semibold text-slate-400 hover:text-indigo-600 dark:text-slate-500 dark:hover:text-indigo-400 bg-slate-100/70 dark:bg-slate-800/60 px-1.5 py-0.5 rounded border border-dashed border-slate-300 dark:border-slate-700 cursor-pointer"
+                                  title="Click to add model year"
+                                >
+                                  + Year
+                                </span>
+                              )}
                               {car.isLegacy && <span className="bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-amber-200 dark:border-amber-800">OLD</span>}
                               {isBooked && <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-blue-200 dark:border-blue-800">BOOKED</span>}
                             </h3>
@@ -252,7 +264,19 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                             <div className="flex items-center gap-2 mb-1 flex-wrap">
                               <h3 className="m-0 text-slate-900 dark:text-slate-100 font-bold text-base tracking-tight flex items-center gap-1.5">
                                 <span>{car.make} {car.model}</span>
-                                {car.year && <span className="text-slate-500 dark:text-slate-400 font-bold text-sm">({car.year})</span>}
+                                {car.year ? (
+                                  <span className="text-indigo-600 dark:text-indigo-400 font-bold text-xs bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200/60 dark:border-indigo-800/60">
+                                    ({car.year})
+                                  </span>
+                                ) : (
+                                  <span 
+                                    onClick={(e) => { e.stopPropagation(); setSelectedCar(car); }}
+                                    className="text-[11px] font-semibold text-slate-400 hover:text-indigo-600 dark:text-slate-500 dark:hover:text-indigo-400 bg-slate-100/70 dark:bg-slate-800/60 px-1.5 py-0.5 rounded border border-dashed border-slate-300 dark:border-slate-700 cursor-pointer"
+                                    title="Click to add model year"
+                                  >
+                                    + Year
+                                  </span>
+                                )}
                               </h3>
                               {car.isLegacy && <span className="bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-amber-200 dark:border-amber-800">OLD</span>}
                               {isBooked && <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-blue-200 dark:border-blue-800">BOOKED</span>}

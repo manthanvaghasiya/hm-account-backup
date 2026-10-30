@@ -132,7 +132,7 @@ export async function getSystemHealthData(year, monthIndex) {
     }
 
     // Render PostgreSQL Disk Storage Specifications (Render Starter Plan)
-    const diskTotalGB = 15;
+    const diskTotalGB = 1;
     const diskTotalMB = 15 * 1024; // 15,360 MB
     const diskTotalBytes = 15 * 1024 * 1024 * 1024; // 16,106,127,360 bytes
     
@@ -318,8 +318,8 @@ export async function getSystemHealthData(year, monthIndex) {
       timestamp: new Date().toISOString(),
       monthName: startDate.toLocaleString('en-US', { month: 'long', year: 'numeric' }),
       database: {
-        serviceName: 'hariram-motor-db',
-        serviceId: 'dpg-dap73vad0e5s73eusp40-a',
+        serviceName: 'hariram-motor-db-v2',
+        serviceId: 'dpg-dbi1kup42hec73c6jqkg-a',
         provider: 'Render PostgreSQL 18.6',
         region: 'Singapore (Southeast Asia)',
         status: 'Available',
@@ -331,7 +331,7 @@ export async function getSystemHealthData(year, monthIndex) {
         diskUsedMB: containerDiskUsedMB,
         diskPercentage,
         diskRemainingGB,
-        autoscaling: 'Disabled ($0 Overcharges)',
+        autoscaling: 'Enabled (Auto-scales when 90% full)',
         liveDbPayloadPretty: liveDbSizePretty,
         liveDbPayloadMB,
         liveDbPayloadBytes: liveDbSizeBytes,

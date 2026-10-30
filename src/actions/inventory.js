@@ -545,6 +545,9 @@ export async function payVehiclePendingBalance(formData) {
       await checkSufficientBalance(tx, sourceAccountId, amount);
       const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
       if (!vehicle) throw new Error('Vehicle not found');
+      if (vehicle.status === 'SOLD') {
+        throw new Error('This vehicle has already been marked as SOLD. Cannot process duplicate sale.');
+      }
       if (Number(vehicle.purchasePendingBalance) < amount) {
         throw new Error('Payment exceeds pending balance');
       }

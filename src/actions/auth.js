@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { createSession, deleteSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 import { checkRateLimit, recordFailedAttempt, resetRateLimit } from '@/lib/rateLimit';
 
 // Precomputed valid bcrypt hash for constant-time comparison on nonexistent usernames
@@ -24,7 +25,15 @@ export async function login(prevStateOrFormData, maybeFormData) {
     return { success: false, error: 'Username and password are required.' };
   }
 
-  const rateLimitKey = username.toLowerCase();
+  let clientIp = '127.0.0.1';
+  try {
+    const headerList = await headers();
+    const forwarded = headerList.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const realIp = headerList.get('x-real-ip')?.trim();
+    clientIp = (forwarded || realIp || '127.0.0.1').replace(/[^a-zA-Z0-9:._-]/g, '');
+  } catch (_) {}
+
+  const rateLimitKey = `${clientIp}:${username.toLowerCase()}`;
 
   // 1. Rate Limit Enforcement (Brute-force defense)
   const rateLimitStatus = checkRateLimit(rateLimitKey);

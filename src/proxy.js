@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
 
-const secretKey = process.env.JWT_SECRET_KEY || 'super-secret-key-for-development';
+const rawSecretKey = process.env.JWT_SECRET_KEY;
+if (process.env.NODE_ENV === 'production' && (!rawSecretKey || rawSecretKey.length < 32)) {
+  throw new Error('FATAL: JWT_SECRET_KEY environment variable is required in production.');
+}
+const secretKey = rawSecretKey || 'super-secret-key-for-development-mode-only';
 const encodedKey = new TextEncoder().encode(secretKey);
 
 const ADMIN_ROUTES = [
@@ -11,6 +15,7 @@ const ADMIN_ROUTES = [
   '/history',
   '/users',
   '/export',
+  '/health',
 ];
 
 export async function proxy(request) {

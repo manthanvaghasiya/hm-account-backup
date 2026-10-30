@@ -659,6 +659,9 @@ export async function addTransfer(formData) {
     
     const fromAcc = await prisma.account.findUnique({ where: { id: fromAccountId } });
     const toAcc = await prisma.account.findUnique({ where: { id: toAccountId } });
+    if (!fromAcc || !toAcc) {
+      return { success: false, error: 'Source or destination account was not found.' };
+    }
     const batchId = `TRANSFER_${crypto.randomUUID()}`;
     
     await prisma.$transaction(async (tx) => {

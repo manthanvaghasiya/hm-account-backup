@@ -13,16 +13,27 @@ export function toDecimal(value) {
   
   if (typeof value === 'string') {
     // Remove commas from formatted strings
-    const cleanStr = value.replace(/,/g, '');
-    return new Decimal(cleanStr || 0);
+    const cleanStr = value.replace(/,/g, '').trim();
+    if (!cleanStr || isNaN(Number(cleanStr))) {
+      return new Decimal(0);
+    }
+    return new Decimal(cleanStr);
   }
   
   // Handle Prisma.Decimal (it has a constructor that works directly with decimal.js usually, but safely we can convert to string)
   if (value && typeof value === 'object' && typeof value.toString === 'function') {
-    return new Decimal(value.toString());
+    try {
+      return new Decimal(value.toString());
+    } catch {
+      return new Decimal(0);
+    }
   }
 
-  return new Decimal(value);
+  try {
+    return new Decimal(value);
+  } catch {
+    return new Decimal(0);
+  }
 }
 
 /**
@@ -34,7 +45,11 @@ export const math = {
   add: (a, b) => Number(toDecimal(a).plus(toDecimal(b)).toFixed(2)),
   sub: (a, b) => Number(toDecimal(a).minus(toDecimal(b)).toFixed(2)),
   mul: (a, b) => Number(toDecimal(a).times(toDecimal(b)).toFixed(2)),
-  div: (a, b) => Number(toDecimal(a).dividedBy(toDecimal(b)).toFixed(2)),
+  div: (a, b) => {
+    const divisor = toDecimal(b);
+    if (divisor.isZero()) return 0;
+    return Number(toDecimal(a).dividedBy(divisor).toFixed(2));
+  },
   round: (a) => Number(toDecimal(a).toFixed(2)),
-  sum: (arr) => Number(arr.reduce((acc, val) => acc.plus(toDecimal(val)), new Decimal(0)).toFixed(2))
+  sum: (arr) => Number((arr || []).reduce((acc, val) => acc.plus(toDecimal(val)), new Decimal(0)).toFixed(2))
 };

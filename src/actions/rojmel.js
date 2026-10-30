@@ -81,12 +81,26 @@ export async function getAccounts() {
 export async function addTransaction(formData) {
   try {
     await requireAdmin();
-    const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
-    const type = formData.get('type');
-    const transactionMode = formData.get('mode');
-    const accountId = formData.get('accountId');
-    const description = formData.get('description');
-    const category = formData.get('category') || 'GENERAL';
+    const rawAmount = (formData.get('amount') || '0').toString().replace(/,/g, '').trim();
+    const amount = parseFloat(rawAmount);
+    const type = formData.get('type')?.toString().trim();
+    const transactionMode = formData.get('mode')?.toString().trim();
+    const accountId = formData.get('accountId')?.toString().trim();
+    const description = formData.get('description')?.toString().trim();
+    const category = formData.get('category')?.toString().trim() || 'GENERAL';
+
+    if (isNaN(amount) || amount <= 0) {
+      return { success: false, error: 'Transaction amount must be a valid number greater than zero.' };
+    }
+    if (!['CREDIT', 'DEBIT'].includes(type)) {
+      return { success: false, error: 'Invalid transaction type: Must be CREDIT or DEBIT.' };
+    }
+    if (!['CASH', 'BANK'].includes(transactionMode)) {
+      return { success: false, error: 'Invalid transaction mode: Must be CASH or BANK.' };
+    }
+    if (!accountId) {
+      return { success: false, error: 'Account is required.' };
+    }
 
     await prisma.$transaction(async (tx) => {
       // Validate balance

@@ -2,10 +2,10 @@ import { jwtVerify, SignJWT } from 'jose';
 import { cookies } from 'next/headers';
 
 const rawSecretKey = process.env.JWT_SECRET_KEY;
-if (!rawSecretKey && process.env.NODE_ENV === 'production') {
-  console.warn('⚠️ SECURITY WARNING: JWT_SECRET_KEY environment variable is not defined in production. Using fallback key. Please configure JWT_SECRET_KEY in your hosting environment variables.');
+if (process.env.NODE_ENV === 'production' && (!rawSecretKey || rawSecretKey.length < 32)) {
+  throw new Error('FATAL SECURITY ERROR: JWT_SECRET_KEY environment variable is missing or has insufficient entropy (minimum 32 characters required).');
 }
-const secretKey = rawSecretKey || 'super-secret-key-for-development';
+const secretKey = rawSecretKey || 'super-secret-key-for-development-mode-only';
 const encodedKey = new TextEncoder().encode(secretKey);
 
 export async function encrypt(payload, expirationTime = '7d') {
@@ -88,4 +88,3 @@ export async function getSession() {
   if (!session) return null;
   return await decrypt(session);
 }
-

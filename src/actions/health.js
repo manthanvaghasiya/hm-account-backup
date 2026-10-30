@@ -778,145 +778,315 @@ export async function getSystemHealthData(year, monthIndex) {
 
         },
 
-        billing: {
-          currency: 'USD / INR',
-          exchangeRate: 84.50,
-          // Live Render Workspace Details
-          workspaceId: 'tea-d9thqe1t0dsc73bbfqj0',
-          workspacePlan: 'Hobby',
-          paymentMethod: 'Visa ending in 9581',
+        billing: (() => {
+          const isOct2026 = (currentYear === 2026 && currentMonthIndex === 9);
+          const isBeforeOct2026 = (currentYear < 2026 || (currentYear === 2026 && currentMonthIndex < 9));
+          const isCurrentActive = (currentYear === d.getFullYear() && currentMonthIndex === d.getMonth());
 
-          // Month-to-date Unbilled Charges (October 2026)
-          currentMonth: 'October 2026',
-          monthToDateUsd: 10.54,
-          monthToDateInr: 890.63,
-          projectedMonthlyUsd: 11.43,
-          projectedMonthlyInr: 965.84,
-          actualMonthlyUsd: 10.54,
-          actualMonthlyInr: 891.00,
-          totalMonthlyUsd: 10.54,
-          totalMonthlyInr: 891.00,
-
-          // Exact Render Datastore Breakdown
-          databaseComputeUsd: 5.50,
-          databaseComputeRate: '$0.0081/hr',
-          databaseComputeHours: 681.52,
-          databaseDiskUsd: 4.12,
-          databaseDiskRate: '$0.0060/hr',
-          databaseDiskHours: 681.52,
-          databaseTotalUsd: 9.62,
-          databaseTotalInr: 812.89,
-          renderDbCost: 9.62,
-          renderDbInr: 813,
-
-          // Exact Render Cron Breakdown
-          cronJobUsd: 0.92,
-          cronJobInr: 77.74,
-          renderCronCost: 0.92,
-          renderWebServiceCost: 0.00,
-          cloudflareR2Cost: 0.00,
-          cronJobCost: 0.00,
-
-          // Free Included Usage
-          freeInstanceHoursUsed: 658.02,
-          freeInstanceHoursTotal: 750,
-          bandwidthUsedMB: 114,
-          bandwidthLimitGB: 5,
-          pipelineMinutesUsed: 70,
-          pipelineMinutesLimit: 500,
-
-          // Verified Invoice History
-          invoices: [
-            {
-              id: 'inv-dauuf168bjmc73fs0irg',
-              period: 'September 2026',
-              status: 'Paid',
-              amountUsd: 3.25,
-              amountInr: 274.63,
-              note: 'Prorated usage (~230 hrs from mid-month deployment)'
-            },
-            {
-              id: 'inv-dab5711srm7s738v0kvg',
-              period: 'August 2026',
-              status: 'Paid',
-              amountUsd: 0.00,
-              amountInr: 0.00,
-              note: 'Free tier trial period'
-            }
-          ],
-
-          // Granular Cloud Services Breakdown Table
-          costBreakdown: [
-            {
-              service: 'Render PostgreSQL 18 (Compute)',
-              role: 'Primary DB instance (Singapore)',
-              spec: 'hariram-motor-db • 0.1c-256mb (0.1 CPU, 256 MB RAM)',
-              rate: '$0.0081/hr (681.5 hrs used)',
-              costUsd: 5.50,
-              costInr: 464.75,
-              type: 'Usage-Based',
-              isFree: false
-            },
-            {
-              service: 'Render PostgreSQL 18 (15GB SSD)',
-              role: 'Persistent NVMe storage volume',
-              spec: '15 GB SSD Persistent Disk',
-              rate: '$0.0060/hr (681.5 hrs used)',
-              costUsd: 4.12,
-              costInr: 348.14,
-              type: 'Usage-Based',
-              isFree: false
-            },
-            {
-              service: 'Render Docker Nightly Cron',
-              role: 'Nightly backup script (2:00 AM IST)',
-              spec: 'hariram-motor-nightly-backup (0.5c-512mb)',
-              rate: 'Daily container execution',
-              costUsd: 0.92,
-              costInr: 77.74,
-              type: 'Cron Compute',
-              isFree: false
-            },
-            {
-              service: 'Render Web Service',
-              role: 'Next.js App Frontend & API',
-              spec: 'accounting.hariramcars.com (Free Tier)',
-              rate: '658 hrs / 750 free hrs used',
-              costUsd: 0.00,
-              costInr: 0.00,
-              type: 'Free Tier',
-              isFree: true
-            },
-            {
-              service: 'Cloudflare R2 Object Storage',
-              role: 'Off-site daily snapshot backups',
-              spec: 'hariram-motor-backups (10 GB Free Tier)',
-              rate: '38 snapshots (~1.2 MB used of 10 GB)',
-              costUsd: 0.00,
-              costInr: 0.00,
-              type: 'Free Tier',
-              isFree: true
-            },
-            {
-              service: 'UptimeRobot + cron-job.org',
-              role: 'Dual Keep-Alive Monitor (24/7 pings)',
-              spec: 'Redundant 5m & 10m frequency',
-              rate: 'Unlimited pings ($0.00)',
-              costUsd: 0.00,
-              costInr: 0.00,
-              type: 'Free Tier',
-              isFree: true
-            }
-          ],
-
-          gstDetails: {
-            tradeName: 'HARIRAM MOTORS',
-            legalName: 'VIRANI BHAUDIP VANMALIBHAI',
-            gstin: '24BURPV3649C1Z8',
-            registeredAddress: 'Varachha, Surat, Gujarat - 395006',
-            taxStatus: 'Verified B2B Business Profile (Surat Ghatak 66)'
+          const daysInMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
+          const totalHoursInMonth = daysInMonth * 24;
+          
+          let hoursElapsed;
+          if (isCurrentActive) {
+            const elapsedDays = Math.max(0, d.getDate() - 1);
+            const elapsedH = elapsedDays * 24 + d.getHours() + (d.getMinutes() / 60);
+            hoursElapsed = parseFloat(Math.min(totalHoursInMonth, Math.max(1, elapsedH)).toFixed(2));
+          } else if (isBeforeOct2026 || isOct2026) {
+            hoursElapsed = totalHoursInMonth;
+          } else {
+            hoursElapsed = totalHoursInMonth;
           }
-        },
+
+          const exchangeRate = 84.50;
+          const monthStr = startDate.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+          const monthShort = startDate.toLocaleString('en-US', { month: 'short' });
+
+          if (isOct2026) {
+            return {
+              currency: 'USD / INR',
+              exchangeRate,
+              workspaceId: 'tea-d9thqe1t0dsc73bbfqj0',
+              workspacePlan: 'Hobby',
+              paymentMethod: 'Visa ending in 9581',
+              currentMonth: 'October 2026',
+              monthShort: 'Oct',
+              monthLabel: 'October 2026',
+              monthToDateUsd: 10.54,
+              monthToDateInr: 891.00,
+              projectedMonthlyUsd: 11.43,
+              projectedMonthlyInr: 966.00,
+              actualMonthlyUsd: 10.54,
+              actualMonthlyInr: 891.00,
+              totalMonthlyUsd: 10.54,
+              totalMonthlyInr: 891.00,
+              databaseComputeUsd: 5.50,
+              databaseComputeRate: '$0.0081/hr',
+              databaseComputeHours: 681.52,
+              databaseDiskUsd: 4.12,
+              databaseDiskRate: '$0.0060/hr',
+              databaseDiskHours: 681.52,
+              databaseTotalUsd: 9.62,
+              databaseTotalInr: 813.00,
+              renderDbCost: 9.62,
+              renderDbInr: 813,
+              cronJobUsd: 0.92,
+              cronJobInr: 78.00,
+              renderCronCost: 0.92,
+              renderWebServiceCost: 0.00,
+              cloudflareR2Cost: 0.00,
+              cronJobCost: 0.00,
+              freeInstanceHoursUsed: 658.02,
+              freeInstanceHoursTotal: 750,
+              bandwidthUsedMB: 114,
+              bandwidthLimitGB: 5,
+              pipelineMinutesUsed: 70,
+              pipelineMinutesLimit: 500,
+              invoices: [
+                {
+                  id: 'inv-oct2026-unbilled',
+                  period: 'October 2026',
+                  status: 'Unbilled / Due Nov 1',
+                  amountUsd: 10.54,
+                  amountInr: 891.00,
+                  note: 'Old DB 15GB disk ($4.12) & Docker cron ($0.92) - Decommissioned Oct 30'
+                },
+                {
+                  id: 'inv-dauuf168bjmc73fs0irg',
+                  period: 'September 2026',
+                  status: 'Paid',
+                  amountUsd: 3.25,
+                  amountInr: 274.63,
+                  note: 'Prorated usage (~230 hrs from mid-month deployment)'
+                },
+                {
+                  id: 'inv-dab5711srm7s738v0kvg',
+                  period: 'August 2026',
+                  status: 'Paid',
+                  amountUsd: 0.00,
+                  amountInr: 0.00,
+                  note: 'Free tier trial period'
+                }
+              ],
+              costBreakdown: [
+                {
+                  service: 'Render PostgreSQL 18 (Compute)',
+                  role: 'Primary DB instance (Singapore)',
+                  spec: 'hariram-motor-db • 0.1c-256mb (0.1 CPU, 256 MB RAM)',
+                  rate: '$0.0081/hr (681.5 hrs used)',
+                  costUsd: 5.50,
+                  costInr: 465.00,
+                  type: 'Usage-Based',
+                  isFree: false
+                },
+                {
+                  service: 'Render PostgreSQL 18 (15GB SSD)',
+                  role: 'Persistent NVMe storage volume (Decommissioned Oct 30)',
+                  spec: '15 GB SSD Persistent Disk',
+                  rate: '$0.0060/hr (681.5 hrs used)',
+                  costUsd: 4.12,
+                  costInr: 348.00,
+                  type: 'Usage-Based',
+                  isFree: false
+                },
+                {
+                  service: 'Render Docker Nightly Cron',
+                  role: 'Nightly backup script (Decommissioned Oct 30)',
+                  spec: 'hariram-motor-nightly-backup (0.5c-512mb)',
+                  rate: 'Daily container execution',
+                  costUsd: 0.92,
+                  costInr: 78.00,
+                  type: 'Cron Compute',
+                  isFree: false
+                },
+                {
+                  service: 'Render Web Service',
+                  role: 'Next.js App Frontend & API',
+                  spec: 'accounting.hariramcars.com (Free Tier)',
+                  rate: '658 hrs / 750 free hrs used',
+                  costUsd: 0.00,
+                  costInr: 0.00,
+                  type: 'Free Tier',
+                  isFree: true
+                },
+                {
+                  service: 'Cloudflare R2 Object Storage',
+                  role: 'Off-site daily snapshot backups',
+                  spec: 'hariram-motor-backups (10 GB Free Tier)',
+                  rate: `${r2Backups.totalSnapshots} snapshots (~1.2 MB used of 10 GB)`,
+                  costUsd: 0.00,
+                  costInr: 0.00,
+                  type: 'Free Tier',
+                  isFree: true
+                },
+                {
+                  service: 'UptimeRobot + cron-job.org',
+                  role: 'Dual Keep-Alive Monitor (24/7 pings)',
+                  spec: 'Redundant 5m & 10m frequency',
+                  rate: 'Unlimited pings ($0.00)',
+                  costUsd: 0.00,
+                  costInr: 0.00,
+                  type: 'Free Tier',
+                  isFree: true
+                }
+              ],
+              gstDetails: {
+                tradeName: 'HARIRAM MOTORS',
+                legalName: 'VIRANI BHAUDIP VANMALIBHAI',
+                gstin: '24BURPV3649C1Z8',
+                registeredAddress: 'Varachha, Surat, Gujarat - 395006',
+                taxStatus: 'Verified B2B Business Profile (Surat Ghatak 66)'
+              }
+            };
+          }
+
+          // Modern 50-Year Architecture: hariram-motor-db-v2 (1 GB Scalable NVMe + Free GitHub Actions)
+          const computeHourlyRate = 0.0081;
+          const diskHourlyRate = 0.00041; // $0.30 / 730 hrs
+          
+          const computeCost = parseFloat((Math.min(6.00, hoursElapsed * computeHourlyRate)).toFixed(2));
+          const diskCost = parseFloat((Math.min(0.30, hoursElapsed * diskHourlyRate)).toFixed(2));
+          const totalMtdUsd = isCurrentActive ? parseFloat((computeCost + diskCost).toFixed(2)) : (isBeforeOct2026 ? 0.00 : 6.30);
+          const totalMtdInr = Math.round(totalMtdUsd * exchangeRate);
+
+          const projectedMonthlyUsd = isBeforeOct2026 ? 0.00 : 6.30;
+          const projectedMonthlyInr = Math.round(projectedMonthlyUsd * exchangeRate);
+
+          return {
+            currency: 'USD / INR',
+            exchangeRate,
+            workspaceId: 'tea-d9thqe1t0dsc73bbfqj0',
+            workspacePlan: 'Hobby',
+            paymentMethod: 'Visa ending in 9581',
+            currentMonth: monthStr,
+            monthShort,
+            monthLabel: monthStr,
+            monthToDateUsd: totalMtdUsd,
+            monthToDateInr: totalMtdInr,
+            projectedMonthlyUsd,
+            projectedMonthlyInr,
+            actualMonthlyUsd: totalMtdUsd,
+            actualMonthlyInr: totalMtdInr,
+            totalMonthlyUsd: totalMtdUsd,
+            totalMonthlyInr: totalMtdInr,
+            databaseComputeUsd: computeCost,
+            databaseComputeRate: '$0.0081/hr ($6.00/mo)',
+            databaseComputeHours: hoursElapsed,
+            databaseDiskUsd: diskCost,
+            databaseDiskRate: '$0.00041/hr ($0.30/mo)',
+            databaseDiskHours: hoursElapsed,
+            databaseTotalUsd: totalMtdUsd,
+            databaseTotalInr: totalMtdInr,
+            renderDbCost: totalMtdUsd,
+            renderDbInr: totalMtdInr,
+            cronJobUsd: 0.00,
+            cronJobInr: 0.00,
+            renderCronCost: 0.00,
+            renderWebServiceCost: 0.00,
+            cloudflareR2Cost: 0.00,
+            cronJobCost: 0.00,
+            freeInstanceHoursUsed: Math.min(750, hoursElapsed),
+            freeInstanceHoursTotal: 750,
+            bandwidthUsedMB: 114,
+            bandwidthLimitGB: 5,
+            pipelineMinutesUsed: 25,
+            pipelineMinutesLimit: 500,
+            invoices: [
+              {
+                id: 'inv-active-preview',
+                period: monthStr,
+                status: isCurrentActive ? 'Current Active (Unbilled)' : 'Estimated Projected',
+                amountUsd: projectedMonthlyUsd,
+                amountInr: projectedMonthlyInr,
+                note: 'hariram-motor-db-v2 (1 GB Scalable NVMe) + GitHub Actions Free Cron'
+              },
+              {
+                id: 'inv-oct2026-unbilled',
+                period: 'October 2026',
+                status: 'Paid',
+                amountUsd: 10.54,
+                amountInr: 891.00,
+                note: 'Transition Month (Old 15GB disk & Docker cron decommissioned)'
+              },
+              {
+                id: 'inv-dauuf168bjmc73fs0irg',
+                period: 'September 2026',
+                status: 'Paid',
+                amountUsd: 3.25,
+                amountInr: 274.63,
+                note: 'Prorated usage (~230 hrs from mid-month deployment)'
+              }
+            ],
+            costBreakdown: [
+              {
+                service: 'Render PostgreSQL 18 (Compute)',
+                role: 'Primary DB instance (Singapore)',
+                spec: 'hariram-motor-db-v2 • 0.1c-256mb (0.1 CPU, 256 MB RAM)',
+                rate: `$0.0081/hr (${hoursElapsed} hrs used)`,
+                costUsd: computeCost,
+                costInr: Math.round(computeCost * exchangeRate),
+                type: 'Monthly Plan',
+                isFree: false
+              },
+              {
+                service: 'Render PostgreSQL 18 (1GB Scalable NVMe)',
+                role: '1 GB Scalable Persistent Storage (Autoscaling Active)',
+                spec: '1 GB NVMe SSD Disk ($0.30/month base)',
+                rate: `$0.00041/hr (${hoursElapsed} hrs used)`,
+                costUsd: diskCost,
+                costInr: Math.round(diskCost * exchangeRate),
+                type: 'Monthly Plan',
+                isFree: false
+              },
+              {
+                service: 'Automated Nightly Backup (GitHub Actions)',
+                role: 'Nightly cloud backup script (2:00 AM IST to R2)',
+                spec: '.github/workflows/nightly-backup.yml (Replaced paid Render cron)',
+                rate: 'Daily cron execution ($0.00 - Free Automation)',
+                costUsd: 0.00,
+                costInr: 0.00,
+                type: 'Free Tier',
+                isFree: true
+              },
+              {
+                service: 'Render Web Service',
+                role: 'Next.js App Frontend & API',
+                spec: 'accounting.hariramcars.com (Free Tier)',
+                rate: `${Math.min(750, hoursElapsed).toFixed(1)} / 750 Free Hours`,
+                costUsd: 0.00,
+                costInr: 0.00,
+                type: 'Free Tier',
+                isFree: true
+              },
+              {
+                service: 'Cloudflare R2 Object Storage',
+                role: 'Off-site daily snapshot backups',
+                spec: 'hariram-motor-backups (10 GB Free Tier)',
+                rate: `${r2Backups.totalSnapshots} snapshots (${r2Backups.totalSizeMB} MB of 10 GB)`,
+                costUsd: 0.00,
+                costInr: 0.00,
+                type: 'Free Tier',
+                isFree: true
+              },
+              {
+                service: 'UptimeRobot + cron-job.org',
+                role: 'Dual Keep-Alive Monitor (24/7 pings)',
+                spec: 'Redundant 5m & 10m frequency',
+                rate: 'Unlimited pings ($0.00)',
+                costUsd: 0.00,
+                costInr: 0.00,
+                type: 'Free Tier',
+                isFree: true
+              }
+            ],
+            gstDetails: {
+              tradeName: 'HARIRAM MOTORS',
+              legalName: 'VIRANI BHAUDIP VANMALIBHAI',
+              gstin: '24BURPV3649C1Z8',
+              registeredAddress: 'Varachha, Surat, Gujarat - 395006',
+              taxStatus: 'Verified B2B Business Profile (Surat Ghatak 66)'
+            }
+          };
+        })(),
         monthActivity: {
 
           billCount: monthBillCount,

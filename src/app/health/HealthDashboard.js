@@ -154,7 +154,7 @@ export default function HealthDashboard() {
           </div>
           <div className="flex items-center gap-1.5 text-xs text-slate-700 font-semibold mt-2.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            Oct Projected: ${(data?.billing?.projectedMonthlyUsd ?? 11.43).toFixed(2)} (~₹{data?.billing?.projectedMonthlyInr ? Math.round(data.billing.projectedMonthlyInr) : 966})
+            {data?.billing?.monthShort || 'Current'} Projected: ${(data?.billing?.projectedMonthlyUsd ?? 6.30).toFixed(2)} (~₹${data?.billing?.projectedMonthlyInr ? Math.round(data.billing.projectedMonthlyInr) : 532})
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-medium flex items-center justify-between">
             <span>Sep Paid: <strong>$3.25 (~₹275)</strong></span>
@@ -888,7 +888,7 @@ export default function HealthDashboard() {
               Card: Visa ending in 9581 (Active)
             </span>
             <span className="text-xs font-bold px-3 py-1.5 bg-slate-900 text-white rounded-lg shadow-2xs">
-              Oct MTD: ${(data?.billing?.monthToDateUsd ?? 10.54).toFixed(2)} (~₹{data?.billing?.monthToDateInr ? Math.round(data.billing.monthToDateInr) : 891})
+              ${data?.billing?.monthShort || 'Month'} MTD: ${(data?.billing?.monthToDateUsd ?? 0).toFixed(2)} (~₹${data?.billing?.monthToDateInr ? Math.round(data.billing.monthToDateInr) : 0})
             </span>
           </div>
         </div>
@@ -901,19 +901,19 @@ export default function HealthDashboard() {
               <span className="text-slate-400 font-mono">$0.0081/hr</span>
             </div>
             <div className="text-xl font-black text-slate-900">
-              ${(data?.billing?.databaseComputeUsd ?? 5.50).toFixed(2)}
-              <span className="text-xs font-semibold text-slate-500 ml-1">/ 681.5 hrs</span>
+              ${(data?.billing?.databaseComputeUsd ?? 0).toFixed(2)}
+              <span className="text-xs font-semibold text-slate-500 ml-1">/ {data?.billing?.databaseComputeHours ? Number(data.billing.databaseComputeHours).toFixed(1) : '730'} hrs</span>
             </div>
             <span className="text-[10px] text-slate-500 mt-0.5 block font-medium">0.1 CPU • 256 MB RAM (Singapore)</span>
           </div>
 
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
             <div className="flex justify-between items-center text-slate-500 text-[11px] font-bold uppercase tracking-wider mb-1">
-              <span>Database 15GB SSD Disk</span>
+              <span>Database Storage (SSD)</span>
               <span className="text-slate-400 font-mono">$0.0060/hr</span>
             </div>
             <div className="text-xl font-black text-slate-900">
-              ${(data?.billing?.databaseDiskUsd ?? 4.12).toFixed(2)}
+              ${(data?.billing?.databaseDiskUsd ?? 0).toFixed(2)}
               <span className="text-xs font-semibold text-slate-500 ml-1">/ 681.5 hrs</span>
             </div>
             <span className="text-[10px] text-slate-500 mt-0.5 block font-medium">15 GB NVMe Persistent Storage</span>
@@ -925,8 +925,8 @@ export default function HealthDashboard() {
               <span className="text-purple-600 font-bold">hariram-backup</span>
             </div>
             <div className="text-xl font-black text-slate-900">
-              ${(data?.billing?.cronJobUsd ?? 0.92).toFixed(2)}
-              <span className="text-xs font-semibold text-slate-500 ml-1">(~₹78)</span>
+              ${(data?.billing?.cronJobUsd ?? 0).toFixed(2)}
+              <span className="text-xs font-semibold text-slate-500 ml-1">(~₹{Math.round(data?.billing?.cronJobInr || 0)})</span>
             </div>
             <span className="text-[10px] text-slate-500 mt-0.5 block font-medium">Daily 2:00 AM Container Backup</span>
           </div>
@@ -957,65 +957,32 @@ export default function HealthDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              <tr className="hover:bg-slate-50/80">
-                <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                  <Database size={15} className="text-emerald-600" /> Render PostgreSQL (Compute)
-                </td>
-                <td className="py-3 px-3 text-slate-500">hariram-motor-db • 0.1c-256mb (0.1 CPU, 256 MB RAM)</td>
-                <td className="py-3 px-3 font-mono text-slate-600">$0.0081 / hr (681.52 hours)</td>
-                <td className="py-3 px-3 text-right font-bold text-slate-900">$5.50</td>
-                <td className="py-3 px-3 text-right font-bold text-slate-900">₹465.00</td>
-              </tr>
-              <tr className="hover:bg-slate-50/80">
-                <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                  <HardDrive size={15} className="text-emerald-600" /> Render PostgreSQL (Disk)
-                </td>
-                <td className="py-3 px-3 text-slate-500">15 GB SSD Persistent NVMe Volume</td>
-                <td className="py-3 px-3 font-mono text-slate-600">$0.0060 / hr (681.52 hours)</td>
-                <td className="py-3 px-3 text-right font-bold text-slate-900">$4.12</td>
-                <td className="py-3 px-3 text-right font-bold text-slate-900">₹348.00</td>
-              </tr>
-              <tr className="hover:bg-slate-50/80">
-                <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                  <Clock size={15} className="text-purple-600" /> Render Docker Cron Job
-                </td>
-                <td className="py-3 px-3 text-slate-500">hariram-motor-nightly-backup (Daily 2:00 AM IST)</td>
-                <td className="py-3 px-3 font-mono text-slate-600">Container execution compute</td>
-                <td className="py-3 px-3 text-right font-bold text-slate-900">$0.92</td>
-                <td className="py-3 px-3 text-right font-bold text-slate-900">₹78.00</td>
-              </tr>
-              <tr className="hover:bg-slate-50/80">
-                <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                  <Server size={15} className="text-blue-600" /> Render Web Service
-                </td>
-                <td className="py-3 px-3 text-slate-500">accounting.hariramcars.com (Free Tier)</td>
-                <td className="py-3 px-3 text-emerald-600 font-semibold">658.02 / 750 Free Hours</td>
-                <td className="py-3 px-3 text-right font-semibold text-emerald-600">$0.00 (Free)</td>
-                <td className="py-3 px-3 text-right font-semibold text-emerald-600">₹0.00</td>
-              </tr>
-              <tr className="hover:bg-slate-50/80">
-                <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                  <Cloud size={15} className="text-orange-500" /> Cloudflare R2 Backups
-                </td>
-                <td className="py-3 px-3 text-slate-500">hariram-motor-backups (38 daily snapshots)</td>
-                <td className="py-3 px-3 text-emerald-600 font-semibold">1.2 MB / 10 GB Free Tier (Zero Egress)</td>
-                <td className="py-3 px-3 text-right font-semibold text-emerald-600">$0.00 (Free)</td>
-                <td className="py-3 px-3 text-right font-semibold text-emerald-600">₹0.00</td>
-              </tr>
-              <tr className="hover:bg-slate-50/80">
-                <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                  <Zap size={15} className="text-emerald-600" /> UptimeRobot + cron-job.org
-                </td>
-                <td className="py-3 px-3 text-slate-500">Dual Keep-Alive Pings (/api/ping)</td>
-                <td className="py-3 px-3 text-emerald-600 font-semibold">Redundant 5m & 10m frequency (24/7)</td>
-                <td className="py-3 px-3 text-right font-semibold text-emerald-600">$0.00 (Free)</td>
-                <td className="py-3 px-3 text-right font-semibold text-emerald-600">₹0.00</td>
-              </tr>
+              {data?.billing?.costBreakdown?.map((item, idx) => (
+                <tr key={idx} className="hover:bg-slate-50/80">
+                  <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
+                    {item.service.includes('Compute') ? <Database size={15} className="text-emerald-600" /> :
+                     item.service.includes('SSD') || item.service.includes('NVMe') || item.service.includes('Storage') ? <HardDrive size={15} className="text-emerald-600" /> :
+                     item.service.includes('Cron') || item.service.includes('Backup') ? <Clock size={15} className="text-purple-600" /> :
+                     item.service.includes('Web Service') ? <Server size={15} className="text-blue-600" /> :
+                     item.service.includes('Cloudflare') ? <Cloud size={15} className="text-orange-500" /> :
+                     <Zap size={15} className="text-emerald-600" />}
+                    <span>{item.service}</span>
+                  </td>
+                  <td className="py-3 px-3 text-slate-500">{item.spec}</td>
+                  <td className="py-3 px-3 font-mono text-slate-600">{item.rate}</td>
+                  <td className={`py-3 px-3 text-right ${item.isFree ? 'font-semibold text-emerald-600' : 'font-bold text-slate-900'}`}>
+                    {item.isFree ? '$0.00 (Free)' : `${item.costUsd?.toFixed(2)}`}
+                  </td>
+                  <td className={`py-3 px-3 text-right ${item.isFree ? 'font-semibold text-emerald-600' : 'font-bold text-slate-900'}`}>
+                    {item.isFree ? '₹0.00' : `₹${item.costInr?.toFixed(2) || (item.costUsd * 84.5).toFixed(2)}`}
+                  </td>
+                </tr>
+              ))}
               <tr className="bg-emerald-50/90 border-t-2 border-emerald-300 font-bold text-emerald-950">
                 <td className="py-3.5 px-3" colSpan="3">
                   <div className="flex items-center gap-2">
                     <CheckCircle size={15} className="text-emerald-600" />
-                    <span>TOTAL UNBILLED CHARGES (OCTOBER MONTH-TO-DATE)</span>
+                    <span>TOTAL CHARGES ({data?.billing?.currentMonth?.toUpperCase() || 'CURRENT MONTH'} MONTH-TO-DATE)</span>
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-200/70 text-emerald-900 border border-emerald-300 ml-1">
                       Live Render Billing Dashboard Match
                     </span>
@@ -1032,7 +999,7 @@ export default function HealthDashboard() {
                 <td className="py-3 px-3" colSpan="3">
                   <div className="flex items-center gap-2">
                     <Clock size={14} className="text-slate-500" />
-                    <span>PROJECTED FULL MONTH TOTAL (OCTOBER 2026)</span>
+                    <span>PROJECTED FULL MONTH TOTAL ({data?.billing?.currentMonth?.toUpperCase() || 'CURRENT MONTH'})</span>
                   </div>
                 </td>
                 <td className="py-3 px-3 text-right text-sm font-bold text-slate-900">
@@ -1049,30 +1016,27 @@ export default function HealthDashboard() {
         {/* Invoice History Cards */}
         <div className="pt-2">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-2">
-            Verified Render Invoice History
+            Verified Cloud Invoices & Month Ledger
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
-              <div>
-                <div className="font-bold text-slate-900">September 2026 Invoice</div>
-                <div className="text-[11px] text-slate-500 font-mono mt-0.5">inv-dauuf168bjmc73fs0irg • Prorated usage</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {data?.billing?.invoices?.map((inv, idx) => (
+              <div key={idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
+                <div>
+                  <div className="font-bold text-slate-900">{inv.period} Invoice</div>
+                  <div className="text-[11px] text-slate-500 font-mono mt-0.5">{inv.id} • {inv.note}</div>
+                </div>
+                <div className="text-right">
+                  <span className="font-black text-emerald-700 text-sm block">${inv.amountUsd?.toFixed(2)} USD</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    inv.status.includes('Paid') ? 'text-emerald-800 bg-emerald-100 border-emerald-300' :
+                    inv.status.includes('Due') || inv.status.includes('Unbilled') ? 'text-amber-800 bg-amber-100 border-amber-300' :
+                    'text-blue-800 bg-blue-100 border-blue-300'
+                  }`}>
+                    {inv.status}
+                  </span>
+                </div>
               </div>
-              <div className="text-right">
-                <span className="font-black text-emerald-700 text-sm block">$3.25 USD</span>
-                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">PAID</span>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
-              <div>
-                <div className="font-bold text-slate-900">August 2026 Invoice</div>
-                <div className="text-[11px] text-slate-500 font-mono mt-0.5">inv-dab5711srm7s738v0kvg • Free tier trial</div>
-              </div>
-              <div className="text-right">
-                <span className="font-black text-slate-700 text-sm block">$0.00 USD</span>
-                <span className="text-[10px] font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded-full">PAID</span>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 

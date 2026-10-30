@@ -1,0 +1,31 @@
+name: Nightly Database Backup to Cloudflare R2
+
+on:
+  schedule:
+    # Runs daily at 20:30 UTC (2:00 AM IST)
+    - cron: '30 20 * * *'
+  workflow_dispatch: # Allows manual trigger from GitHub UI anytime
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL Client & AWS CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client awscli
+
+      - name: Run Backup Script
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME || 'hariram-motor-backups' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || 'e8b26c99596c31f389173a28c7f375e9' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          chmod +x ./backup-job/backup.sh
+          ./backup-job/backup.sh
+

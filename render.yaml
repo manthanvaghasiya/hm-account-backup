@@ -15,6 +15,8 @@ databases:
     # - 1 GB disk:  $0.30/mo  -> Total Monthly DB Cost: ~$6.20 / mo (~₹520 INR) [UNDER ₹700]
     # - 15 GB disk: $4.50/mo  -> Total Monthly DB Cost: ~$10.40 / mo (~₹875 INR)
     diskSizeGB: 1
+    # Automatic Storage Scaling: Automatically expands disk when 90% full with ZERO data loss.
+    storageAutoscalingEnabled: true
 
 services:
   - type: web
@@ -46,3 +48,4 @@ services:
         value: auto
       - key: R2_S3_ENDPOINT
         value: https://e8b26c99596c31f389173a28c7f375e9.r2.cloudflarestorage.com
+

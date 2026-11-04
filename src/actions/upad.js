@@ -40,13 +40,17 @@ export async function giveAdvance(formData) {
       
       const batchId = crypto.randomUUID();
 
-      // 1. DEBIT STAFF/UPAD Account 
-      // If it's salary, we still debit them but mark it as SALARY so it doesn't affect their Upad balance
+      // 1. Target Account (STAFF / LOAN AGENT / VENDOR)
+      // For Loan Agents (DSA_AGENT / FINANCIER), giving them money increases our receivable from them (+ CREDIT).
+      // For Staff, Uchak, and Vendors, giving them advance creates a DEBIT.
+      const isLoanAgent = targetAcc.type === 'DSA_AGENT' || targetAcc.type === 'FINANCIER';
+      const targetTxType = isLoanAgent ? 'CREDIT' : 'DEBIT';
+
       await tx.transaction.create({
         data: {
           date: dateStr ? new Date(dateStr) : new Date(),
           transactionMode: agentBalanceType || (sourceAcc.type === 'BANK' ? 'BANK' : 'CASH'),
-          type: 'DEBIT',
+          type: targetTxType,
           amount,
           accountId, // The STAFF / UPAD person
           category: isSalary ? 'SALARY' : 'UPAD_WITHDRAWAL',

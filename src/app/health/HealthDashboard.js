@@ -1013,32 +1013,6 @@ export default function HealthDashboard() {
           </table>
         </div>
 
-        {/* Invoice History Cards */}
-        <div className="pt-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-2">
-            Verified Cloud Invoices & Month Ledger
-          </span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {data?.billing?.invoices?.map((inv, idx) => (
-              <div key={idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
-                <div>
-                  <div className="font-bold text-slate-900">{inv.period} Invoice</div>
-                  <div className="text-[11px] text-slate-500 font-mono mt-0.5">{inv.id} • {inv.note}</div>
-                </div>
-                <div className="text-right">
-                  <span className="font-black text-emerald-700 text-sm block">${inv.amountUsd?.toFixed(2)} USD</span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                    inv.status.includes('Paid') ? 'text-emerald-800 bg-emerald-100 border-emerald-300' :
-                    inv.status.includes('Due') || inv.status.includes('Unbilled') ? 'text-amber-800 bg-amber-100 border-amber-300' :
-                    'text-blue-800 bg-blue-100 border-blue-300'
-                  }`}>
-                    {inv.status}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
 
         {/* B2B Verified Profile Footer */}
         <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-slate-500">

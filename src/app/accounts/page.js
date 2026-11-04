@@ -476,33 +476,44 @@ function PartnerAccountCard({ account, selectedYear, selectedMonth }) {
           <div className="text-xs text-teal-600/70 dark:text-teal-400/80 italic p-3 text-center border border-dashed border-teal-200 dark:border-teal-800/60 rounded-lg bg-teal-50/30 dark:bg-teal-950/20">No active vehicles.</div>
         ) : (
           <div className="flex flex-col gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400 mb-0.5">Partner Vehicles</span>
-            {cars.map((car, idx) => (
-              <AccountHistoryModal key={idx} account={account} filterVehicle={car}>
-                <div className="flex justify-between items-center bg-slate-50/80 dark:bg-[#101726] p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-2xs relative overflow-hidden cursor-pointer interactive-card group gap-2 hover:border-teal-400/50 transition-all">
-                  <div className="flex flex-col z-10 min-w-0 flex-1">
-                    <span className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-slate-200 leading-tight group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors truncate">{car.make} {car.model}</span>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                      {car.registration || 'Unregistered'}
-                      <span className="text-teal-600 dark:text-teal-400 font-bold ml-1">({Number(car.profitSharePercentage)}%)</span>
-                    </span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400 mb-0.5">Partner Vehicles ({cars.length})</span>
+            {cars.map((car, idx) => {
+              const partnerProfit = Math.round(Number(car.profit || 0) * (Number(car.profitSharePercentage) / 100));
+              const isLoss = partnerProfit < 0;
+              return (
+                <AccountHistoryModal key={idx} account={account} filterVehicle={car} selectedYear={selectedYear} selectedMonth={selectedMonth}>
+                  <div className="flex justify-between items-center bg-slate-50/80 dark:bg-[#101726] p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-2xs relative overflow-hidden cursor-pointer interactive-card group gap-2 hover:border-teal-400/50 transition-all">
+                    <div className="flex flex-col z-10 min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-slate-200 leading-tight group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors truncate">{car.make} {car.model}</span>
+                        <span className={`text-[9px] font-bold px-1 py-0.2 rounded ${car.status === 'SOLD' ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300' : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'}`}>
+                          {car.status === 'SOLD' ? 'Sold' : 'Stock'}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
+                        {car.registration || 'Unregistered'}
+                        <span className="text-teal-600 dark:text-teal-400 font-bold ml-1">({Number(car.profitSharePercentage)}% share)</span>
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-end z-10 shrink-0">
+                      {car.status === 'SOLD' ? (
+                        <>
+                          <span className="text-[9px] uppercase font-bold text-slate-400">Share Profit</span>
+                          <span className={`text-xs sm:text-[13px] font-black leading-tight ${isLoss ? 'text-rose-600 dark:text-rose-400' : 'text-purple-700 dark:text-purple-300'}`}>
+                            {isLoss ? '-₹' : '+₹'}{Math.abs(partnerProfit).toLocaleString('en-IN')}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-[9px] text-teal-600 dark:text-teal-400 uppercase font-bold">Invested</span>
+                          <span className="text-xs sm:text-[13px] font-black text-teal-700 dark:text-teal-300 leading-tight">₹{Number(car.investmentAmount || car.purchasePrice || 0).toLocaleString('en-IN')}</span>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-col items-end z-10 shrink-0">
-                    {car.status === 'SOLD' ? (
-                      <>
-                        <span className="text-[9px] bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 px-1.5 py-0.5 rounded font-bold uppercase tracking-widest mb-0.5">Sold</span>
-                        <span className="text-xs sm:text-[13px] font-black text-purple-700 dark:text-purple-300 leading-tight">Profit: ₹{Math.round(Number(car.profit || 0) * (Number(car.profitSharePercentage) / 100)).toLocaleString('en-IN')}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-[9px] text-teal-600 dark:text-teal-400 uppercase font-bold">Car Price</span>
-                        <span className="text-xs sm:text-[13px] font-black text-teal-700 dark:text-teal-300 leading-tight">₹{car.purchasePrice.toLocaleString('en-IN')}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </AccountHistoryModal>
-            ))}
+                </AccountHistoryModal>
+              );
+            })}
           </div>
         )}
       </div>

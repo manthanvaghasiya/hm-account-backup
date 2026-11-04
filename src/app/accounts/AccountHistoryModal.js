@@ -48,7 +48,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-    const [viewMode, setViewMode] = useState('MONTH');
+    const [viewMode, setViewMode] = useState(filterVehicle ? 'ALL' : 'MONTH');
   const [monthMeta, setMonthMeta] = useState(null);
 
   const fetchTransactions = async (mode = viewMode) => {
@@ -78,7 +78,9 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
 
   const openModal = async () => {
     setIsOpen(true);
-    await fetchTransactions(viewMode);
+    const initialMode = filterVehicle ? 'ALL' : (selectedYear !== undefined ? 'MONTH' : 'ALL');
+    setViewMode(initialMode);
+    await fetchTransactions(initialMode);
   };
 
   const reloadData = async () => {
@@ -179,7 +181,30 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                 </div>
 
                 {/* Balance Status Line */}
-                {!filterVehicle && (
+                {filterVehicle ? (
+                  <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                    <span className="text-xs font-bold text-teal-600 dark:text-teal-400 uppercase tracking-wider">
+                      Partner Deal:
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-400 border border-teal-200 dark:border-teal-800">
+                      Share: {Number(filterVehicle.profitSharePercentage || 0)}%
+                    </span>
+                    {Number(filterVehicle.investmentAmount || 0) > 0 && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                        Invested: ₹{Number(filterVehicle.investmentAmount).toLocaleString('en-IN')}
+                      </span>
+                    )}
+                    {filterVehicle.status === 'SOLD' ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                        Sold • Profit Share: ₹{Math.round(Number(filterVehicle.profit || 0) * (Number(filterVehicle.profitSharePercentage || 0) / 100)).toLocaleString('en-IN')}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                        In Stock (Active)
+                      </span>
+                    )}
+                  </div>
+                ) : (
                   isCustomerAccount ? (
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                       <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
@@ -386,11 +411,20 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                         let displayTxs = transactions;
 
                         if (filterVehicle) {
+                          const targetVid = filterVehicle.vehicleId || filterVehicle.id;
                           displayTxs = transactions.filter(t => {
+                            if (t.isCarryOver) return false;
+                            if (t.referenceId && targetVid && t.referenceId === targetVid) {
+                              return true;
+                            }
+                            if (t.vehicle?.id && targetVid && t.vehicle.id === targetVid) {
+                              return true;
+                            }
                             const desc = t.description?.toLowerCase() || '';
-                            const hasReg = filterVehicle.registration && desc.includes(filterVehicle.registration.toLowerCase());
-                            const hasMakeModel = desc.includes(filterVehicle.make.toLowerCase()) && desc.includes(filterVehicle.model.toLowerCase());
-                            return hasReg || hasMakeModel;
+                            if (filterVehicle.registration && filterVehicle.registration !== 'Unregistered') {
+                              return desc.includes(filterVehicle.registration.toLowerCase());
+                            }
+                            return desc.includes(filterVehicle.make.toLowerCase()) && desc.includes(filterVehicle.model.toLowerCase());
                           });
                         }
 
@@ -424,20 +458,32 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                         const unlinked = [];
 
                         currentAccountState.partnerVehicles?.forEach(v => {
-                          grouped[v.id] = { vehicle: v, txs: [] };
+                          const vid = v.vehicleId || v.id;
+                          grouped[vid] = { vehicle: v, txs: [] };
                         });
 
                         transactions.forEach(t => {
+                          if (t.isCarryOver) {
+                            unlinked.push(t);
+                            return;
+                          }
                           let matched = false;
-                          const desc = t.description?.toLowerCase() || '';
+                          const targetVid = t.referenceId || t.vehicle?.id;
 
-                          if (currentAccountState.partnerVehicles) {
+                          // 1. Precise foreign key match
+                          if (targetVid && grouped[targetVid]) {
+                            grouped[targetVid].txs.push(t);
+                            matched = true;
+                          } else if (currentAccountState.partnerVehicles) {
+                            // 2. Strict registration match or make/model
+                            const desc = t.description?.toLowerCase() || '';
                             for (const v of currentAccountState.partnerVehicles) {
-                              const hasReg = v.registration && desc.includes(v.registration.toLowerCase());
+                              const vid = v.vehicleId || v.id;
+                              const hasReg = v.registration && v.registration !== 'Unregistered' && desc.includes(v.registration.toLowerCase());
                               const hasMakeModel = desc.includes(v.make.toLowerCase()) && desc.includes(v.model.toLowerCase());
 
-                              if (hasReg || hasMakeModel) {
-                                grouped[v.id].txs.push(t);
+                              if (hasReg || (!v.registration && hasMakeModel)) {
+                                grouped[vid].txs.push(t);
                                 matched = true;
                                 break;
                               }
@@ -449,38 +495,77 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                           }
                         });
 
+                        const vehicleGroups = Object.values(grouped);
+                        const hasAnyData = vehicleGroups.some(g => g.txs.length > 0) || unlinked.length > 0 || vehicleGroups.length > 0;
+
+                        if (!hasAnyData) {
+                          return (
+                            <div className="flex flex-col items-center justify-center py-12 gap-3 text-center">
+                              <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-400 mb-2">
+                                <FileText size={24} />
+                              </div>
+                              <h3 className="text-lg font-bold text-slate-700 dark:text-slate-300 m-0">No Transactions Found</h3>
+                              <p className="text-slate-500 dark:text-slate-400 font-medium text-sm max-w-sm m-0">
+                                No ledger transactions found for this partner account.
+                              </p>
+                            </div>
+                          );
+                        }
+
                         return (
-                          <div className="flex flex-col gap-6">
-                            {Object.values(grouped).filter(g => g.txs.length > 0).map(g => (
-                              <div key={g.vehicle.id} className="border border-teal-100 dark:border-teal-900/40 rounded-xl overflow-hidden shadow-sm">
-                                <div className="bg-teal-50/50 dark:bg-teal-950/20 px-4 py-3 border-b border-teal-100 dark:border-teal-900/40 flex justify-between items-center">
+                          <div className="flex flex-col gap-5">
+                            {vehicleGroups.map(g => (
+                              <div key={g.vehicle.vehicleId || g.vehicle.id} className="border border-teal-100 dark:border-teal-900/40 rounded-xl overflow-hidden shadow-sm bg-white dark:bg-[#101726]">
+                                <div className="bg-teal-50/60 dark:bg-teal-950/30 px-4 py-3 border-b border-teal-100 dark:border-teal-900/40 flex justify-between items-center flex-wrap gap-2">
                                   <div>
-                                    <h4 className="m-0 text-[15px] font-bold text-slate-800 dark:text-white">
-                                      {g.vehicle.make} {g.vehicle.model} ({g.vehicle.registration})
-                                    </h4>
-                                    <p className="m-0 text-xs font-medium text-teal-600 dark:text-teal-400 mt-0.5">
-                                      Share: {Number(g.vehicle.profitSharePercentage)}%
+                                    <div className="flex items-center gap-2">
+                                      <h4 className="m-0 text-[15px] font-bold text-slate-800 dark:text-white">
+                                        {g.vehicle.make} {g.vehicle.model}
+                                      </h4>
+                                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                        {g.vehicle.registration || 'Unregistered'}
+                                      </span>
+                                      <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                                        g.vehicle.status === 'SOLD' 
+                                          ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300' 
+                                          : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                      }`}>
+                                        {g.vehicle.status === 'SOLD' ? 'Sold' : 'In Stock'}
+                                      </span>
+                                    </div>
+                                    <p className="m-0 text-xs font-semibold text-teal-700 dark:text-teal-400 mt-1">
+                                      Partner Share: {Number(g.vehicle.profitSharePercentage)}%
+                                      {Number(g.vehicle.investmentAmount || 0) > 0 && ` • Invested: ₹${Number(g.vehicle.investmentAmount).toLocaleString('en-IN')}`}
+                                      {g.vehicle.status === 'SOLD' && ` • Vehicle Profit: ₹${Math.round(Number(g.vehicle.profit || 0)).toLocaleString('en-IN')}`}
                                     </p>
                                   </div>
                                 </div>
                                 <div className="flex flex-col">
-                                  {g.txs.map(t => (
-                                    <TransactionItem
-                                      key={t.id}
-                                      t={t}
-                                      isCustomerAccount={isCustomerAccount}
-                                      onDelete={handleDeleteTx}
-                                      onSendReceipt={(tx) => setReceiptTx(tx)}
-                                      onShareWhatsApp={(tx) => openWhatsAppQuery(tx, modalLedgerAccounts)}
-                                      className="border-b last:border-0 rounded-none border-slate-100 dark:border-slate-800 shadow-none"
-                                    />
-                                  ))}
+                                  {g.txs.length > 0 ? (
+                                    g.txs.map(t => (
+                                      <TransactionItem
+                                        key={t.id}
+                                        t={t}
+                                        isCustomerAccount={isCustomerAccount}
+                                        onDelete={handleDeleteTx}
+                                        onSendReceipt={(tx) => setReceiptTx(tx)}
+                                        onShareWhatsApp={(tx) => openWhatsAppQuery(tx, modalLedgerAccounts)}
+                                        className="border-b last:border-0 rounded-none border-slate-100 dark:border-slate-800 shadow-none"
+                                      />
+                                    ))
+                                  ) : (
+                                    <div className="py-3 px-4 text-xs text-slate-400 dark:text-slate-500 italic bg-slate-50/40 dark:bg-slate-900/20">
+                                      {g.vehicle.status === 'IN_STOCK' 
+                                        ? 'Vehicle currently in stock. Realized profit share transactions will be logged upon vehicle sale.' 
+                                        : 'No transactions recorded for this vehicle.'}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             ))}
 
                             {unlinked.length > 0 && (
-                              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+                              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm bg-white dark:bg-[#101726]">
                                 <div className="bg-slate-50 dark:bg-slate-900/50 px-4 py-3 border-b border-slate-200 dark:border-slate-800">
                                   <h4 className="m-0 text-[14px] font-bold text-slate-700 dark:text-slate-300">
                                     General Transactions

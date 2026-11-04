@@ -78,15 +78,10 @@ export async function getAccountBalances(year, month) {
           }
         },
         partnerships: {
-          where: { 
-            OR: [
-              { vehicle: { status: 'IN_STOCK' } },
-              { vehicle: { status: 'SOLD', saleDate: { gte: startOfMonth, lte: endOfMonth } } }
-            ]
-          },
           include: {
             vehicle: true
-          }
+          },
+          orderBy: { createdAt: 'desc' }
         }
       }
     });
@@ -151,14 +146,19 @@ export async function getAccountBalances(year, month) {
         }
       });
 
-      const pendingInvestments = acc.partnerships?.reduce((sum, p) => sum + Number(p.investmentAmount), 0) || 0;
+      const pendingInvestments = acc.partnerships
+        ?.filter(p => p.vehicle.status === 'IN_STOCK')
+        .reduce((sum, p) => sum + Number(p.investmentAmount), 0) || 0;
       
       const partnerVehicles = acc.partnerships?.map(p => ({
         id: p.id,
+        vehicleId: p.vehicle.id,
         make: p.vehicle.make,
         model: p.vehicle.model,
         registration: p.vehicle.registration,
         status: p.vehicle.status,
+        saleDate: p.vehicle.saleDate,
+        purchaseDate: p.vehicle.purchaseDate,
         profit: p.vehicle.profit ? Number(p.vehicle.profit) : 0,
         purchasePrice: Number(p.vehicle.purchasePrice),
         investmentAmount: Number(p.investmentAmount),
@@ -444,19 +444,23 @@ export async function getAccountTransactions(accountId, year, month) {
       }
     }
 
-    const vehicleIds = [
-      ...new Set(
-        transactions
-          .filter(t => t.referenceId && (t.category === 'VEHICLE_SALE' || t.category === 'VEHICLE_PURCHASE'))
-          .map(t => t.referenceId)
-      )
+    const partnerPartnerships = await prisma.partnership.findMany({
+      where: { partnerAccountId: accountId },
+      select: { vehicleId: true }
+    });
+
+    const allVehicleIds = [
+      ...new Set([
+        ...transactions.filter(t => t.referenceId).map(t => t.referenceId),
+        ...partnerPartnerships.map(p => p.vehicleId)
+      ])
     ];
 
     const rawCustomerVehicles = await prisma.vehicle.findMany({
       where: {
         OR: [
           { receivableAccountId: accountId },
-          ...(vehicleIds.length > 0 ? [{ id: { in: vehicleIds } }] : [])
+          ...(allVehicleIds.length > 0 ? [{ id: { in: allVehicleIds } }] : [])
         ]
       },
       select: {

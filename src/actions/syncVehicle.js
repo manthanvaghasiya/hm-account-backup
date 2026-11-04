@@ -65,7 +65,7 @@ export async function syncVehicleState(tx, vehicleId) {
             data: {
               type: 'CREDIT',
               amount: profitShare,
-              description: `Auto-Entry: Profit Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model}`
+              description: `Auto-Entry: Profit Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
             }
           });
         } else if (profitShare < 0) {
@@ -74,7 +74,7 @@ export async function syncVehicleState(tx, vehicleId) {
             data: {
               type: 'DEBIT',
               amount: Math.abs(profitShare),
-              description: `Auto-Entry: Loss Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model}`
+              description: `Auto-Entry: Loss Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
             }
           });
         } else {
@@ -100,7 +100,7 @@ export async function syncVehicleState(tx, vehicleId) {
                 accountId: partnership.partnerAccountId,
                 category: 'GENERAL',
                 referenceId: vehicleId,
-                description: `Auto-Entry: ${profitShare > 0 ? 'Profit' : 'Loss'} Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model}`
+                description: `Auto-Entry: ${profitShare > 0 ? 'Profit' : 'Loss'} Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
               }
            });
         }

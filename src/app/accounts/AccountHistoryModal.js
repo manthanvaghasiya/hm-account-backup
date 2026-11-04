@@ -11,7 +11,7 @@ import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal'
 import EditAccountPhoneModal from './EditAccountPhoneModal';
 import { openWhatsAppQuery } from '@/lib/shareHelper';
 
-export default function AccountHistoryModal({ account, filterVehicle, children, ledgerAccounts = [] }) {
+export default function AccountHistoryModal({ account, filterVehicle, children, ledgerAccounts = [], selectedYear, selectedMonth }) {
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [transactions, setTransactions] = useState([]);
@@ -48,13 +48,18 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-  const openModal = async () => {
-    setIsOpen(true);
+    const [viewMode, setViewMode] = useState('MONTH');
+  const [monthMeta, setMonthMeta] = useState(null);
+
+  const fetchTransactions = async (mode = viewMode) => {
     setLoading(true);
-    const result = await getAccountTransactions(account.id);
+    const yr = mode === 'MONTH' ? selectedYear : undefined;
+    const mo = mode === 'MONTH' ? selectedMonth : undefined;
+    const result = await getAccountTransactions(account.id, yr, mo);
     if (result.success) {
       setTransactions(result.transactions);
       setCustomerSummary(result.customerSummary || null);
+      setMonthMeta(result.monthInfo || null);
       if (result.ledgerAccounts?.length) {
         setModalLedgerAccounts(result.ledgerAccounts);
       }
@@ -71,20 +76,13 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
     setLoading(false);
   };
 
+  const openModal = async () => {
+    setIsOpen(true);
+    await fetchTransactions(viewMode);
+  };
+
   const reloadData = async () => {
-    setLoading(true);
-    const result = await getAccountTransactions(account.id);
-    if (result.success) {
-      setTransactions(result.transactions);
-      setCustomerSummary(result.customerSummary || null);
-      if (result.account) {
-        setCurrentAccountState(prev => ({
-          ...prev,
-          ...result.account
-        }));
-      }
-    }
-    setLoading(false);
+    await fetchTransactions(viewMode);
   };
 
   const handleDeleteTx = async (txId) => {
@@ -145,6 +143,38 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                       currentPhone={accountPhone}
                       buttonStyle="header"
                     />
+                  )}
+                  {selectedYear !== undefined && selectedMonth !== undefined && !isCustomerAccount && (
+                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewMode('MONTH');
+                          fetchTransactions('MONTH');
+                        }}
+                        className={`px-2 py-0.5 rounded-md transition-all ${
+                          viewMode === 'MONTH'
+                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-2xs font-extrabold'
+                            : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {new Date(selectedYear, selectedMonth, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' })}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewMode('ALL');
+                          fetchTransactions('ALL');
+                        }}
+                        className={`px-2 py-0.5 rounded-md transition-all ${
+                          viewMode === 'ALL'
+                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-2xs font-extrabold'
+                            : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        All History {monthMeta?.allCount ? `(${monthMeta.allCount})` : ''}
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -604,6 +634,11 @@ function TransactionItem({ t, className = '', isCustomerAccount = false, onDelet
             }`}>
               {t.category === 'EXPENSE' ? 'UGHRANI / PENDING' : t.transactionMode}
             </span>
+            {t.isCarryOver && (
+              <span className="px-2 py-0.5 rounded text-[10px] bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 font-bold border border-purple-200 dark:border-purple-800">
+                Opening Balance • Settlement
+              </span>
+            )}
             {isAutoEntry && (
               <span className="px-1.5 py-0.2 rounded text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold border border-slate-200 dark:border-slate-700">
                 Auto Entry
@@ -661,7 +696,7 @@ function TransactionItem({ t, className = '', isCustomerAccount = false, onDelet
             </button>
           )}
 
-          {onDelete && (
+          {onDelete && !t.isCarryOver && (
             <button
               type="button"
               onClick={handleDelete}

@@ -117,6 +117,8 @@ export default async function AccountsPage() {
               <CompactAccountCard
                 key={acc.id}
                 account={acc}
+                selectedYear={year}
+                selectedMonth={month}
                 accentColor="emerald"
                 balanceLogic={(b) => ({ color: b >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' })}
               />
@@ -136,6 +138,8 @@ export default async function AccountsPage() {
               <CompactAccountCard
                 key={acc.id}
                 account={acc}
+                selectedYear={year}
+                selectedMonth={month}
                 accentColor="blue"
                 balanceLogic={(b) => ({ color: b >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-rose-600 dark:text-rose-400' })}
               />
@@ -160,6 +164,8 @@ export default async function AccountsPage() {
               <AccountCard
                 key={acc.id}
                 account={acc}
+                selectedYear={year}
+                selectedMonth={month}
                 categoryType="PURPLE"
                 creditLabel="Loan Payouts Logged"
                 debitLabel="Settled / Received"
@@ -199,6 +205,8 @@ export default async function AccountsPage() {
               <AccountCard
                 key={acc.id}
                 account={acc}
+                selectedYear={year}
+                selectedMonth={month}
                 categoryType="AMBER"
                 creditLabel="Work Billed (Credit)"
                 debitLabel="Upad Paid (Debit)"
@@ -230,7 +238,7 @@ export default async function AccountsPage() {
               const firmStaffBal = -acc.currentBalance;
               const availableUpad = acc.currentBalance < 0 ? Math.abs(acc.currentBalance) : 0;
               return (
-                <AccountHistoryModal key={acc.id} account={acc}>
+                <AccountHistoryModal key={acc.id} account={acc} selectedYear={year} selectedMonth={month}>
                   <div className="bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all cursor-pointer flex flex-col h-full">
                     <div className="flex justify-between items-center mb-2.5 border-b border-slate-100 dark:border-slate-800/80 pb-2 gap-2">
                       <strong className="text-sm sm:text-[15px] font-black tracking-tight flex-1 truncate text-slate-900 dark:text-white" title={acc.name}>{acc.name}</strong>
@@ -288,9 +296,11 @@ export default async function AccountsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
               {uchakAccounts.map(acc => (
                 <AccountCard
-                  key={acc.id}
-                  account={acc}
-                  categoryType="ORANGE"
+                key={acc.id}
+                account={acc}
+                selectedYear={year}
+                selectedMonth={month}
+                categoryType="ORANGE"
                   creditLabel="Settlement Received"
                   debitLabel="Advance Given"
                   firmBalance={-acc.currentBalance}
@@ -317,6 +327,8 @@ export default async function AccountsPage() {
               <PartnerAccountCard
                 key={acc.id}
                 account={acc}
+                selectedYear={year}
+                selectedMonth={month}
               />
             ))}
             {carPartners.length === 0 && <p className="text-slate-400 text-sm font-medium italic col-span-full py-2">No car partners added.</p>}
@@ -328,14 +340,14 @@ export default async function AccountsPage() {
   );
 }
 
-function AccountCard({ account, categoryType = 'PURPLE', creditLabel, debitLabel, firmBalance, balanceLogic, hideTotals = false }) {
+function AccountCard({ account, categoryType = 'PURPLE', creditLabel, debitLabel, firmBalance, balanceLogic, hideTotals = false, selectedYear, selectedMonth }) {
   const effectiveBal = firmBalance !== undefined ? firmBalance : account.currentBalance;
   const { color, text } = balanceLogic(effectiveBal);
   const formattedAmount = Math.abs(effectiveBal).toLocaleString('en-IN');
   const sign = effectiveBal > 0 ? '+' : (effectiveBal < 0 ? '-' : '');
 
   return (
-    <AccountHistoryModal account={account}>
+    <AccountHistoryModal account={account} selectedYear={selectedYear} selectedMonth={selectedMonth}>
       <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all cursor-pointer flex flex-col h-full bg-slate-50/70 dark:bg-slate-900/60">
         <div className="flex justify-between items-center mb-2.5 border-b border-slate-100 dark:border-slate-800/80 pb-2 gap-2">
           <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
@@ -407,11 +419,11 @@ function AccountCard({ account, categoryType = 'PURPLE', creditLabel, debitLabel
   );
 }
 
-function CompactAccountCard({ account, accentColor = 'emerald', balanceLogic }) {
+function CompactAccountCard({ account, accentColor = 'emerald', balanceLogic, selectedYear, selectedMonth }) {
   const { color } = balanceLogic(account.currentBalance);
 
   return (
-    <AccountHistoryModal account={account}>
+    <AccountHistoryModal account={account} selectedYear={selectedYear} selectedMonth={selectedMonth}>
       <div className="border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 rounded-xl px-3.5 py-3 sm:px-4 sm:py-3.5 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-3">
         <div className="flex flex-col gap-0.5 min-w-0 flex-1">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -435,13 +447,13 @@ function CompactAccountCard({ account, accentColor = 'emerald', balanceLogic }) 
   );
 }
 
-function PartnerAccountCard({ account }) {
+function PartnerAccountCard({ account, selectedYear, selectedMonth }) {
   const cars = account.partnerVehicles || [];
 
   return (
     <div className="border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm flex flex-col h-full bg-white dark:bg-slate-900/60 hover:border-teal-300 dark:hover:border-teal-800/60 transition-all">
       <div className="flex justify-between items-center mb-2 border-b border-slate-100 dark:border-slate-800/80 pb-2 p-3 gap-2">
-        <AccountHistoryModal account={account}>
+        <AccountHistoryModal account={account} selectedYear={selectedYear} selectedMonth={selectedMonth}>
           <div className="flex flex-col cursor-pointer min-w-0 flex-1">
             <strong className="text-sm sm:text-[15px] font-black tracking-tight truncate text-slate-900 dark:text-white" title={account.name}>{account.name}</strong>
             {Number(account.profitShare) > 0 && (

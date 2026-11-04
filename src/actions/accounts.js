@@ -373,13 +373,13 @@ export async function deleteAccount(formData) {
   }
 }
 
-export async function getAccountTransactions(accountId) {
+export async function getAccountTransactions(accountId, year, month) {
   try {
     await requireAdmin();
-    const [account, transactions, ledgerAccounts] = await Promise.all([
+    const [account, rawTransactions, ledgerAccounts] = await Promise.all([
       prisma.account.findUnique({
         where: { id: accountId },
-        select: { id: true, name: true, phone: true, type: true }
+        select: { id: true, name: true, phone: true, type: true, openingBalance: true }
       }),
       prisma.transaction.findMany({
         where: { accountId },
@@ -391,6 +391,58 @@ export async function getAccountTransactions(accountId) {
         orderBy: { name: 'asc' }
       })
     ]);
+
+    const isMonthFiltered = (year !== undefined && month !== undefined && year !== null && month !== null && !isNaN(Number(year)) && !isNaN(Number(month)));
+    let transactions = rawTransactions;
+    let carriedForwardBalance = 0;
+    let carryOverTx = null;
+
+    if (isMonthFiltered) {
+      const parsedYear = Number(year);
+      const parsedMonth = Number(month);
+      const startOfMonth = new Date(parsedYear, parsedMonth, 1);
+      const endOfMonth = new Date(parsedYear, parsedMonth + 1, 0, 23, 59, 59, 999);
+
+      // 1. Calculate opening carry-over balance before startOfMonth
+      rawTransactions.forEach(t => {
+        const amt = Number(t.amount);
+        const isOpeningInjection = (t.category === 'CAPITAL_INJECTION' || t.description === 'Opening Balance' || t.description === 'Capital Introduced / Opening Balance');
+        if (t.date < startOfMonth || (isOpeningInjection && t.date <= endOfMonth)) {
+          if (t.category !== 'SALARY') {
+            if (t.type === 'CREDIT') carriedForwardBalance += amt;
+            else carriedForwardBalance -= amt;
+          }
+        }
+      });
+
+      // 2. Filter transactions to the selected month
+      const monthTransactions = rawTransactions.filter(t => {
+        const isOpeningInjection = (t.category === 'CAPITAL_INJECTION' || t.description === 'Opening Balance' || t.description === 'Capital Introduced / Opening Balance');
+        return t.date >= startOfMonth && t.date <= endOfMonth && !isOpeningInjection;
+      });
+
+      // 3. Create synthetic Carry Over / Settlement entry if opening balance is not 0
+      if (carriedForwardBalance !== 0) {
+        const prevDate = new Date(parsedYear, parsedMonth - 1, 1);
+        const prevMonthName = prevDate.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+        
+        carryOverTx = {
+          id: `carryover-${parsedYear}-${parsedMonth}`,
+          date: startOfMonth,
+          transactionMode: 'CASH',
+          type: carriedForwardBalance >= 0 ? 'CREDIT' : 'DEBIT',
+          amount: Math.abs(carriedForwardBalance),
+          category: 'CAPITAL_INJECTION',
+          description: `Settlement / Brought Forward from ${prevMonthName}`,
+          isCarryOver: true,
+          referenceId: null
+        };
+
+        transactions = [...monthTransactions, carryOverTx];
+      } else {
+        transactions = monthTransactions;
+      }
+    }
 
     const vehicleIds = [
       ...new Set(
@@ -490,7 +542,19 @@ export async function getAccountTransactions(accountId) {
       currentBalance: liveBalance
     };
 
-    return { success: true, transactions: processed, account: enrichedAccount, customerSummary, ledgerAccounts };
+    return { 
+      success: true, 
+      transactions: processed, 
+      account: enrichedAccount, 
+      customerSummary, 
+      ledgerAccounts,
+      monthInfo: {
+        year: isMonthFiltered ? Number(year) : null,
+        month: isMonthFiltered ? Number(month) : null,
+        isMonthFiltered,
+        allCount: rawTransactions.length
+      }
+    };
   } catch (error) {
     console.error('Failed to load transactions:', error);
     return { success: false, error: error.message || 'Failed to load transactions.' };

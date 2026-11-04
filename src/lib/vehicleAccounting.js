@@ -48,7 +48,7 @@ export function classifyVehicleTransaction(t, vehicleContext = null) {
   const type = t.type;
   const category = t.category;
   const accountType = t.account?.type;
-  const isBankOrCash = accountType === 'BANK' || accountType === 'CASH' || mode === 'BANK' || mode === 'CASH';
+  const isBankOrCash = accountType ? (accountType === 'BANK' || accountType === 'CASH') : (mode === 'BANK' || mode === 'CASH');
 
   // ==========================================
   // 1. VEHICLE PURCHASE TRANSACTIONS
@@ -140,23 +140,29 @@ export function classifyVehicleTransaction(t, vehicleContext = null) {
       return result;
     }
 
-    // Case C: Contra Ledger Legs
-    if (type === 'CREDIT' && matchesSettlementText && !isBankOrCash) {
-      // Customer contra leg
+    // Case C1: Customer Contra Ledger Leg (Customer ledger credited when paying cash/bank or transferring to loan agent)
+    if (type === 'CREDIT' && (isReceivableLedger || isCustomerAccount) && matchesSettlementText) {
       result.salePriceDelta = 0;
       result.salePendingDelta = 0;
       return result;
     }
 
+    // Case C2: Loan Agent Contra Leg
     if (type === 'DEBIT' && (isLoanAgentAccount || isReceivableLedger) && matchesSettlementText) {
-      // Loan Agent contra leg
       result.salePriceDelta = 0;
       result.salePendingDelta = 0;
       return result;
     }
 
-    // Case D: Money Received against Pending Balance (Settlement)
-    if (type === 'CREDIT' && matchesSettlementText) {
+    // Case D1: Money Received against Pending Balance into Firm Cash or Bank
+    if (type === 'CREDIT' && isBankOrCash && matchesSettlementText) {
+      result.salePriceDelta = 0;
+      result.salePendingDelta = -amt;
+      return result;
+    }
+
+    // Case D2: Payment Received via Loan Agent (settles vehicle pending)
+    if (type === 'CREDIT' && isLoanAgentAccount && (desc.includes('payment received via loan agent') || desc.includes('loan disbursement received') || desc.includes('loan disbursement settled'))) {
       result.salePriceDelta = 0;
       result.salePendingDelta = -amt;
       return result;

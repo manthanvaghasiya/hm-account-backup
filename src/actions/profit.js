@@ -327,9 +327,23 @@ export async function payPendingBalance(formData) {
       }
       
       if (paymentType === 'RECEIVABLE') {
-        const currentPending = Number(vehicle.salePendingBalance);
-        if (amount > currentPending) {
-          throw new Error('Payment amount cannot exceed pending balance');
+        let currentPending = Number(vehicle.salePendingBalance || 0);
+        if (vehicle.receivableAccountId) {
+          const recAccTxs = await tx.transaction.findMany({
+            where: { accountId: vehicle.receivableAccountId },
+            select: { type: true, amount: true }
+          });
+          let customerBalance = 0;
+          for (const t of recAccTxs) {
+            customerBalance += (t.type === 'DEBIT' ? Number(t.amount) : -Number(t.amount));
+          }
+          if (customerBalance > 0) {
+            currentPending = Math.max(currentPending, customerBalance);
+          }
+        }
+
+        if (amount > currentPending + 0.01) {
+          throw new Error(`Payment amount cannot exceed pending balance`);
         }
 
         if (mode === 'AGENT') {
@@ -443,9 +457,23 @@ export async function payPendingBalance(formData) {
           await syncVehicleState(tx, vehicleId);
         }
       } else {
-        const currentPending = Number(vehicle.purchasePendingBalance);
-        if (amount > currentPending) {
-          throw new Error('Payment amount cannot exceed pending balance');
+        let currentPending = Number(vehicle.purchasePendingBalance || 0);
+        if (vehicle.payableAccountId) {
+          const payAccTxs = await tx.transaction.findMany({
+            where: { accountId: vehicle.payableAccountId },
+            select: { type: true, amount: true }
+          });
+          let vendorBalance = 0;
+          for (const t of payAccTxs) {
+            vendorBalance += (t.type === 'CREDIT' ? Number(t.amount) : -Number(t.amount));
+          }
+          if (vendorBalance > 0) {
+            currentPending = Math.max(currentPending, vendorBalance);
+          }
+        }
+
+        if (amount > currentPending + 0.01) {
+          throw new Error(`Payment amount cannot exceed pending balance`);
         }
 
         await checkSufficientBalance(tx, paymentAccountId, amount);

@@ -209,7 +209,7 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
 
   return createPortal(
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[9999] flex justify-center items-end sm:items-center p-0 sm:p-4"
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100001] flex justify-center items-end sm:items-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div

@@ -102,7 +102,7 @@ export default function TransactionDetailModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200 mobile-sheet-wrapper"
+      className="fixed inset-0 z-[100000] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200 mobile-sheet-wrapper"
       style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 28px)' }}
       onClick={onClose}
     >

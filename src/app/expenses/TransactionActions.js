@@ -270,9 +270,9 @@ export default function TransactionActions({
       )}
 
       {warningType && mounted && createPortal(
-        <div className="fixed inset-0 bg-slate-900/60 flex flex-col justify-center items-center p-4 z-[9999] backdrop-blur-sm">
+        <div className="fixed inset-0 bg-slate-900/60 flex flex-col justify-center items-center p-4 z-[100002] backdrop-blur-sm">
           <div className="absolute inset-0" onClick={() => { setWarningType(null); setDeleteConfirmText(''); }}></div>
-          <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl relative z-[10000] animate-in zoom-in-95 duration-200 border border-amber-200">
+          <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl relative z-[100003] animate-in zoom-in-95 duration-200 border border-amber-200">
             <div className={`${warningType === 'edit' ? 'bg-amber-50 border-amber-100' : 'bg-red-50 border-red-100'} p-5 border-b flex items-start gap-4`}>
               <div className={`${warningType === 'edit' ? 'bg-amber-100 text-amber-600' : 'bg-red-100 text-red-600'} p-2.5 rounded-full shrink-0`}>
                 <AlertTriangle size={24} />

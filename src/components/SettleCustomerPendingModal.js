@@ -107,7 +107,7 @@ export default function SettleCustomerPendingModal({
       return;
     }
 
-    if (numAmount > pendingAmount) {
+    if (numAmount > pendingAmount + 1.0) {
       setError(`Amount cannot exceed the pending balance of ₹${pendingAmount.toLocaleString('en-IN')}`);
       return;
     }
@@ -160,7 +160,7 @@ export default function SettleCustomerPendingModal({
   return createPortal(
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-[100000] flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[2px] animate-in fade-in duration-200"
+      className="fixed inset-0 z-[100002] flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[2px] animate-in fade-in duration-200"
     >
       <div 
         onClick={(e) => e.stopPropagation()}

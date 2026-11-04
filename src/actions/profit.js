@@ -322,15 +322,22 @@ export async function payPendingBalance(formData) {
         where: { id: vehicleId }
       });
 
+      let directCustomerAccount = null;
       if (!vehicle) {
-        throw new Error('Vehicle not found');
+        directCustomerAccount = await tx.account.findUnique({
+          where: { id: vehicleId }
+        });
+        if (!directCustomerAccount) {
+          throw new Error('Vehicle or Account not found');
+        }
       }
       
       if (paymentType === 'RECEIVABLE') {
-        let currentPending = Number(vehicle.salePendingBalance || 0);
-        if (vehicle.receivableAccountId) {
+        let currentPending = Number(vehicle?.salePendingBalance || 0);
+        const targetAccountId = vehicle?.receivableAccountId || (directCustomerAccount ? directCustomerAccount.id : null);
+        if (targetAccountId) {
           const recAccTxs = await tx.transaction.findMany({
-            where: { accountId: vehicle.receivableAccountId },
+            where: { accountId: targetAccountId },
             select: { type: true, amount: true }
           });
           let customerBalance = 0;
@@ -342,8 +349,66 @@ export async function payPendingBalance(formData) {
           }
         }
 
-        if (amount > currentPending + 0.01) {
-          throw new Error(`Payment amount cannot exceed pending balance`);
+        if (amount > currentPending + 1.0) {
+          throw new Error(`Payment amount (₹${amount.toLocaleString('en-IN')}) cannot exceed pending balance (₹${Math.round(currentPending).toLocaleString('en-IN')})`);
+        }
+
+        if (directCustomerAccount) {
+          const customerDisplayName = directCustomerAccount.name.replace(/\s*\(Customer\)/i, '').trim();
+          if (mode === 'AGENT') {
+            const agentAcc = await tx.account.findUnique({ where: { id: paymentAccountId } });
+            if (!agentAcc || !['DSA_AGENT', 'FINANCIER'].includes(agentAcc.type)) {
+              throw new Error('Please select a valid Loan Agent or Financier account.');
+            }
+            await tx.transaction.create({
+              data: {
+                date: paymentDate,
+                transactionMode: 'BANK',
+                type: 'CREDIT',
+                amount: amount,
+                accountId: directCustomerAccount.id,
+                category: 'VEHICLE_SALE',
+                description: customNote 
+                  ? (customNote.toLowerCase().includes('loan agent') ? customNote : `Transferred to Loan Agent (${agentAcc.name}): ${customNote}`)
+                  : `Transferred to Loan Agent (${agentAcc.name}) for customer ${customerDisplayName}`
+              }
+            });
+            await tx.transaction.create({
+              data: {
+                date: paymentDate,
+                transactionMode: 'BANK',
+                type: 'CREDIT',
+                amount: amount,
+                accountId: agentAcc.id,
+                category: 'VEHICLE_SALE',
+                description: `Payment Received via Loan Agent (${agentAcc.name}) for customer ${customerDisplayName}`
+              }
+            });
+          } else {
+            await tx.transaction.create({
+              data: {
+                date: paymentDate,
+                transactionMode: mode,
+                type: 'CREDIT',
+                amount: amount,
+                accountId: paymentAccountId,
+                category: 'VEHICLE_SALE',
+                description: customNote || `Received Pending Payment from Customer ${customerDisplayName}`
+              }
+            });
+            await tx.transaction.create({
+              data: {
+                date: paymentDate,
+                transactionMode: mode,
+                type: 'CREDIT',
+                amount: amount,
+                accountId: directCustomerAccount.id,
+                category: 'VEHICLE_SALE',
+                description: `Payment Received from Customer ${customerDisplayName}`
+              }
+            });
+          }
+          return;
         }
 
         if (mode === 'AGENT') {
@@ -472,8 +537,8 @@ export async function payPendingBalance(formData) {
           }
         }
 
-        if (amount > currentPending + 0.01) {
-          throw new Error(`Payment amount cannot exceed pending balance`);
+        if (amount > currentPending + 1.0) {
+          throw new Error(`Payment amount (₹${amount.toLocaleString('en-IN')}) cannot exceed pending balance (₹${Math.round(currentPending).toLocaleString('en-IN')})`);
         }
 
         await checkSufficientBalance(tx, paymentAccountId, amount);

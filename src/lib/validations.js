@@ -33,7 +33,7 @@ export const AddVehicleSchema = z.object({
     return val;
   }, z.string().optional().nullable().refine(val => {
     if (!val) return true;
-    return /^[A-Za-z]{2}[ -]?[0-9]{2}[ -]?[A-Za-z]{0,3}[ -]?[0-9]{4}$/.test(val.trim());
+    return /^[A-Za-z]{2}[ -]?[0-9]{2}[ -]?[A-Za-z]{0,3}[ -]?[0-9]{4}(?:[ -]?[A-Za-z0-9()\-]+)?$/.test(val.trim());
   }, { message: "Invalid Registration Number format. Example: GJ 01 BS 8801" })),
   purchasePrice: ZDecimal.refine(v => v >= 0, "Purchase price must be positive"),
   purchaseDate: ZDate.default(() => new Date()),

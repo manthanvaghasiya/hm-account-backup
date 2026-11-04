@@ -151,7 +151,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     if (regNum) {
       const upperReg = regNum.trim().toUpperCase();
       formData.set('registration', upperReg);
-      const regRegex = /^[A-Za-z]{2}[ -]?[0-9]{2}[ -]?[A-Za-z]{0,3}[ -]?[0-9]{4}$/;
+      const regRegex = /^[A-Za-z]{2}[ -]?[0-9]{2}[ -]?[A-Za-z]{0,3}[ -]?[0-9]{4}(?:[ -]?[A-Za-z0-9()\-]+)?$/;
       if (!regRegex.test(upperReg)) {
         toast.error('Invalid Registration Number format.');
         isSubmittingRef.current = false;

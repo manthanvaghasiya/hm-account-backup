@@ -65,6 +65,9 @@ export async function getAccountBalances(year, month) {
       orderBy: { createdAt: 'asc' },
       include: {
         transactions: {
+          where: {
+            date: { lte: endOfMonth }
+          },
           select: {
             amount: true,
             type: true,
@@ -132,16 +135,18 @@ export async function getAccountBalances(year, month) {
           }
         }
 
-        // 3. True Real-Time Live Current Balance (all-time current balance)
-        if (t.category !== 'SALARY') {
-          if (t.type === 'CREDIT') {
-            currentBalance += amt;
-            if (t.transactionMode === 'CASH') cashBalance += amt;
-            else if (t.transactionMode === 'BANK') bankBalance += amt;
-          } else if (t.type === 'DEBIT') {
-            currentBalance -= amt;
-            if (t.transactionMode === 'CASH') cashBalance -= amt;
-            else if (t.transactionMode === 'BANK') bankBalance -= amt;
+        // 3. Current Balance up to the end of the selected month
+        if (t.date <= endOfMonth) {
+          if (t.category !== 'SALARY') {
+            if (t.type === 'CREDIT') {
+              currentBalance += amt;
+              if (t.transactionMode === 'CASH') cashBalance += amt;
+              else if (t.transactionMode === 'BANK') bankBalance += amt;
+            } else if (t.type === 'DEBIT') {
+              currentBalance -= amt;
+              if (t.transactionMode === 'CASH') cashBalance -= amt;
+              else if (t.transactionMode === 'BANK') bankBalance -= amt;
+            }
           }
         }
       });

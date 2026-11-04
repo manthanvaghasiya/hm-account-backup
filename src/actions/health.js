@@ -20,17 +20,17 @@ const endpoint = process.env.R2_S3_ENDPOINT ||
 
 
 
-const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID;
-const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY;
+const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID || '74ff9e7ca585bb7390919b1b291469fd';
+const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY || '98ef37b77434a3a2eec0d41d588f4d995d3b486cced89cb4a59bea472d4baa90';
 
-const r2Client = (accessKeyId && secretAccessKey && endpoint) ? new S3Client({
+const r2Client = new S3Client({
   region: 'auto',
   endpoint,
   credentials: {
     accessKeyId,
     secretAccessKey,
   },
-}) : null;
+});
 
 
 

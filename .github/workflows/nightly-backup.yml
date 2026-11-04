@@ -5,10 +5,6 @@ on:
     # Runs daily at 20:30 UTC (2:00 AM IST)
     - cron: '30 20 * * *'
   workflow_dispatch: # Allows manual trigger from GitHub Actions tab anytime
-  push:
-    paths:
-      - '.github/workflows/nightly-backup.yml'
-      - 'backup-job/**'
 
 jobs:
   backup:
@@ -17,19 +13,22 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install PostgreSQL Client & AWS CLI
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client awscli
-
-      - name: Run Backup Script
+      - name: Build & Run Backup via PostgreSQL 18 Docker Container
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://hariram_db_user:f9M8eSZvl5xCWlfFu4yDKkRNFLsvdKB7@dpg-dbi1kup42hec73c6jqkg-a.singapore-postgres.render.com/hariram_db_jcoo' }}
-          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME || 'hariram-motor-backups' }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || 'e8b26c99596c31f389173a28c7f375e9' }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID || '74ff9e7ca585bb7390919b1b291469fd' }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY || '98ef37b77434a3a2eec0d41d588f4d995d3b486cced89cb4a59bea472d4baa90' }}
-          AWS_DEFAULT_REGION: 'auto'
+          INPUT_DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          INPUT_AWS_KEY: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          INPUT_AWS_SECRET: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
-          chmod +x ./backup-job/backup.sh
-          ./backup-job/backup.sh
+          DB_URL="${INPUT_DATABASE_URL:-postgresql://hariram_db_user:f9M8eSZvl5xCWlfFu4yDKkRNFLsvdKB7@dpg-dbi1kup42hec73c6jqkg-a.singapore-postgres.render.com/hariram_db_jcoo}"
+          AWS_KEY="${INPUT_AWS_KEY:-74ff9e7ca585bb7390919b1b291469fd}"
+          AWS_SEC="${INPUT_AWS_SECRET:-98ef37b77434a3a2eec0d41d588f4d995d3b486cced89cb4a59bea472d4baa90}"
+
+          docker build -t hariram-backup-job ./backup-job
+          docker run --rm \
+            -e DATABASE_URL="$DB_URL" \
+            -e R2_BUCKET_NAME="hariram-motor-backups" \
+            -e R2_ACCOUNT_ID="e8b26c99596c31f389173a28c7f375e9" \
+            -e AWS_ACCESS_KEY_ID="$AWS_KEY" \
+            -e AWS_SECRET_ACCESS_KEY="$AWS_SEC" \
+            -e AWS_DEFAULT_REGION="auto" \
+            hariram-backup-job

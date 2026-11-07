@@ -541,10 +541,12 @@ export async function getAccountTransactions(accountId, year, month) {
     const totalExpenses = transactions.filter(t => t.type === 'DEBIT').reduce((s, t) => s + Number(t.amount), 0);
     const liveBalance = totalPaid - totalExpenses;
 
-    const enrichedAccount = {
+    const enrichedAccount = account ? {
       ...account,
+      openingBalance: Number(account.openingBalance || 0),
+      profitShare: Number(account.profitShare || 0),
       currentBalance: liveBalance
-    };
+    } : null;
 
     return { 
       success: true, 

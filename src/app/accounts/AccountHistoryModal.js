@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ArrowUpRight, ArrowDownRight, Clock, FileText, Trash2, MessageSquare, Car, HandCoins, CheckCircle2 } from 'lucide-react';
+import { X, ArrowUpRight, ArrowDownRight, Clock, FileText, Trash2, MessageSquare, Car, HandCoins, CheckCircle2, FileSpreadsheet, FileDown, Download } from 'lucide-react';
 import { getAccountTransactions } from '@/actions/accounts';
 import { deleteExpense } from '@/actions/expenses';
 import toast from 'react-hot-toast';
@@ -10,6 +10,9 @@ import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
 import EditAccountPhoneModal from './EditAccountPhoneModal';
 import { openWhatsAppQuery } from '@/lib/shareHelper';
+import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 export default function AccountHistoryModal({ account, filterVehicle, children, ledgerAccounts = [], selectedYear, selectedMonth }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -115,6 +118,157 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
     receivableAccountId: currentAccountState.id,
     receivableAccount: currentAccountState
   } : null;
+
+  const displayTxs = useMemo(() => {
+    if (!transactions) return [];
+    if (filterVehicle) {
+      const targetVid = filterVehicle.vehicleId || filterVehicle.id;
+      return transactions.filter(t => {
+        if (t.isCarryOver) return false;
+        if (t.referenceId && targetVid && t.referenceId === targetVid) return true;
+        if (t.vehicle?.id && targetVid && t.vehicle.id === targetVid) return true;
+        const desc = t.description?.toLowerCase() || '';
+        if (filterVehicle.registration && filterVehicle.registration !== 'Unregistered') {
+          return desc.includes(filterVehicle.registration.toLowerCase());
+        }
+        return desc.includes(filterVehicle.make?.toLowerCase()) && desc.includes(filterVehicle.model?.toLowerCase());
+      });
+    }
+    return transactions;
+  }, [transactions, filterVehicle]);
+
+  const statementMetrics = useMemo(() => {
+    let credit = 0;
+    let debit = 0;
+    displayTxs.forEach(t => {
+      const amt = Number(t.amount || 0);
+      if (t.type === 'CREDIT') credit += amt;
+      else if (t.type === 'DEBIT') debit += amt;
+    });
+    return {
+      inflow: credit,
+      outflow: debit,
+      net: credit - debit,
+      count: displayTxs.length
+    };
+  }, [displayTxs]);
+
+  const handleExportStatement = (exportFormat = 'excel') => {
+    if (!displayTxs || displayTxs.length === 0) {
+      toast.error('No transactions available to export.');
+      return;
+    }
+
+    try {
+      const accName = currentAccountState.name || 'Account';
+      const accType = currentAccountState.type || '';
+      const periodLabel = filterVehicle 
+        ? `${filterVehicle.make} ${filterVehicle.model} (${filterVehicle.registration})`
+        : (viewMode === 'MONTH' && selectedYear !== undefined && selectedMonth !== undefined
+            ? new Date(selectedYear, selectedMonth, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' })
+            : 'All Time History');
+
+      const rawBal = Number(currentAccountState.currentBalance || 0);
+      const isMarketPlace = currentAccountState.type === 'UGHRANI' && !isCustomerAccount;
+      const isUchak = currentAccountState.type === 'UCHAK';
+      const isStaff = currentAccountState.type === 'STAFF';
+      const firmBal = (isMarketPlace || isUchak || isStaff) ? -rawBal : rawBal;
+
+      const safeFileName = `HariramCars_${accName.replace(/[^a-zA-Z0-9_-]/g, '_')}_Statement`;
+
+      const rows = displayTxs.map((t, idx) => ({
+        'Sr. No': idx + 1,
+        'Date': new Date(t.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+        'Flow': t.type === 'CREDIT' ? 'CREDIT (+)' : 'DEBIT (-)',
+        'Mode': t.transactionMode || 'CASH',
+        'Amount (₹)': Number(t.amount || 0),
+        'Description': t.description || t.category || '-',
+        'Linked Vehicle': t.vehicle ? `${t.vehicle.make} ${t.vehicle.model} (${t.vehicle.registration || 'Unregistered'})` : (filterVehicle ? `${filterVehicle.make} ${filterVehicle.model} (${filterVehicle.registration})` : '-')
+      }));
+
+      if (exportFormat === 'excel') {
+        const summary = [
+          { 'Statement Summary': 'Firm Name', 'Details': 'HARIRAM CARS' },
+          { 'Statement Summary': 'Account Name', 'Details': accName },
+          { 'Statement Summary': 'Account Type', 'Details': accType },
+          { 'Statement Summary': 'Contact Phone', 'Details': accountPhone || currentAccountState.phone || '-' },
+          { 'Statement Summary': 'Statement Period', 'Details': periodLabel },
+          { 'Statement Summary': 'Generated On', 'Details': new Date().toLocaleString('en-IN') },
+          { 'Statement Summary': 'Total Records', 'Details': displayTxs.length },
+          { 'Statement Summary': 'Total Money Received (Credits)', 'Details': `₹ ${statementMetrics.inflow.toLocaleString('en-IN')}` },
+          { 'Statement Summary': 'Total Money Paid (Debits)', 'Details': `₹ ${statementMetrics.outflow.toLocaleString('en-IN')}` },
+          { 'Statement Summary': 'Closing Account Balance', 'Details': `${firmBal >= 0 ? '+' : '-'}₹ ${Math.abs(firmBal).toLocaleString('en-IN')} (${firmBal >= 0 ? 'Receivable' : 'Payable'})` },
+        ];
+
+        const wb = XLSX.utils.book_new();
+        const wsSummary = XLSX.utils.json_to_sheet(summary);
+        const wsRows = XLSX.utils.json_to_sheet(rows);
+
+        XLSX.utils.book_append_sheet(wb, wsSummary, "Statement Summary");
+        XLSX.utils.book_append_sheet(wb, wsRows, "Transactions Register");
+        XLSX.writeFile(wb, `${safeFileName}.xlsx`);
+        toast.success(`Excel statement downloaded: ${accName}`);
+
+      } else if (exportFormat === 'pdf') {
+        const doc = new jsPDF('portrait');
+
+        // Brand Header
+        doc.setFontSize(16);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text("HARIRAM CARS", 14, 15);
+
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(79, 70, 229);
+        doc.text(`ACCOUNT STATEMENT: ${accName.toUpperCase()}`, 14, 21);
+
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Type: ${accType} | Phone: ${accountPhone || currentAccountState.phone || '-'} | Period: ${periodLabel} | Generated: ${new Date().toLocaleDateString('en-GB')}`, 14, 26);
+
+        // KPI Box
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(14, 29, 182, 11, 1.5, 1.5, 'FD');
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text(`Entries: ${displayTxs.length}`, 18, 36);
+        doc.setTextColor(16, 185, 129);
+        doc.text(`Credits: +Rs ${statementMetrics.inflow.toLocaleString('en-IN')}`, 60, 36);
+        doc.setTextColor(239, 68, 68);
+        doc.text(`Debits: -Rs ${statementMetrics.outflow.toLocaleString('en-IN')}`, 110, 36);
+        doc.setTextColor(firmBal >= 0 ? 16 : 225, firmBal >= 0 ? 185 : 29, firmBal >= 0 ? 129 : 72);
+        doc.text(`Bal: ${firmBal >= 0 ? '+' : '-'}Rs ${Math.abs(firmBal).toLocaleString('en-IN')}`, 155, 36);
+
+        autoTable(doc, {
+          startY: 44,
+          head: [['#', 'Date', 'Flow', 'Mode', 'Amount (Rs)', 'Description', 'Linked Car']],
+          body: rows.map(r => [
+            r['Sr. No'],
+            r['Date'],
+            r['Flow'].includes('CREDIT') ? '+' : '-',
+            r['Mode'],
+            Number(r['Amount (₹)']).toLocaleString('en-IN'),
+            r['Description'],
+            r['Linked Vehicle']
+          ]),
+          theme: 'striped',
+          headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+          alternateRowStyles: { fillColor: [248, 250, 252] },
+          styles: { fontSize: 7, cellPadding: 2 }
+        });
+
+        doc.save(`${safeFileName}.pdf`);
+        toast.success(`PDF statement downloaded: ${accName}`);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to export statement: ' + (err.message || err));
+    }
+  };
 
   return (
     <>
@@ -265,12 +419,34 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                 )}
               </div>
 
-              <button
-                onClick={() => setIsOpen(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-800 rounded-full transition-colors border-none bg-transparent cursor-pointer"
-              >
-                <X size={20} />
-              </button>
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleExportStatement('excel')}
+                  disabled={loading || displayTxs.length === 0}
+                  title="Download Statement in Excel (.xlsx)"
+                  className="px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 rounded-lg text-xs font-bold transition-all flex items-center gap-1 disabled:opacity-40 cursor-pointer shadow-2xs active:scale-95"
+                >
+                  <FileSpreadsheet size={14} className="text-emerald-600 dark:text-emerald-400" />
+                  <span className="hidden sm:inline">Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportStatement('pdf')}
+                  disabled={loading || displayTxs.length === 0}
+                  title="Download Statement in PDF (.pdf)"
+                  className="px-2.5 py-1.5 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-lg text-xs font-bold transition-all flex items-center gap-1 disabled:opacity-40 cursor-pointer shadow-2xs active:scale-95"
+                >
+                  <FileDown size={14} className="text-indigo-600 dark:text-indigo-400" />
+                  <span className="hidden sm:inline">PDF</span>
+                </button>
+                <button
+                  onClick={() => setIsOpen(false)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-800 rounded-full transition-colors border-none bg-transparent cursor-pointer"
+                >
+                  <X size={20} />
+                </button>
+              </div>
             </div>
 
             {/* Content Body */}
@@ -407,6 +583,41 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                     </div>
                   ) : (
                     <div className="flex flex-col gap-3">
+                      {/* Statement Quick Toolbar */}
+                      {displayTxs.length > 0 && (
+                        <div className="p-2.5 sm:p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
+                          <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 flex-wrap">
+                            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Statement:</span>
+                            <span className="bg-white dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                              {displayTxs.length} Records
+                            </span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-100 dark:border-emerald-800/60">
+                              +₹{statementMetrics.inflow.toLocaleString('en-IN')}
+                            </span>
+                            <span className="text-rose-600 dark:text-rose-400 font-bold bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-md border border-rose-100 dark:border-rose-800/60">
+                              -₹{statementMetrics.outflow.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleExportStatement('excel')}
+                              className="px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer active:scale-95"
+                            >
+                              <FileSpreadsheet size={13} />
+                              <span>Excel</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleExportStatement('pdf')}
+                              className="px-2.5 py-1 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer active:scale-95"
+                            >
+                              <FileDown size={13} />
+                              <span>PDF</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       {(() => {
                         let displayTxs = transactions;
 
@@ -596,17 +807,37 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 flex justify-between items-center transition-colors">
-              <div>
+            <div className="px-5 py-3 sm:px-6 sm:py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 transition-colors">
+              <div className="flex items-center gap-2 flex-wrap">
                 {isCustomerAccount && !isSettled && (
                   <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
                     Remaining Pending: ₹{customerPending.toLocaleString('en-IN')}
                   </span>
                 )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleExportStatement('excel')}
+                    disabled={loading || displayTxs.length === 0}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+                  >
+                    <FileSpreadsheet size={13} />
+                    <span>Download Excel</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportStatement('pdf')}
+                    disabled={loading || displayTxs.length === 0}
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+                  >
+                    <FileDown size={13} />
+                    <span>Download PDF</span>
+                  </button>
+                </div>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
-                className="px-5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-bold text-sm shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors focus:ring-4 focus:ring-slate-100 dark:focus:ring-slate-800 cursor-pointer"
+                className="px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-bold text-xs sm:text-sm shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
               >
                 Close Ledger
               </button>

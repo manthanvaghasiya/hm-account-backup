@@ -271,6 +271,135 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     return list;
   }, [data, txFlowFilter, txAccountFilter, txCategoryFilter, txSearch, txSortBy]);
 
+  const filteredTxMetrics = useMemo(() => {
+    let credit = 0;
+    let debit = 0;
+    filteredTransactions.forEach(t => {
+      const amt = Number(t.amount || 0);
+      if (t.type === 'CREDIT') credit += amt;
+      else if (t.type === 'DEBIT') debit += amt;
+    });
+    return {
+      inflow: credit,
+      outflow: debit,
+      net: credit - debit,
+      count: filteredTransactions.length
+    };
+  }, [filteredTransactions]);
+
+  const isTxFiltered = useMemo(() => {
+    return txAccountFilter !== 'ALL' || txSearch.trim() !== '' || txFlowFilter !== 'ALL' || txCategoryFilter !== 'ALL';
+  }, [txAccountFilter, txSearch, txFlowFilter, txCategoryFilter]);
+
+  const selectedAccountObj = useMemo(() => {
+    if (txAccountFilter === 'ALL' || !data?.accounts) return null;
+    return data.accounts.find(a => a.id === txAccountFilter) || null;
+  }, [txAccountFilter, data?.accounts]);
+
+  const exportFilteredTransactions = (formatType = 'excel') => {
+    if (!filteredTransactions || filteredTransactions.length === 0) {
+      toast.error('No transactions to export.');
+      return;
+    }
+
+    try {
+      const title = selectedAccountObj 
+        ? `Account Statement - ${selectedAccountObj.name} (${selectedAccountObj.type})`
+        : (txSearch.trim() ? `Filtered Transactions (Search: "${txSearch}")` : 'Filtered Transactions Statement');
+
+      const safeName = selectedAccountObj 
+        ? `HariramCars_${selectedAccountObj.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_Statement_${startDate}_to_${endDate}`
+        : `HariramCars_Filtered_Transactions_${startDate}_to_${endDate}`;
+
+      const rows = filteredTransactions.map((t, idx) => ({
+        'Sr. No': idx + 1,
+        'Date': new Date(t.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+        'Flow': t.type === 'CREDIT' ? 'CREDIT (+)' : 'DEBIT (-)',
+        'Mode': t.transactionMode || 'CASH',
+        'Amount (₹)': Number(t.amount || 0),
+        'Account': t.account?.name || selectedAccountObj?.name || 'N/A',
+        'Account Type': t.account?.type || selectedAccountObj?.type || 'N/A',
+        'Category': t.category?.replace(/_/g, ' ') || 'GENERAL',
+        'Description': t.description || '-',
+        'Linked Vehicle': t.vehicle ? `${t.vehicle.make} ${t.vehicle.model} (${t.vehicle.registration || 'Unregistered'})` : '-',
+        'Transaction ID': t.id
+      }));
+
+      if (formatType === 'excel') {
+        const summary = [
+          { 'Metric': 'Report Title', 'Details': title },
+          { 'Metric': 'Firm Name', 'Details': 'HARIRAM CARS' },
+          { 'Metric': 'Selected Account', 'Details': selectedAccountObj ? `${selectedAccountObj.name} (${selectedAccountObj.type})` : 'All Filtered Accounts' },
+          { 'Metric': 'Date Range', 'Details': `${startDate} to ${endDate}` },
+          { 'Metric': 'Generated At', 'Details': new Date().toLocaleString('en-IN') },
+          { 'Metric': 'Total Transactions', 'Details': filteredTransactions.length },
+          { 'Metric': 'Total Inflow (Credits)', 'Details': `₹ ${filteredTxMetrics.inflow.toLocaleString('en-IN')}` },
+          { 'Metric': 'Total Outflow (Debits)', 'Details': `₹ ${filteredTxMetrics.outflow.toLocaleString('en-IN')}` },
+          { 'Metric': 'Net Period Movement', 'Details': `${filteredTxMetrics.net >= 0 ? '+' : ''}₹ ${filteredTxMetrics.net.toLocaleString('en-IN')}` }
+        ];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Statement Summary');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Transactions Register');
+        XLSX.writeFile(wb, `${safeName}.xlsx`);
+        toast.success(`Excel statement downloaded (${filteredTransactions.length} rows)`);
+
+      } else if (formatType === 'pdf') {
+        const doc = new jsPDF('landscape');
+
+        doc.setFontSize(16);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text('HARIRAM CARS - ' + title.toUpperCase(), 14, 16);
+
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, 14, 22);
+
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(14, 25, 269, 13, 2, 2, 'FD');
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text(`Total Records: ${filteredTransactions.length}`, 18, 33);
+        doc.setTextColor(16, 185, 129);
+        doc.text(`Money In: Rs ${filteredTxMetrics.inflow.toLocaleString('en-IN')}`, 75, 33);
+        doc.setTextColor(239, 68, 68);
+        doc.text(`Money Out: Rs ${filteredTxMetrics.outflow.toLocaleString('en-IN')}`, 140, 33);
+        doc.setTextColor(filteredTxMetrics.net >= 0 ? 16 : 225, filteredTxMetrics.net >= 0 ? 185 : 29, filteredTxMetrics.net >= 0 ? 129 : 72);
+        doc.text(`Net Movement: ${filteredTxMetrics.net >= 0 ? '+' : ''}Rs ${filteredTxMetrics.net.toLocaleString('en-IN')}`, 205, 33);
+
+        autoTable(doc, {
+          startY: 42,
+          head: [['#', 'Date', 'Flow', 'Mode', 'Amount (Rs)', 'Account', 'Category', 'Description', 'Linked Car']],
+          body: rows.map(r => [
+            r['Sr. No'],
+            r['Date'],
+            r['Flow'].includes('CREDIT') ? '+' : '-',
+            r['Mode'],
+            Number(r['Amount (₹)']).toLocaleString('en-IN'),
+            r['Account'],
+            r['Category'],
+            r['Description'],
+            r['Linked Vehicle']
+          ]),
+          theme: 'striped',
+          headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+          alternateRowStyles: { fillColor: [248, 250, 252] },
+          styles: { fontSize: 7, cellPadding: 2 }
+        });
+
+        doc.save(`${safeName}.pdf`);
+        toast.success(`PDF statement downloaded (${filteredTransactions.length} rows)`);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to export filtered statement: ' + (err.message || err));
+    }
+  };
+
   // Filtered Vehicles
   const filteredVehicles = useMemo(() => {
     if (!data?.vehicles) return [];
@@ -318,9 +447,14 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
   }, [data, expenseTypeFilter, expenseSearch]);
 
   // Comprehensive Multi-Sheet Excel, PDF, CSV, and Print generator
-  const handleExport = async () => {
+  const handleExport = async (forceFullAudit = false) => {
     if (!startDate || !endDate) {
       toast.error('Please select both start and end dates.');
+      return;
+    }
+
+    if (!forceFullAudit && activeTab === 'TRANSACTIONS' && isTxFiltered) {
+      exportFilteredTransactions(format);
       return;
     }
 
@@ -943,6 +1077,59 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           {/* TAB 1: ALL TRANSACTIONS */}
           {activeTab === 'TRANSACTIONS' && (
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+              {/* Filtered Account Statement Quick Toolbar */}
+              {isTxFiltered && (
+                <div className="p-3 sm:p-4 bg-gradient-to-r from-indigo-50/90 via-purple-50/60 to-slate-50 border-b border-indigo-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200">
+                      {selectedAccountObj ? `${selectedAccountObj.name} (${selectedAccountObj.type})` : (txSearch ? `Search: "${txSearch}"` : 'Filtered Ledger')}
+                    </span>
+                    <span className="text-xs font-bold text-slate-700">
+                      {filteredTransactions.length} of {data?.transactions?.length || 0} Records
+                    </span>
+                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                      In: +₹{filteredTxMetrics.inflow.toLocaleString('en-IN')}
+                    </span>
+                    <span className="text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                      Out: -₹{filteredTxMetrics.outflow.toLocaleString('en-IN')}
+                    </span>
+                    <span className={`text-xs font-black px-2 py-0.5 rounded border ${filteredTxMetrics.net >= 0 ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
+                      Net: {filteredTxMetrics.net >= 0 ? '+' : ''}₹{filteredTxMetrics.net.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => exportFilteredTransactions('excel')}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                    >
+                      <FileSpreadsheet size={14} />
+                      <span>Download Excel Statement</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportFilteredTransactions('pdf')}
+                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                    >
+                      <FileDown size={14} />
+                      <span>Download PDF Statement</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTxAccountFilter('ALL');
+                        setTxSearch('');
+                        setTxFlowFilter('ALL');
+                        setTxCategoryFilter('ALL');
+                      }}
+                      className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                  </div>
+                </div>
+              )}
               {/* Mobile Card List (block md:hidden) */}
               <div className="block md:hidden divide-y divide-slate-100">
                 {filteredTransactions.length > 0 ? (

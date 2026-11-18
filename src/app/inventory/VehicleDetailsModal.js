@@ -598,6 +598,23 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
     return !car.partnerships?.some(p => p.partnerAccount?.name && tx.description.includes(p.partnerAccount.name));
   });
 
+  // Filter sale payments to exclude customer receivable contra entries (which double-count customer debt reduction)
+  const actualSalePayments = (car.saleTransactions || []).filter(tx => {
+    if (tx.type !== 'CREDIT') return false;
+    const accType = tx.account?.type;
+    if (accType === 'UGHRANI') return false;
+    if (car.receivableAccountId && tx.accountId === car.receivableAccountId) return false;
+    const desc = (tx.description || '').toLowerCase();
+    const accName = (tx.accountName || tx.account?.name || '').toLowerCase();
+    if (desc.includes('payment received for pending sale') && accName.includes('customer')) return false;
+    return true;
+  });
+
+  const totalSalePaymentsReceived = (car.tokens || [])
+    .filter(t => t.status === 'APPLIED')
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0) +
+    actualSalePayments.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
   if (!isOpen || !car) {
     if (showReceiptModal && receiptData) {
       return (
@@ -1211,9 +1228,12 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                   </div>
                 )}
                 
-                {((car.saleTransactions && car.saleTransactions.filter(tx => tx.type === 'CREDIT').length > 0) || (car.tokens && car.tokens.some(t => t.status === 'APPLIED'))) && (
+                {((actualSalePayments.length > 0) || (car.tokens && car.tokens.some(t => t.status === 'APPLIED'))) && (
                   <div className="col-span-2 mt-1 pt-3 border-t border-indigo-800/50">
-                    <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider mb-2">Payment Breakdown</div>
+                    <div className="flex justify-between items-center mb-2">
+                      <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider">Payment Breakdown</div>
+                      <div className="text-[10px] font-bold text-emerald-300 font-mono">Total: ₹{totalSalePaymentsReceived.toLocaleString('en-IN')}</div>
+                    </div>
                     <div className="flex flex-col gap-1.5">
                       {car.tokens && car.tokens.filter(t => t.status === 'APPLIED').map((tok, idx) => (
                         <div key={`tok-${idx}`} className="flex justify-between items-center text-xs">
@@ -1224,13 +1244,18 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                           <span className="font-medium text-blue-300 font-mono">₹{Number(tok.amount).toLocaleString('en-IN')}</span>
                         </div>
                       ))}
-                      {car.saleTransactions && car.saleTransactions.filter(tx => tx.type === 'CREDIT').map((tx, idx) => (
-                        <div key={idx} className="flex justify-between items-center text-xs">
+                      {actualSalePayments.map((tx, idx) => (
+                        <div key={tx.id || idx} className="flex justify-between items-center text-xs">
                           <span className="text-indigo-200 flex items-center gap-2">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/50"></span>
-                            {tx.accountName || tx.transactionMode} Payment
+                            <span className="capitalize">{tx.accountName || tx.transactionMode} Payment</span>
+                            {tx.date && (
+                              <span className="text-[9px] text-indigo-400">
+                                • {new Date(tx.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+                              </span>
+                            )}
                           </span>
-                          <span className="font-medium text-emerald-300 font-mono">₹{tx.amount.toLocaleString('en-IN')}</span>
+                          <span className="font-medium text-emerald-300 font-mono">₹{Number(tx.amount).toLocaleString('en-IN')}</span>
                         </div>
                       ))}
                     </div>

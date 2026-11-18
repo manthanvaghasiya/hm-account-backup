@@ -858,11 +858,6 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           <div className="text-xl sm:text-2xl lg:text-3xl font-black text-emerald-600 tracking-tight truncate">
             +₹{metrics.totalCredit.toLocaleString('en-IN')}
           </div>
-          <div className="text-[10px] sm:text-[11px] font-medium text-emerald-700/80 mt-1 flex items-center gap-1.5 truncate">
-            <span>Cash: ₹{metrics.cashCredit.toLocaleString('en-IN')}</span>
-            <span>•</span>
-            <span>Bank: ₹{metrics.bankCredit.toLocaleString('en-IN')}</span>
-          </div>
         </div>
 
         {/* Metric 3: Money Out */}
@@ -877,11 +872,6 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           </div>
           <div className="text-xl sm:text-2xl lg:text-3xl font-black text-rose-600 tracking-tight truncate">
             -₹{metrics.totalDebit.toLocaleString('en-IN')}
-          </div>
-          <div className="text-[10px] sm:text-[11px] font-medium text-rose-700/80 mt-1 flex items-center gap-1.5 truncate">
-            <span>Cash: ₹{metrics.cashDebit.toLocaleString('en-IN')}</span>
-            <span>•</span>
-            <span>Bank: ₹{metrics.bankDebit.toLocaleString('en-IN')}</span>
           </div>
         </div>
 

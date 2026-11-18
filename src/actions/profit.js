@@ -85,6 +85,20 @@ export async function getMonthlyProfitData(year, monthIndex) {
     }, 0);
 
     // 5. Process calculations
+    const soldVehicleIds = soldVehicles.map(v => v.id);
+    const allProfitPayouts = await prisma.transaction.findMany({
+      where: {
+        referenceId: { in: soldVehicleIds },
+        category: 'GENERAL',
+        type: 'DEBIT',
+        OR: [
+          { description: { contains: 'Paid Full Settlement' } },
+          { description: { contains: 'Paid Settlement' } },
+          { description: { contains: 'Settlement' } }
+        ]
+      }
+    });
+
     let totalGrossProfit = 0;
     let totalPartnerDeductions = 0;
 
@@ -96,11 +110,25 @@ export async function getMonthlyProfitData(year, monthIndex) {
       const carGrossProfit = Number(v.salePrice || 0) - Number(v.purchasePrice || 0);
       totalGrossProfit += carGrossProfit;
 
-      // Calculate Partner Share for this car (usually based on Net Profit)
+      // Calculate Partner Share for this car (based on actual settled profit if full settlement exists, else standard formula)
       let carPartnerShare = 0;
       if (v.partnerships && v.partnerships.length > 0) {
         v.partnerships.forEach(p => {
-          const share = carProfit * (Number(p.profitSharePercentage) / 100);
+          const partnerPayouts = (allProfitPayouts || []).filter(t => 
+            t.referenceId === v.id && 
+            (p.partnerAccount?.name ? t.description.includes(p.partnerAccount.name) : true)
+          );
+          const isFullSettled = partnerPayouts.some(t => t.description.includes('Paid Full Settlement') || t.description.includes('Full Settlement'));
+
+          let share = 0;
+          if (isFullSettled && partnerPayouts.length > 0) {
+            const actualPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+            const capitalInvested = Number(p.paidAmount || p.investmentAmount || 0);
+            share = Math.max(0, actualPaid - capitalInvested);
+          } else {
+            share = carProfit * (Number(p.profitSharePercentage) / 100);
+          }
+
           if (share > 0) {
             carPartnerShare += share;
           }
@@ -166,6 +194,8 @@ export async function getMonthlyProfitData(year, monthIndex) {
         totalOfficeExpenseAmount += cashBasisAmount;
       } else if (exp.expenseType === 'CAR_EXPENSE') {
         totalCarExpenseAmount += cashBasisAmount;
+      } else if (exp.expenseType === 'PARTNER_SETTLEMENT') {
+        // Exclude partner capital/profit settlement from firm operational expenses
       } else {
         totalOfficeExpenseAmount += cashBasisAmount; // Fallback
       }
@@ -173,14 +203,15 @@ export async function getMonthlyProfitData(year, monthIndex) {
       return sum + cashBasisAmount;
     }, 0) || 0;
 
-    // Gross Profit (Car Profit minus all direct expenses) for Overview card
-    const netProfit = totalGrossProfit - totalOfficeExpenseAmount - totalCarExpenseAmount - totalAdvanceAmount;
+    // Firm Car Profit (Gross Profit minus Partner Deductions) for Overview card
+    const netCarProfit = totalGrossProfit - totalPartnerDeductions;
+    const netProfit = netCarProfit - totalOfficeExpenseAmount - totalCarExpenseAmount - totalAdvanceAmount;
 
     const rawOperatingIncome = ledgerIncome?.reduce((sum, inc) => {
       return sum + calculateCashBasisIncome(inc, allAccounts);
     }, 0) || 0;
     
-    const totalLedgerIncome = rawOperatingIncome + Math.max(0, totalGrossProfit - totalPartnerDeductions);
+    const totalLedgerIncome = rawOperatingIncome + Math.max(0, netCarProfit);
 
     // Pure accrual for Founders Distribution
     const pureOperatingIncome = ledgerIncome?.reduce((sum, inc) => {
@@ -195,7 +226,7 @@ export async function getMonthlyProfitData(year, monthIndex) {
       return sum + (!inc.isTransfer ? Number(inc.amount) : 0);
     }, 0) || 0;
     
-    const pureTotalLedgerIncome = pureOperatingIncome + Math.max(0, totalGrossProfit - totalPartnerDeductions);
+    const pureTotalLedgerIncome = pureOperatingIncome + Math.max(0, netCarProfit);
     const founderNetProfit = pureTotalLedgerIncome - totalLedgerExpenses;
 
     return {

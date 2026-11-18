@@ -7,7 +7,7 @@ export async function syncVehicleState(tx, vehicleId) {
     where: { id: vehicleId },
     include: {
       expenses: { where: { status: 'APPROVED' } },
-      partnerships: true,
+      partnerships: { include: { partnerAccount: true } },
       tokens: true
     }
   });
@@ -50,13 +50,33 @@ export async function syncVehicleState(tx, vehicleId) {
   // 5. Update Partner Profit Shares dynamically!
   if (profit !== null && vehicle.partnerships && vehicle.partnerships.length > 0) {
     for (const partnership of vehicle.partnerships) {
-      const profitShare = Math.round((profit * (Number(partnership.profitSharePercentage) / 100)) * 100) / 100;
+      const defaultProfitShare = Math.round((profit * (Number(partnership.profitSharePercentage) / 100)) * 100) / 100;
+
+      // Find payouts made to this partner on this vehicle
+      const partnerName = partnership.partnerAccount?.name;
+      const partnerPayouts = txs.filter(t => 
+        t.category === 'GENERAL' && t.type === 'DEBIT' &&
+        (t.description.includes('Settlement') || t.description.includes('Paid Settlement') || t.description.includes('Paid Full Settlement')) &&
+        (partnerName ? t.description.includes(partnerName) : true)
+      );
+
+      const isFullSettled = partnerPayouts.some(t => t.description.includes('Paid Full Settlement') || t.description.includes('Full Settlement'));
+      let profitShare = defaultProfitShare;
+      if (isFullSettled && partnerPayouts.length > 0) {
+        const totalPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+        const capitalInvested = Number(partnership.paidAmount || partnership.investmentAmount || 0);
+        profitShare = Math.max(0, Math.round((totalPaid - capitalInvested) * 100) / 100);
+      }
 
       // Find the specific Profit Share transaction for this partner
       const shareTx = txs.find(t => 
         t.accountId === partnership.partnerAccountId &&
-        (t.description.includes('Profit Share') || t.description.includes('Loss Share'))
+        (t.description.includes('Profit Share') || t.description.includes('Loss Share') || t.description.includes('Settled Profit Share'))
       );
+
+      const shareDesc = isFullSettled
+        ? `Auto-Entry: Settled Profit Share for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+        : `Auto-Entry: Profit Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`;
 
       if (shareTx) {
         if (profitShare > 0) {
@@ -65,7 +85,7 @@ export async function syncVehicleState(tx, vehicleId) {
             data: {
               type: 'CREDIT',
               amount: profitShare,
-              description: `Auto-Entry: Profit Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+              description: shareDesc
             }
           });
         } else if (profitShare < 0) {
@@ -84,23 +104,23 @@ export async function syncVehicleState(tx, vehicleId) {
             data: {
               amount: 0,
               type: 'CREDIT',
-              description: `Auto-Entry: Profit Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model}`
+              description: `Auto-Entry: Settled Profit Share (₹0) for ${vehicle.make} ${vehicle.model}`
             }
           });
         }
       } else {
         // If it doesn't exist but should, create it
-        if (profitShare !== 0) {
+        if (profitShare !== 0 || isFullSettled) {
            await tx.transaction.create({
               data: {
                 date: vehicle.saleDate || new Date(),
                 transactionMode: 'CASH',
-                type: profitShare > 0 ? 'CREDIT' : 'DEBIT',
+                type: profitShare >= 0 ? 'CREDIT' : 'DEBIT',
                 amount: Math.abs(profitShare),
                 accountId: partnership.partnerAccountId,
                 category: 'GENERAL',
                 referenceId: vehicleId,
-                description: `Auto-Entry: ${profitShare > 0 ? 'Profit' : 'Loss'} Share (${partnership.profitSharePercentage}%) for ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+                description: shareDesc
               }
            });
         }

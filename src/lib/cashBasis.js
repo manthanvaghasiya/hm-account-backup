@@ -20,9 +20,13 @@ const NON_OPERATING_INCOME_PREFIXES = [
 export function calculateCashBasisExpense(exp, allAccounts = []) {
   if (!exp) return 0;
 
-  // 1. Exclude Non-Operating / Asset / Transfer / Rejected
+  // 1. Exclude Non-Operating / Asset / Transfer / Rejected / Partner Settlements
   if (exp.rawCategory === 'VEHICLE_PURCHASE') return 0;
   if (exp.description?.startsWith('Auto-Entry: Paid Full Settlement')) return 0;
+  if (exp.description?.startsWith('Auto-Entry: Paid Settlement')) return 0;
+  if (exp.expenseType === 'PARTNER_SETTLEMENT') return 0;
+  const desc = (exp.description || '').toLowerCase();
+  if (desc.includes('settlement') || desc.includes('partner capital') || desc.includes('profit share')) return 0;
   if (exp.isTransfer || exp.status === 'REJECTED') return 0;
 
   // 2. EXCLUDE Ledger Settlements (Advances, Bill Payments, Salary). These are balance sheet transfers, not P&L expenses!

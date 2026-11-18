@@ -42,9 +42,19 @@ export async function getDailyTransactions(dateString) {
       }
     });
 
+        const serializedTransactions = transactions.map(t => ({
+      ...t,
+      amount: Number(t.amount),
+      account: t.account ? {
+        ...t.account,
+        openingBalance: Number(t.account.openingBalance || 0),
+        profitShare: Number(t.account.profitShare || 0)
+      } : null
+    }));
+
     return { 
       success: true, 
-      transactions,
+      transactions: serializedTransactions,
       dayCashMovement: cashBalance,
       dayBankMovement: bankBalance
     };

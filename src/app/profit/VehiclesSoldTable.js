@@ -29,29 +29,43 @@ export default function VehiclesSoldTable({ vehicles, accounts }) {
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
                   <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Vehicle Details</th>
-                  <th className="px-6 py-4 text-right text-[11px] font-bold text-slate-400 uppercase tracking-widest">Net Profit</th>
+                  <th className="px-6 py-4 text-right text-[11px] font-bold text-slate-400 uppercase tracking-widest">Firm Net Profit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 dark:divide-slate-800">
-                {vehicles.map(v => (
-                  <tr 
-                    key={v.id} 
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
-                    onClick={() => setSelectedCar(v)}
-                  >
-                    <td className="px-6 py-4">
-                      <div className="font-bold text-slate-900 dark:text-slate-100 text-[15px] group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                        {v.make} {v.model}{v.year ? ` (${v.year})` : ''}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1 inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
-                        {v.registration || 'Unregistered'}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400 text-lg">₹{v.profit.toLocaleString('en-IN')}</span>
-                    </td>
-                  </tr>
-                ))}
+                {vehicles.map(v => {
+                  const hasPartner = v.partnerShare > 0 || (v.partnerships && v.partnerships.length > 0 && v.partnerShare > 0);
+                  const firmShare = v.netOurProfit !== undefined ? v.netOurProfit : (v.profit - (v.partnerShare || 0));
+
+                  return (
+                    <tr 
+                      key={v.id} 
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
+                      onClick={() => setSelectedCar(v)}
+                    >
+                      <td className="px-6 py-4">
+                        <div className="font-bold text-slate-900 dark:text-slate-100 text-[15px] group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                          {v.make} {v.model}{v.year ? ` (${v.year})` : ''}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1 inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                          {v.registration || 'Unregistered'}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        {hasPartner ? (
+                          <div className="flex flex-col items-end">
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400 text-lg">₹{firmShare.toLocaleString('en-IN')}</span>
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
+                              Total: ₹{v.profit.toLocaleString('en-IN')} <span className="text-amber-500 font-semibold">(Partner: -₹{Number(v.partnerShare).toLocaleString('en-IN')})</span>
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400 text-lg">₹{v.profit.toLocaleString('en-IN')}</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

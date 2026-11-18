@@ -424,34 +424,50 @@ export async function addVehicle(formData) {
         });
 
         // Credit the Partner's Ledger for their capital investment
-        if (partnerPayment1Mode && partnerPaid1Amount > 0) {
+        if (isLegacy) {
           await tx.transaction.create({
             data: {
               date: purchaseDate,
               transactionMode: 'CASH', // Internal ledger mode
               type: 'CREDIT',
-              amount: partnerPaid1Amount,
+              amount: partnerInvestment,
               accountId: partnerAccountId,
               category: 'GENERAL',
               referenceId: vehicle.id,
-              description: `Auto-Entry: Partnership Capital Investment for ${make} ${model} (${registration || 'Unregistered'}) - Payment 1`
+              description: `Auto-Entry: Partnership Capital Investment for ${make} ${model} (${registration || 'Unregistered'})`
             }
           });
+        } else {
+          if (partnerPayment1Mode && partnerPaid1Amount > 0) {
+            await tx.transaction.create({
+              data: {
+                date: purchaseDate,
+                transactionMode: 'CASH', // Internal ledger mode
+                type: 'CREDIT',
+                amount: partnerPaid1Amount,
+                accountId: partnerAccountId,
+                category: 'GENERAL',
+                referenceId: vehicle.id,
+                description: `Auto-Entry: Partnership Capital Investment for ${make} ${model} (${registration || 'Unregistered'}) - Payment 1`
+              }
+            });
+          }
+          if (partnerPayment2Mode && partnerPaid2Amount > 0) {
+            await tx.transaction.create({
+              data: {
+                date: purchaseDate,
+                transactionMode: 'CASH', // Internal ledger mode
+                type: 'CREDIT',
+                amount: partnerPaid2Amount,
+                accountId: partnerAccountId,
+                category: 'GENERAL',
+                referenceId: vehicle.id,
+                description: `Auto-Entry: Partnership Capital Investment for ${make} ${model} (${registration || 'Unregistered'}) - Payment 2`
+              }
+            });
+          }
         }
-        if (partnerPayment2Mode && partnerPaid2Amount > 0) {
-          await tx.transaction.create({
-            data: {
-              date: purchaseDate,
-              transactionMode: 'CASH', // Internal ledger mode
-              type: 'CREDIT',
-              amount: partnerPaid2Amount,
-              accountId: partnerAccountId,
-              category: 'GENERAL',
-              referenceId: vehicle.id,
-              description: `Auto-Entry: Partnership Capital Investment for ${make} ${model} (${registration || 'Unregistered'}) - Payment 2`
-            }
-          });
-        }
+
 
         // Record the actual payment received from the partner to the firm's cash/bank (Suppress for legacy cars)
         if (!isLegacy) {
@@ -826,6 +842,8 @@ export async function sellVehicle(formData) {
       if (vehicle.partnerships && vehicle.partnerships.length > 0) {
         // No auto-ledger entries are created here.
       }
+
+      await syncVehicleState(tx, vehicleId);
     });
     revalidatePath('/inventory');
     revalidatePath('/history');
@@ -1039,27 +1057,33 @@ export async function payPartnerPendingInvestment(formData) {
         }
       });
 
-      // 3. We pass this money directly to the seller, so we create a matching DEBIT
-      await tx.transaction.create({
-        data: {
-          date: new Date(),
-          transactionMode: targetAcc.type === 'BANK' ? 'BANK' : 'CASH',
-          type: 'DEBIT', // Money OUT to seller
-          amount: amount,
-          accountId: targetAccountId,
-          category: 'VEHICLE_PURCHASE',
-          referenceId: partnership.vehicleId,
-          description: `Auto-Entry: Paid to Seller (from Partner Capital) for ${partnership.vehicle.make} ${partnership.vehicle.model}`
-        }
-      });
+      // 3. We pass this money directly to the seller ONLY IF seller is still owed money and vehicle is NOT sold
+      const sellerPending = Number(partnership.vehicle.purchasePendingBalance || 0);
+      if (sellerPending > 0 && partnership.vehicle.status !== 'SOLD') {
+        const payToSellerAmt = Math.min(amount, sellerPending);
+        await tx.transaction.create({
+          data: {
+            date: new Date(),
+            transactionMode: targetAcc.type === 'BANK' ? 'BANK' : 'CASH',
+            type: 'DEBIT', // Money OUT to seller
+            amount: payToSellerAmt,
+            accountId: targetAccountId,
+            category: 'VEHICLE_PURCHASE',
+            referenceId: partnership.vehicleId,
+            description: `Auto-Entry: Paid to Seller (from Partner Capital) for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+          }
+        });
 
-      // 4. And since we paid the seller, we must reduce the pending balance on the car!
-      await tx.vehicle.update({
-        where: { id: partnership.vehicleId },
-        data: {
-          purchasePendingBalance: Math.max(0, Number(partnership.vehicle.purchasePendingBalance) - amount)
-        }
-      });
+        // 4. And since we paid the seller, reduce the pending balance on the car
+        await tx.vehicle.update({
+          where: { id: partnership.vehicleId },
+          data: {
+            purchasePendingBalance: Math.max(0, sellerPending - payToSellerAmt)
+          }
+        });
+      }
+
+      await syncVehicleState(tx, partnership.vehicleId);
     });
 
     revalidatePath('/inventory');
@@ -1077,6 +1101,7 @@ export async function payPartnerProfit(formData) {
     const partnershipId = formData.get('partnershipId');
     const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
     const sourceAccountId = formData.get('sourceAccountId'); // Firm's Cash/Bank
+    const isFullSettlement = formData.get('isFullSettlement') === 'true';
 
     if (!partnershipId || !sourceAccountId || isNaN(amount) || amount <= 0) {
       throw new Error('Invalid input');
@@ -1093,6 +1118,9 @@ export async function payPartnerProfit(formData) {
       });
       if (!partnership) throw new Error('Partnership not found');
       
+      const descPrefix = isFullSettlement ? 'Paid Full Settlement' : 'Paid Settlement';
+      const descPartner = isFullSettlement ? 'Received Full Settlement' : 'Received Settlement';
+
       // 1. DEBIT the Partner's Ledger for this settlement installment to reduce what the firm owes them
       await tx.transaction.create({
         data: {
@@ -1103,7 +1131,7 @@ export async function payPartnerProfit(formData) {
           accountId: partnership.partnerAccountId,
           category: 'GENERAL',
           referenceId: partnership.vehicleId,
-          description: `Auto-Entry: Received Settlement for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+          description: `Auto-Entry: ${descPartner} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
         }
       });
 
@@ -1117,12 +1145,11 @@ export async function payPartnerProfit(formData) {
           accountId: sourceAccountId,
           category: 'GENERAL',
           referenceId: partnership.vehicleId,
-          description: `Auto-Entry: Paid Settlement to ${partnership.partnerAccount.name} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+          description: `Auto-Entry: ${descPrefix} to ${partnership.partnerAccount.name} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
         }
       });
 
-      // NOTE: No dummy cutAmount credit! Real money entered drawer when vehicle was sold.
-      // Firm profit is never added to cash as a dummy entry.
+      await syncVehicleState(tx, partnership.vehicleId);
     });
 
     revalidatePath('/inventory');
@@ -1567,5 +1594,75 @@ export async function deleteVehicleAction(input) {
   } catch (err) {
     console.error('deleteVehicleAction error:', err);
     return { success: false, error: err.message || 'Failed to delete vehicle' };
+  }
+}
+
+export async function markPartnershipFullySettled(formData) {
+  try {
+    await requireAdmin();
+    const partnershipId = typeof formData === 'string' ? formData : formData.get('partnershipId');
+    if (!partnershipId) throw new Error('Partnership ID required');
+
+    await prisma.$transaction(async (tx) => {
+      const partnership = await tx.partnership.findUnique({
+        where: { id: partnershipId },
+        include: { vehicle: true, partnerAccount: true }
+      });
+      if (!partnership) throw new Error('Partnership not found');
+
+      const existingPayouts = await tx.transaction.findMany({
+        where: {
+          referenceId: partnership.vehicleId,
+          category: 'GENERAL',
+          type: 'DEBIT',
+          OR: [
+            { description: { contains: 'Paid Settlement' } },
+            { description: { contains: 'Paid Full Settlement' } },
+            { description: { contains: 'Settlement' } }
+          ]
+        },
+        orderBy: { date: 'asc' }
+      });
+
+      const partnerPayouts = existingPayouts.filter(t => 
+        partnership.partnerAccount?.name ? t.description.includes(partnership.partnerAccount.name) : true
+      );
+
+      if (partnerPayouts.length > 0) {
+        const lastTx = partnerPayouts[partnerPayouts.length - 1];
+        if (!lastTx.description.includes('Paid Full Settlement')) {
+          await tx.transaction.update({
+            where: { id: lastTx.id },
+            data: {
+              description: lastTx.description.replace('Paid Settlement', 'Paid Full Settlement')
+            }
+          });
+        }
+      } else {
+        await tx.transaction.create({
+          data: {
+            date: new Date(),
+            transactionMode: 'CASH',
+            type: 'DEBIT',
+            amount: 0,
+            accountId: partnership.partnerAccountId,
+            category: 'GENERAL',
+            referenceId: partnership.vehicleId,
+            description: `Auto-Entry: Paid Full Settlement to ${partnership.partnerAccount.name} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+          }
+        });
+      }
+
+      await syncVehicleState(tx, partnership.vehicleId);
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/profit');
+    revalidatePath('/rojmel');
+    revalidatePath('/accounts');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to mark partnership settled:', error);
+    return { success: false, error: error.message || 'Failed to mark settled' };
   }
 }

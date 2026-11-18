@@ -146,13 +146,25 @@ export async function getAllExpenses(year, month) {
           recipient = tx.account ? tx.account.name : null;
         }
 
+        const desc = (tx.description || '').toLowerCase();
+        const isPartnerSettlement = desc.includes('settlement') || desc.includes('partner capital') || desc.includes('profit share') || desc.includes('pending investment');
+
+        let expenseType = 'OFFICE_EXPENSE';
+        if (isPartnerSettlement) {
+          expenseType = 'PARTNER_SETTLEMENT';
+        } else if (tx.category === 'VEHICLE_PURCHASE' || (tx.category === 'GENERAL' && tx.referenceId)) {
+          expenseType = 'CAR_EXPENSE';
+        } else if (tx.category === 'INTERNAL_TRANSFER' || tx.category === 'UPAD_WITHDRAWAL' || tx.category === 'UPAD_REPAYMENT') {
+          expenseType = 'ADVANCE';
+        }
+
         return {
           id: tx.id,
           amount: finalAmount,
           date: tx.date,
           createdAt: tx.createdAt,
           description: tx.description,
-          expenseType: (tx.category === 'VEHICLE_PURCHASE' || (tx.category === 'GENERAL' && tx.referenceId)) ? 'CAR_EXPENSE' : (tx.category === 'INTERNAL_TRANSFER' || tx.category === 'UPAD_WITHDRAWAL' || tx.category === 'UPAD_REPAYMENT') ? 'ADVANCE' : 'OFFICE_EXPENSE',
+          expenseType,
           status: 'APPROVED',
           vehicle: null,
           submittedBy: null,

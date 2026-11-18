@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft, Calendar, Search, FileSpreadsheet, FileText, FileDown,
-  RefreshCw, Loader2, ArrowDownRight, ArrowUpRight, Car,
+  RefreshCw, Loader2, Car,
   Landmark, Receipt, Eye, Filter, CheckCircle2,
   Wallet, Layers, Download, Printer, X, ExternalLink,
   ChevronDown, ChevronRight, ArrowUpDown, Clock, Building2, User, Phone, Check
@@ -865,8 +865,8 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         </div>
       </div>
 
-      {/* 3. EXECUTIVE FINANCIAL DASHBOARD CARDS (6 METRICS) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
+      {/* 3. EXECUTIVE FINANCIAL DASHBOARD CARDS (4 CORE METRICS) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
 
         {/* Metric 1: Total Volume */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden transition-colors">
@@ -883,41 +883,11 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           </div>
         </div>
 
-        {/* Metric 2: Money In */}
-        <div className="bg-white dark:bg-slate-900 border border-emerald-100 dark:border-emerald-950/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden transition-colors">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate">
-              <ArrowDownRight size={13} /> Total Inflow
-            </span>
-            <span className="text-[9px] font-black bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-1 py-0.2 rounded border border-emerald-200 dark:border-emerald-800 shrink-0">
-              Credits
-            </span>
-          </div>
-          <div className="text-lg sm:text-xl lg:text-2xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight truncate">
-            +₹{metrics.totalCredit.toLocaleString('en-IN')}
-          </div>
-        </div>
-
-        {/* Metric 3: Money Out */}
-        <div className="bg-white dark:bg-slate-900 border border-rose-100 dark:border-rose-950/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden transition-colors">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate">
-              <ArrowUpRight size={13} /> Total Outflow
-            </span>
-            <span className="text-[9px] font-black bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-1 py-0.2 rounded border border-rose-200 dark:border-rose-800 shrink-0">
-              Debits
-            </span>
-          </div>
-          <div className="text-lg sm:text-xl lg:text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight truncate">
-            -₹{metrics.totalDebit.toLocaleString('en-IN')}
-          </div>
-        </div>
-
-        {/* Metric 4: Net Cash Flow */}
+        {/* Metric 2: Net Cash Movement */}
         <div className={`bg-white dark:bg-slate-900 border rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden transition-colors ${metrics.netFlow >= 0 ? 'border-emerald-200 dark:border-emerald-950/80 bg-emerald-50/20 dark:bg-emerald-950/10' : 'border-rose-200 dark:border-rose-950/80 bg-rose-50/20 dark:bg-rose-950/10'}`}>
           <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-0.5 sm:mb-1 truncate">
-              Net Flow
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-0.5 sm:mb-1 truncate flex items-center gap-1">
+              <Wallet size={12} /> Net Period Flow
             </span>
             <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border shrink-0 ${metrics.netFlow >= 0
                 ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
@@ -930,11 +900,11 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             {metrics.netFlow >= 0 ? '+' : ''}₹{metrics.netFlow.toLocaleString('en-IN')}
           </div>
           <div className="text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1 truncate">
-            Inflow minus Outflow
+            Cash & Bank Net Movement
           </div>
         </div>
 
-        {/* Metric 5: Total Expenses */}
+        {/* Metric 3: Total Expenses */}
         <div 
           onClick={() => setActiveTab('EXPENSES')}
           className="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-950/80 hover:border-rose-400 dark:hover:border-rose-700 hover:shadow-md cursor-pointer transition-all rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden group select-none active:scale-95"
@@ -952,11 +922,11 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             ₹{metrics.expensesSum.toLocaleString('en-IN')}
           </div>
           <div className="text-[10px] sm:text-[11px] font-medium text-rose-700/80 dark:text-rose-400/80 mt-1 truncate">
-            {metrics.totalExpenses} vouchers (Tap to view)
+            {metrics.totalExpenses} expense vouchers (Tap to view)
           </div>
         </div>
 
-        {/* Metric 6: Vehicle Sales Trading Profit */}
+        {/* Metric 4: Vehicle Sales Trading Profit */}
         <div 
           onClick={() => {
             setActiveTab('VEHICLES');

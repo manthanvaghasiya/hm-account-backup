@@ -118,13 +118,17 @@ export async function getMonthlyProfitData(year, monthIndex) {
             t.referenceId === v.id && 
             (p.partnerAccount?.name ? t.description.includes(p.partnerAccount.name) : true)
           );
-          const isFullSettled = partnerPayouts.some(t => t.description.includes('Paid Full Settlement') || t.description.includes('Full Settlement'));
+          const isSettled = partnerPayouts.length > 0;
 
           let share = 0;
-          if (isFullSettled && partnerPayouts.length > 0) {
+          if (isSettled) {
             const actualPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
             const capitalInvested = Number(p.paidAmount || p.investmentAmount || 0);
-            share = Math.max(0, actualPaid - capitalInvested);
+            if (actualPaid > capitalInvested && !p.isInvestmentPaid) {
+              share = Math.max(0, actualPaid - capitalInvested);
+            } else {
+              share = actualPaid;
+            }
           } else {
             share = carProfit * (Number(p.profitSharePercentage) / 100);
           }

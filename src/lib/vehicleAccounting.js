@@ -300,6 +300,8 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
   // Defense boundaries
   const boundedSalePending = Math.max(0, salePendingBalance);
 
+  const grossProfit = (vehicle.status === 'SOLD' && finalSalePrice > 0) ? math.sub(finalSalePrice, effectivePurchasePrice) : null;
+
   return {
     purchasePrice: effectivePurchasePrice,
     purchasePendingBalance: finalPurchasePending,
@@ -309,6 +311,7 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
     totalExpenses,
     totalCost,
     profit,
+    grossProfit,
     partnerShares
   };
 }

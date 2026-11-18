@@ -1530,6 +1530,9 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                                 <span className={`font-black ${Number(v.profit) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                                   {Number(v.profit) >= 0 ? '+' : ''}₹{Number(v.profit || 0).toLocaleString('en-IN')}
                                 </span>
+                                {totalRepairCost > 0 && (
+                                  <span className="text-[10px] text-slate-400 block">Gross: ₹{(Number(v.salePrice || 0) - purchasePrice).toLocaleString('en-IN')}</span>
+                                )}
                                 <span className="text-[10px] text-slate-500 block truncate">Sold: ₹{Number(v.salePrice || 0).toLocaleString('en-IN')}</span>
                               </>
                             ) : (
@@ -1643,9 +1646,16 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                             </td>
                             <td className="py-3.5 px-4 text-right font-black text-sm sm:text-base">
                               {v.status === 'SOLD' && v.profit !== null ? (
-                                <span className={Number(v.profit) >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
-                                  {Number(v.profit) >= 0 ? '+' : ''}₹{Number(v.profit).toLocaleString('en-IN')}
-                                </span>
+                                <div>
+                                  <span className={Number(v.profit) >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
+                                    {Number(v.profit) >= 0 ? '+' : ''}₹{Number(v.profit).toLocaleString('en-IN')}
+                                  </span>
+                                  {totalRepairCost > 0 && (
+                                    <div className="text-[10px] font-semibold text-slate-400 mt-0.5">
+                                      Gross: ₹{(Number(v.salePrice || 0) - purchasePrice).toLocaleString('en-IN')}
+                                    </div>
+                                  )}
+                                </div>
                               ) : (
                                 <span className="text-slate-400 font-medium">-</span>
                               )}

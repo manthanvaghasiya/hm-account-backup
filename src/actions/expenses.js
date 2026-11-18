@@ -448,6 +448,10 @@ export async function addExpense(formData) {
             }
           }
         }
+
+        if (vehicleId && status === 'APPROVED') {
+          await syncVehicleState(tx, vehicleId);
+        }
     }, { maxWait: 15000, timeout: 30000 });
 
     revalidatePath('/expenses');

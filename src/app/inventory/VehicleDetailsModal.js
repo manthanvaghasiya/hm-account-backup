@@ -570,6 +570,7 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
   const legacyRepairs = Number(car.legacyExpenses || 0);
   const totalRepairs = (car.expenses || []).reduce((sum, exp) => sum + Number(exp.amount), 0);
   const calculatedTotalCost = Number(car.purchasePrice) + totalRepairs + legacyRepairs;
+  const grossMargin = (Number(car.salePrice || 0) > 0 && Number(car.purchasePrice || 0) > 0) ? (Number(car.salePrice) - Number(car.purchasePrice)) : 0;
   
   // Calculate actual partner payouts made for this car
   const totalPartnerPayouts = (car.profitPayouts || []).reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -1243,6 +1244,18 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                     {partnerTotalProfit > 0 ? 'Total Vehicle Profit' : 'Net Profit'}
                   </div>
                   <div className="font-black text-lg text-emerald-400">₹{Number(car.profit).toLocaleString('en-IN')}</div>
+                  {(totalRepairs + legacyRepairs) > 0 && (
+                    <div className="text-[10px] text-indigo-200 mt-2 flex flex-col gap-1 bg-indigo-900/60 p-2 rounded border border-indigo-800/40">
+                      <div className="flex justify-between items-center">
+                        <span className="text-indigo-300">Gross Margin (વેચાણ - ખરીદી):</span>
+                        <span className="font-bold font-mono text-emerald-300">₹{grossMargin.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-indigo-300">Repairs (સમારકામ ખર્ચ):</span>
+                        <span className="font-bold font-mono text-rose-300">- ₹{(totalRepairs + legacyRepairs).toLocaleString('en-IN')}</span>
+                      </div>
+                    </div>
+                  )}
                   {partnerTotalProfit > 0 && (
                     <div className="text-xs font-black text-emerald-300 mt-1 flex items-center gap-1.5">
                       <span>Firm Net Profit: ₹{Math.max(0, netOurProfit).toLocaleString('en-IN')}</span>

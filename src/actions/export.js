@@ -103,6 +103,7 @@ export async function getExportData(startDateStr, endDateStr) {
         purchasePendingBalance: Number(v.purchasePendingBalance || 0),
         salePrice: v.salePrice ? Number(v.salePrice) : null,
         profit: v.profit ? Number(v.profit) : null,
+        grossProfit: (v.status === 'SOLD' && v.salePrice && v.purchasePrice) ? (Number(v.salePrice) - Number(v.purchasePrice)) : null,
         totalExpenses,
         totalCost,
         saleTransactions: vSaleTxs,
@@ -200,6 +201,7 @@ export async function getExportData(startDateStr, endDateStr) {
           purchasePrice: Number(v.purchasePrice || 0),
           salePrice: v.salePrice ? Number(v.salePrice) : null,
           profit: v.profit ? Number(v.profit) : null,
+          grossProfit: (v.status === 'SOLD' && v.salePrice && v.purchasePrice) ? (Number(v.salePrice) - Number(v.purchasePrice)) : null,
           customerName: v.customerName || null,
           customerMobile: v.customerMobile || null
         } : null)

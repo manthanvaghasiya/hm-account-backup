@@ -60,12 +60,16 @@ export async function syncVehicleState(tx, vehicleId) {
         (partnerName ? t.description.includes(partnerName) : true)
       );
 
-      const isFullSettled = partnerPayouts.some(t => t.description.includes('Paid Full Settlement') || t.description.includes('Full Settlement'));
+      const isFullSettled = partnerPayouts.length > 0;
       let profitShare = defaultProfitShare;
       if (isFullSettled && partnerPayouts.length > 0) {
         const totalPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
         const capitalInvested = Number(partnership.paidAmount || partnership.investmentAmount || 0);
-        profitShare = Math.max(0, Math.round((totalPaid - capitalInvested) * 100) / 100);
+        if (totalPaid > capitalInvested && !partnership.isInvestmentPaid) {
+          profitShare = Math.max(0, Math.round((totalPaid - capitalInvested) * 100) / 100);
+        } else {
+          profitShare = totalPaid;
+        }
       }
 
       // Find the specific Profit Share transaction for this partner

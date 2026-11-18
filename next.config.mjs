@@ -3,6 +3,9 @@ import withPWAInit from '@ducanh2912/next-pwa';
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   turbopack: {},
+  experimental: {
+    agentUpgrade: 'security',
+  },
   async headers() {
     return [
       {
@@ -42,4 +45,3 @@ const withPWA = withPWAInit({
 });
 
 export default withPWA(nextConfig);
-

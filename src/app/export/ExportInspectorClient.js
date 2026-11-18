@@ -90,6 +90,37 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     }
   };
 
+  const activePreset = useMemo(() => {
+    if (!startDate || !endDate) return null;
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth();
+    const day = String(now.getDate()).padStart(2, '0');
+    const monthStr = String(m + 1).padStart(2, '0');
+    const todayStr = `${y}-${monthStr}-${day}`;
+    if (startDate === todayStr && endDate === todayStr) return 'today';
+
+    const yDate = new Date();
+    yDate.setDate(now.getDate() - 1);
+    const yDay = String(yDate.getDate()).padStart(2, '0');
+    const yMonthStr = String(yDate.getMonth() + 1).padStart(2, '0');
+    const yStr = `${yDate.getFullYear()}-${yMonthStr}-${yDay}`;
+    if (startDate === yStr && endDate === yStr) return 'yesterday';
+
+    const lastDayThisMonth = new Date(y, m + 1, 0).getDate();
+    if (startDate === `${y}-${monthStr}-01` && endDate === `${y}-${monthStr}-${String(lastDayThisMonth).padStart(2, '0')}`) return 'thisMonth';
+
+    const lmDate = new Date(y, m - 1, 1);
+    const lmY = lmDate.getFullYear();
+    const lmM = String(lmDate.getMonth() + 1).padStart(2, '0');
+    const lmLastDay = new Date(lmY, lmDate.getMonth() + 1, 0).getDate();
+    if (startDate === `${lmY}-${lmM}-01` && endDate === `${lmY}-${lmM}-${String(lmLastDay).padStart(2, '0')}`) return 'lastMonth';
+
+    if (startDate === `${y}-01-01` && endDate === `${y}-12-31`) return 'fullYear';
+
+    return null;
+  }, [startDate, endDate]);
+
   const applyPreset = (preset) => {
     const now = new Date();
     const y = now.getFullYear();
@@ -801,16 +832,23 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                 { id: 'last90', label: '90 Days' },
                 { id: 'fullYear', label: 'This Year' },
                 { id: 'allTime', label: 'All' }
-              ].map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => applyPreset(p.id)}
-                  className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 text-slate-700 text-[11px] sm:text-xs font-bold transition-all shadow-2xs active:scale-95 whitespace-nowrap shrink-0"
-                >
-                  {p.label}
-                </button>
-              ))}
+              ].map(p => {
+                const isActiveP = activePreset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyPreset(p.id)}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all shadow-2xs active:scale-95 whitespace-nowrap shrink-0 ${
+                      isActiveP
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-600/30'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-700 dark:hover:text-indigo-300'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -828,70 +866,70 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
       </div>
 
       {/* 3. EXECUTIVE FINANCIAL DASHBOARD CARDS (6 METRICS) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
 
         {/* Metric 1: Total Volume */}
-        <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden">
-          <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5 sm:mb-1 truncate">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden transition-colors">
+          <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block mb-0.5 sm:mb-1 truncate">
             Total Entries
           </span>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 tracking-tight">
+          <div className="text-lg sm:text-xl lg:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight truncate">
             {metrics.totalTx}
           </div>
-          <div className="text-[10px] sm:text-[11px] font-medium text-slate-500 mt-1 flex items-center gap-1.5 truncate">
-            <span>Cash: <strong className="text-slate-700">{data?.transactions?.filter(t => t.transactionMode === 'CASH').length || 0}</strong></span>
+          <div className="text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5 truncate">
+            <span>Cash: <strong className="text-slate-700 dark:text-slate-300">{data?.transactions?.filter(t => t.transactionMode === 'CASH').length || 0}</strong></span>
             <span>•</span>
-            <span>Bank: <strong className="text-slate-700">{data?.transactions?.filter(t => t.transactionMode === 'BANK').length || 0}</strong></span>
+            <span>Bank: <strong className="text-slate-700 dark:text-slate-300">{data?.transactions?.filter(t => t.transactionMode === 'BANK').length || 0}</strong></span>
           </div>
         </div>
 
         {/* Metric 2: Money In */}
-        <div className="bg-white border border-emerald-100 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 border border-emerald-100 dark:border-emerald-950/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden transition-colors">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-700 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate">
               <ArrowDownRight size={13} /> Total Inflow
             </span>
-            <span className="text-[9px] font-black bg-emerald-50 text-emerald-700 px-1 py-0.2 rounded border border-emerald-200 shrink-0">
+            <span className="text-[9px] font-black bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-1 py-0.2 rounded border border-emerald-200 dark:border-emerald-800 shrink-0">
               Credits
             </span>
           </div>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-emerald-600 tracking-tight truncate">
+          <div className="text-lg sm:text-xl lg:text-2xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight truncate">
             +₹{metrics.totalCredit.toLocaleString('en-IN')}
           </div>
         </div>
 
         {/* Metric 3: Money Out */}
-        <div className="bg-white border border-rose-100 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 border border-rose-100 dark:border-rose-950/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden transition-colors">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-700 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate">
               <ArrowUpRight size={13} /> Total Outflow
             </span>
-            <span className="text-[9px] font-black bg-rose-50 text-rose-700 px-1 py-0.2 rounded border border-rose-200 shrink-0">
+            <span className="text-[9px] font-black bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-1 py-0.2 rounded border border-rose-200 dark:border-rose-800 shrink-0">
               Debits
             </span>
           </div>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-rose-600 tracking-tight truncate">
+          <div className="text-lg sm:text-xl lg:text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight truncate">
             -₹{metrics.totalDebit.toLocaleString('en-IN')}
           </div>
         </div>
 
         {/* Metric 4: Net Cash Flow */}
-        <div className={`bg-white border rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden ${metrics.netFlow >= 0 ? 'border-emerald-200 bg-emerald-50/20' : 'border-rose-200 bg-rose-50/20'}`}>
+        <div className={`bg-white dark:bg-slate-900 border rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden transition-colors ${metrics.netFlow >= 0 ? 'border-emerald-200 dark:border-emerald-950/80 bg-emerald-50/20 dark:bg-emerald-950/10' : 'border-rose-200 dark:border-rose-950/80 bg-rose-50/20 dark:bg-rose-950/10'}`}>
           <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-0.5 sm:mb-1 truncate">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-0.5 sm:mb-1 truncate">
               Net Flow
             </span>
             <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border shrink-0 ${metrics.netFlow >= 0
-                ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                : 'bg-rose-100 text-rose-800 border-rose-200'
+                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800'
               }`}>
               {metrics.netFlow >= 0 ? 'Surplus' : 'Deficit'}
             </span>
           </div>
-          <div className={`text-xl sm:text-2xl lg:text-3xl font-black tracking-tight truncate ${metrics.netFlow >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+          <div className={`text-lg sm:text-xl lg:text-2xl font-black tracking-tight truncate ${metrics.netFlow >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
             {metrics.netFlow >= 0 ? '+' : ''}₹{metrics.netFlow.toLocaleString('en-IN')}
           </div>
-          <div className="text-[10px] sm:text-[11px] font-medium text-slate-500 mt-1 truncate">
+          <div className="text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1 truncate">
             Inflow minus Outflow
           </div>
         </div>
@@ -899,22 +937,22 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         {/* Metric 5: Total Expenses */}
         <div 
           onClick={() => setActiveTab('EXPENSES')}
-          className="bg-white border border-rose-200 hover:border-rose-400 hover:shadow-md cursor-pointer transition-all rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden group select-none"
+          className="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-950/80 hover:border-rose-400 dark:hover:border-rose-700 hover:shadow-md cursor-pointer transition-all rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden group select-none active:scale-95"
           title="Click to view all daily expense vouchers"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-700 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate group-hover:text-rose-900 transition-colors">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate group-hover:text-rose-900 dark:group-hover:text-rose-300 transition-colors">
               <Receipt size={13} /> Total Expenses
             </span>
-            <span className="text-[9px] font-black bg-rose-50 text-rose-700 px-1.5 py-0.2 rounded border border-rose-200 shrink-0 group-hover:bg-rose-600 group-hover:text-white transition-colors">
+            <span className="text-[9px] font-black bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-1.5 py-0.2 rounded border border-rose-200 dark:border-rose-800 shrink-0 group-hover:bg-rose-600 group-hover:text-white transition-colors">
               {metrics.totalExpenses} Bills ➔
             </span>
           </div>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-rose-600 tracking-tight truncate group-hover:text-rose-700">
+          <div className="text-lg sm:text-xl lg:text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight truncate group-hover:text-rose-700">
             ₹{metrics.expensesSum.toLocaleString('en-IN')}
           </div>
-          <div className="text-[10px] sm:text-[11px] font-medium text-rose-700/80 mt-1 truncate">
-            {metrics.totalExpenses} expense vouchers in period (Click to view)
+          <div className="text-[10px] sm:text-[11px] font-medium text-rose-700/80 dark:text-rose-400/80 mt-1 truncate">
+            {metrics.totalExpenses} vouchers (Tap to view)
           </div>
         </div>
 
@@ -924,38 +962,38 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             setActiveTab('VEHICLES');
             setVehicleStatusFilter('SOLD');
           }}
-          className="bg-white border border-indigo-200 hover:border-indigo-500 hover:shadow-md cursor-pointer transition-all rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden group select-none"
+          className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-950/80 hover:border-indigo-500 dark:hover:border-indigo-700 hover:shadow-md cursor-pointer transition-all rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden group select-none active:scale-95"
           title="Click to view all sold cars and profit margins"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-700 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate group-hover:text-indigo-900 transition-colors">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate group-hover:text-indigo-900 dark:group-hover:text-indigo-300 transition-colors">
               <Car size={13} /> Car Profit Margin
             </span>
-            <span className="text-[9px] font-black bg-indigo-50 text-indigo-700 px-1.5 py-0.2 rounded border border-indigo-200 shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+            <span className="text-[9px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 px-1.5 py-0.2 rounded border border-indigo-200 dark:border-indigo-800 shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
               {metrics.soldVehiclesCount} Sold ➔
             </span>
           </div>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-indigo-600 tracking-tight truncate group-hover:text-indigo-700">
+          <div className="text-lg sm:text-xl lg:text-2xl font-black text-indigo-600 dark:text-indigo-400 tracking-tight truncate group-hover:text-indigo-700">
             +₹{metrics.totalGrossTradingProfit.toLocaleString('en-IN')}
           </div>
-          <div className="text-[10px] sm:text-[11px] font-medium text-indigo-700/80 mt-1 truncate">
-            Net: ₹{metrics.totalTradingProfit.toLocaleString('en-IN')} ({metrics.soldVehiclesCount} cars sold)
+          <div className="text-[10px] sm:text-[11px] font-medium text-indigo-700/80 dark:text-indigo-400/80 mt-1 truncate">
+            Net: ₹{metrics.totalTradingProfit.toLocaleString('en-IN')} ({metrics.soldVehiclesCount} sold)
           </div>
         </div>
 
       </div>
 
       {/* 4. TABS NAVIGATION & MULTI-DIMENSIONAL FILTERS */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm flex flex-col gap-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-sm flex flex-col gap-3 transition-colors">
 
         {/* Tabs */}
         <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
             {[
-              { id: 'TRANSACTIONS', label: 'Transactions Register', count: filteredTransactions.length, total: metrics.totalTx, icon: Layers },
-              { id: 'VEHICLES', label: 'Vehicle Khata & Margins', count: filteredVehicles.length, total: metrics.totalVehicles, icon: Car },
-              { id: 'EXPENSES', label: 'Daily Expense Vouchers', count: filteredExpenses.length, total: metrics.totalExpenses, icon: Receipt },
-              { id: 'ACCOUNTS', label: 'Master Accounts', count: data?.accounts?.length || 0, total: data?.accounts?.length || 0, icon: Landmark },
+              { id: 'TRANSACTIONS', label: 'Transactions Register', shortLabel: 'Transactions', count: filteredTransactions.length, total: metrics.totalTx, icon: Layers },
+              { id: 'VEHICLES', label: 'Vehicle Khata & Margins', shortLabel: 'Vehicles', count: filteredVehicles.length, total: metrics.totalVehicles, icon: Car },
+              { id: 'EXPENSES', label: 'Daily Expense Vouchers', shortLabel: 'Expenses', count: filteredExpenses.length, total: metrics.totalExpenses, icon: Receipt },
+              { id: 'ACCOUNTS', label: 'Master Accounts', shortLabel: 'Accounts', count: data?.accounts?.length || 0, total: data?.accounts?.length || 0, icon: Landmark },
             ].map(tab => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -964,14 +1002,15 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shrink-0 flex items-center gap-2 ${isActive
+                  className={`px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shrink-0 flex items-center gap-1.5 sm:gap-2 active:scale-95 ${isActive
                       ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                 >
                   <Icon size={15} />
-                  <span>{tab.label}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                  <span className="hidden sm:inline">{tab.label}</span>
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-black ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                     {tab.count}
                   </span>
@@ -987,7 +1026,32 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
         {/* Filter controls row (Depends on active tab) */}
         {activeTab === 'TRANSACTIONS' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 pt-1">
+          <div className="flex flex-col gap-2.5 pt-1">
+            {/* Quick Flow Filter Pills for 1-Tap Mobile Access */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar -mx-1 px-1">
+              {[
+                { id: 'ALL', label: 'All Flows' },
+                { id: 'CREDIT', label: '+ Inflow (Credits)', activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-sm' },
+                { id: 'DEBIT', label: '- Outflow (Debits)', activeClass: 'bg-rose-600 text-white border-rose-600 shadow-sm' },
+                { id: 'CASH', label: '💵 Cash Mode', activeClass: 'bg-emerald-700 text-white border-emerald-700 shadow-sm' },
+                { id: 'BANK', label: '🏦 Bank Mode', activeClass: 'bg-blue-600 text-white border-blue-600 shadow-sm' },
+              ].map(chip => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setTxFlowFilter(chip.id)}
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all shrink-0 border whitespace-nowrap active:scale-95 ${
+                    txFlowFilter === chip.id
+                      ? (chip.activeClass || 'bg-indigo-600 text-white border-indigo-600 shadow-sm')
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
 
             {/* Search Input */}
             <div className="lg:col-span-4 relative">
@@ -1061,7 +1125,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
               <select
                 value={txSortBy}
                 onChange={(e) => setTxSortBy(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500 cursor-pointer"
               >
                 <option value="date-desc">Newest</option>
                 <option value="date-asc">Oldest</option>
@@ -1071,6 +1135,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             </div>
 
           </div>
+        </div>
         )}
 
         {/* Filter controls for VEHICLES */}
@@ -1204,7 +1269,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
       {/* 5. LIVE DATA TABLES */}
       {isLoading ? (
-        <div className="bg-white rounded-3xl border border-slate-200 p-16 flex flex-col items-center justify-center text-center shadow-sm">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-16 flex flex-col items-center justify-center text-center shadow-sm transition-colors">
           <Loader2 size={36} className="text-indigo-600 animate-spin mb-4" />
           <h3 className="text-lg font-bold text-slate-800 m-0">Scanning financial records...</h3>
           <p className="text-sm text-slate-500 m-0 mt-1">Retrieving all verified entries between {startDate} and {endDate}</p>
@@ -1213,7 +1278,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         <>
           {/* TAB 1: ALL TRANSACTIONS */}
           {activeTab === 'TRANSACTIONS' && (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors">
               {/* Filtered Account Statement Quick Toolbar */}
               {isTxFiltered && (
                 <div className="p-3 sm:p-4 bg-gradient-to-r from-indigo-50/90 via-purple-50/60 to-slate-50 border-b border-indigo-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1475,7 +1540,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
           {/* TAB 2: VEHICLE KHATA & MARGINS */}
           {activeTab === 'VEHICLES' && (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors">
               {/* Mobile Card List (block md:hidden) */}
               <div className="block md:hidden divide-y divide-slate-100">
                 {filteredVehicles.length > 0 ? (
@@ -1688,7 +1753,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
           {/* TAB 3: DAILY EXPENSE VOUCHERS */}
           {activeTab === 'EXPENSES' && (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors">
               {/* Mobile Card List (block md:hidden) */}
               <div className="block md:hidden divide-y divide-slate-100">
                 {filteredExpenses.length > 0 ? (
@@ -1815,7 +1880,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
           {/* TAB 4: MASTER ACCOUNTS SUMMARY */}
           {activeTab === 'ACCOUNTS' && (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors">
               {/* Mobile Card List (block md:hidden) */}
               <div className="block md:hidden divide-y divide-slate-100">
                 {data?.accounts && data.accounts.length > 0 ? (
@@ -1932,8 +1997,10 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
       {/* 6. TRANSACTION INSPECTION MODAL (FULL DOSSIER) */}
       {inspectingTx && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-slate-200 relative overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 max-h-[85vh] sm:max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 relative overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 max-h-[88vh] sm:max-h-[90vh] flex flex-col transition-colors">
+            {/* Mobile Sheet Drag Handle */}
+            <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-2 sm:hidden shrink-0" />
 
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3 sm:pb-4">
@@ -2120,12 +2187,15 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                           </div>
                           <div className="pt-2 border-t border-indigo-100/80 flex items-center justify-between text-xs">
                             <span className="text-slate-500 text-[11px]">Vehicle Khata Link:</span>
-                            <Link
-                              href="/inventory"
-                              className="font-bold text-indigo-700 hover:text-indigo-800 inline-flex items-center gap-1"
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedVehicle(inspectingTx.vehicle);
+                              }}
+                              className="font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 inline-flex items-center gap-1 cursor-pointer"
                             >
-                              Open Vehicle Khata <ExternalLink size={12} />
-                            </Link>
+                              Open Vehicle Dossier <ExternalLink size={12} />
+                            </button>
                           </div>
                         </div>
                       ) : (
@@ -2231,18 +2301,18 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         </div>
       )}
 
-      {/* 7. FLOATING BOTTOM EXPORT CONTROL BAR */}
-      <div className="fixed bottom-[4.75rem] md:bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-8px_30px_rgb(0,0,0,0.08)] py-2.5 px-3 sm:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3">
+      {/* 7. FLOATING BOTTOM EXPORT CONTROL BAR (RESPONSIVE DOCK) */}
+      <div className="fixed bottom-[4.5rem] md:bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_30px_rgb(0,0,0,0.12)] py-2 sm:py-2.5 px-3 sm:px-6 transition-colors">
+        <div className="max-w-7xl mx-auto flex flex-row items-center justify-between gap-2 sm:gap-3">
 
-          {/* Format selector */}
-          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-start">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 hidden sm:inline-block">Format:</span>
-            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 w-full sm:w-auto">
+          {/* Format selector (Compact segmented pills on mobile) */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 hidden sm:inline-block">Format:</span>
+            <div className="flex items-center gap-1 sm:gap-1.5">
               {[
-                { id: 'excel', label: 'Excel (.xlsx)', icon: FileSpreadsheet, active: 'border-emerald-500 bg-emerald-50 text-emerald-700' },
-                { id: 'pdf', label: 'PDF (.pdf)', icon: FileText, active: 'border-rose-500 bg-rose-50 text-rose-700' },
-                { id: 'csv', label: 'CSV (.csv)', icon: FileDown, active: 'border-indigo-500 bg-indigo-50 text-indigo-700' }
+                { id: 'excel', label: 'Excel (.xlsx)', shortLabel: 'XLS', icon: FileSpreadsheet, active: 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20' },
+                { id: 'pdf', label: 'PDF (.pdf)', shortLabel: 'PDF', icon: FileText, active: 'border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 ring-2 ring-rose-500/20' },
+                { id: 'csv', label: 'CSV (.csv)', shortLabel: 'CSV', icon: FileDown, active: 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 ring-2 ring-indigo-500/20' }
               ].map(f => {
                 const Icon = f.icon;
                 const isSelected = format === f.id;
@@ -2251,13 +2321,14 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                     key={f.id}
                     type="button"
                     onClick={() => setFormat(f.id)}
-                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-all ${isSelected
-                        ? `${f.active} shadow-xs ring-2 ring-indigo-500/20`
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                    className={`px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-all active:scale-95 ${isSelected
+                        ? `${f.active} shadow-xs`
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                   >
                     <Icon size={13} className="shrink-0" />
-                    <span>{f.label}</span>
+                    <span className="hidden sm:inline">{f.label}</span>
+                    <span className="sm:hidden">{f.shortLabel}</span>
                   </button>
                 );
               })}
@@ -2265,18 +2336,19 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           </div>
 
           {/* Action button */}
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-            <span className="text-xs font-semibold text-slate-500 hidden md:inline-block">
-              Ready to export <strong className="text-slate-900">{metrics.totalTx}</strong> entries & <strong className="text-slate-900">{metrics.totalVehicles}</strong> vehicles
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 sm:flex-none justify-end min-w-0">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden lg:inline-block truncate">
+              Ready to export <strong className="text-slate-900 dark:text-slate-100">{metrics.totalTx}</strong> entries
             </span>
             <button
               type="button"
               onClick={handleExport}
               disabled={isExporting || !startDate || !endDate}
-              className="w-full sm:w-auto px-5 sm:px-6 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 active:scale-98"
+              className="w-full sm:w-auto px-4 sm:px-6 py-2 sm:py-2.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-1.5 sm:gap-2 active:scale-95 whitespace-nowrap"
             >
-              {isExporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-              <span>{isExporting ? 'Generating Report...' : `Generate & Download (${format.toUpperCase()})`}</span>
+              {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+              <span className="hidden sm:inline">{isExporting ? 'Generating Report...' : `Generate & Download (${format.toUpperCase()})`}</span>
+              <span className="sm:hidden">{isExporting ? 'Exporting...' : `Export (${format.toUpperCase()})`}</span>
             </button>
           </div>
 

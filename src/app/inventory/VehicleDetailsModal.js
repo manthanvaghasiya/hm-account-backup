@@ -1569,8 +1569,13 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                       <div className="flex justify-between items-start">
                         <div>
                           <div className="font-bold text-purple-900">{p.partnerAccount?.name || 'Unknown Partner'}</div>
-                          <div className="text-xs font-medium text-purple-600 mt-0.5">
-                            {Number(p.profitSharePercentage)}% Profit Share
+                          <div className="text-xs font-medium text-purple-600 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                            <span>{Number(p.profitSharePercentage)}% Profit Share</span>
+                            {(p.investmentMode === 'PARTNER_DIRECT' || (!car.partnerTransactions?.length && p.isInvestmentPaid)) && (
+                              <span className="text-[9px] font-black bg-purple-200/70 text-purple-800 px-1.5 py-0.2 rounded border border-purple-300/60">
+                                Partner Sourced Car
+                              </span>
+                            )}
                           </div>
                         </div>
                         <div className="text-right">
@@ -1581,21 +1586,33 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
 
                       {(() => {
                         const partnerTx = (car.partnerTransactions || []).filter(tx => p.partnerAccount?.name && tx.description.includes(p.partnerAccount.name));
-                        if (partnerTx.length === 0) return null;
-                        return (
-                          <div className="mt-1 pt-2 border-t border-purple-100/60 flex flex-col gap-1.5">
-                            <div className="text-[9px] font-bold text-purple-400 uppercase tracking-wider mb-0.5">Payment Breakdown</div>
-                            {partnerTx.map((tx, idx) => (
-                              <div key={idx} className="flex justify-between items-center text-xs">
-                                <span className="text-purple-600/80 flex items-center gap-1.5">
-                                  <span className="w-1 h-1 rounded-full bg-purple-400"></span>
-                                  {tx.accountName || tx.transactionMode} Payment
-                                </span>
-                                <span className="font-medium text-purple-700 font-mono">₹{tx.amount.toLocaleString('en-IN')}</span>
-                              </div>
-                            ))}
-                          </div>
-                        );
+                        if (partnerTx.length > 0) {
+                          return (
+                            <div className="mt-1 pt-2 border-t border-purple-100/60 flex flex-col gap-1.5">
+                              <div className="text-[9px] font-bold text-purple-400 uppercase tracking-wider mb-0.5">Payment Breakdown</div>
+                              {partnerTx.map((tx, idx) => (
+                                <div key={idx} className="flex justify-between items-center text-xs">
+                                  <span className="text-purple-600/80 flex items-center gap-1.5">
+                                    <span className="w-1 h-1 rounded-full bg-purple-400"></span>
+                                    {tx.accountName || tx.transactionMode} Payment
+                                  </span>
+                                  <span className="font-medium text-purple-700 font-mono">₹{tx.amount.toLocaleString('en-IN')}</span>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        } else if (p.isInvestmentPaid) {
+                          return (
+                            <div className="mt-1 pt-2 border-t border-purple-100/60 flex items-center justify-between text-xs">
+                              <span className="text-purple-700/80 font-medium flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                Partner Sourced / Direct Investment
+                              </span>
+                              <span className="font-bold text-purple-800 font-mono">₹{paid.toLocaleString('en-IN')}</span>
+                            </div>
+                          );
+                        }
+                        return null;
                       })()}
 
                       {unpaid > 0 && car.status === 'SOLD' && (

@@ -22,7 +22,7 @@ export async function getExportData(startDateStr, endDateStr) {
       };
     }
 
-    const [transactionsRaw, allVehicles, accounts, expenses] = await Promise.all([
+    const [transactionsRaw, allVehiclesRaw, accounts, expenses] = await Promise.all([
       prisma.transaction.findMany({
         where: (startDateStr && endDateStr) ? { date: dateFilter } : undefined,
         include: { account: true },
@@ -47,6 +47,70 @@ export async function getExportData(startDateStr, endDateStr) {
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
       })
     ]);
+
+    const allVehicleIds = allVehiclesRaw.map(v => v.id);
+    const [saleTransactions, purchaseTransactions, profitPayouts, partnerTransactions] = await Promise.all([
+      prisma.transaction.findMany({
+        where: { referenceId: { in: allVehicleIds }, category: 'VEHICLE_SALE' },
+        include: { account: true }
+      }),
+      prisma.transaction.findMany({
+        where: { referenceId: { in: allVehicleIds }, category: 'VEHICLE_PURCHASE' },
+        include: { account: true }
+      }),
+      prisma.transaction.findMany({
+        where: {
+          referenceId: { in: allVehicleIds },
+          category: 'GENERAL',
+          type: 'DEBIT',
+          OR: [
+            { description: { contains: 'Paid Full Settlement' } },
+            { description: { contains: 'Paid Settlement' } },
+            { description: { contains: 'Settlement' } }
+          ]
+        },
+        include: { account: true },
+        orderBy: { date: 'asc' }
+      }),
+      prisma.transaction.findMany({
+        where: {
+          referenceId: { in: allVehicleIds },
+          category: 'GENERAL',
+          type: 'CREDIT',
+          OR: [
+            { description: { contains: 'Income: Received from' } },
+            { description: { contains: 'Received Pending Capital from' } }
+          ]
+        },
+        include: { account: true }
+      })
+    ]);
+
+    const allVehicles = allVehiclesRaw.map(v => {
+      const vSaleTxs = saleTransactions.filter(t => t.referenceId === v.id);
+      const vPurchaseTxs = purchaseTransactions.filter(t => t.referenceId === v.id);
+      const vProfitPayouts = profitPayouts.filter(t => t.referenceId === v.id);
+      const vPartnerTxs = partnerTransactions.filter(t => t.referenceId === v.id);
+      const legacyExp = Number(v.legacyExpenses || 0);
+      const standardExpenses = (v.expenses || []).reduce((sum, exp) => sum + Number(exp.amount), 0);
+      const totalExpenses = standardExpenses + legacyExp;
+      const totalCost = Number(v.purchasePrice) + totalExpenses;
+
+      return {
+        ...v,
+        legacyExpenses: legacyExp,
+        purchasePrice: Number(v.purchasePrice),
+        purchasePendingBalance: Number(v.purchasePendingBalance || 0),
+        salePrice: v.salePrice ? Number(v.salePrice) : null,
+        profit: v.profit ? Number(v.profit) : null,
+        totalExpenses,
+        totalCost,
+        saleTransactions: vSaleTxs,
+        purchaseTransactions: vPurchaseTxs,
+        profitPayouts: vProfitPayouts,
+        partnerTransactions: vPartnerTxs
+      };
+    });
 
     // Fetch linked expenses and tokens for all transaction references
     const refIds = transactionsRaw.map(t => t.referenceId).filter(Boolean);

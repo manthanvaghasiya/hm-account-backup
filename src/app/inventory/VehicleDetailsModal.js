@@ -574,10 +574,11 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
   // Calculate actual partner payouts made for this car
   const totalPartnerPayouts = (car.profitPayouts || []).reduce((sum, t) => sum + Number(t.amount || 0), 0);
   
-  // Check if any partnership has been marked fully settled
+  // Check if any partnership has been marked settled or payouts exist
+  const hasPartnerPayouts = totalPartnerPayouts > 0;
   const isAnyFullSettled = (car.profitPayouts || []).some(t => 
-    t.description?.includes('Full Settlement') || t.description?.includes('Paid Full Settlement')
-  );
+    t.description?.toLowerCase().includes('settlement')
+  ) || hasPartnerPayouts;
 
   // If settled, use the actual payout paid to partners. If not settled yet, use theoretical share.
   const theoreticalPartnerProfit = (car.partnerships || []).reduce((sum, p) => 
@@ -1238,8 +1239,15 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
               
               <div className="bg-indigo-950/70 p-4 grid grid-cols-2 gap-4">
                 <div>
-                  <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider mb-1">Net Profit</div>
+                  <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider mb-1">
+                    {partnerTotalProfit > 0 ? 'Total Vehicle Profit' : 'Net Profit'}
+                  </div>
                   <div className="font-black text-lg text-emerald-400">₹{Number(car.profit).toLocaleString('en-IN')}</div>
+                  {partnerTotalProfit > 0 && (
+                    <div className="text-xs font-black text-emerald-300 mt-1 flex items-center gap-1.5">
+                      <span>Firm Net Profit: ₹{Math.max(0, netOurProfit).toLocaleString('en-IN')}</span>
+                    </div>
+                  )}
                 </div>
                 {partnerTotalProfit > 0 && (
                   <div>
@@ -1247,8 +1255,8 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                       {isAnyFullSettled ? 'Partner Profit Paid' : 'Partner Profit Share'}
                     </div>
                     <div className="font-bold text-sm text-purple-400">- ₹{partnerTotalProfit.toLocaleString('en-IN')}</div>
-                    <div className="text-xs font-bold text-emerald-300 mt-1 flex flex-col gap-0.5">
-                      <span>Firm Net Share: ₹{Math.max(0, netOurProfit).toLocaleString('en-IN')}</span>
+                    <div className="text-xs font-bold text-indigo-300 mt-1">
+                      <span>Partner Entitlement Settled</span>
                     </div>
                   </div>
                 )}

@@ -16,6 +16,7 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import ThemeToggle from '@/components/ThemeToggle';
+import VehicleDetailsModal from '@/app/inventory/VehicleDetailsModal';
 
 export default function ExportInspectorClient({ initialData, initialStartDate, initialEndDate }) {
   const [startDate, setStartDate] = useState(initialStartDate);
@@ -24,6 +25,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
   const [isLoading, setIsLoading] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [format, setFormat] = useState('excel'); // 'excel' | 'pdf' | 'csv'
+  const [selectedVehicle, setSelectedVehicle] = useState(null);
 
   // Tabs: TRANSACTIONS | VEHICLES | EXPENSES | ACCOUNTS
   const [activeTab, setActiveTab] = useState('TRANSACTIONS');
@@ -185,6 +187,11 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     const vehicles = data.vehicles || [];
     const soldVehicles = vehicles.filter(v => v.status === 'SOLD');
     const totalTradingProfit = soldVehicles.reduce((sum, v) => sum + Number(v.profit || 0), 0);
+    const totalGrossTradingProfit = soldVehicles.reduce((sum, v) => {
+      const cost = Number(v.purchasePrice || 0);
+      const sale = Number(v.salePrice || 0);
+      return sum + Math.max(0, sale - cost);
+    }, 0);
 
     // Total expenses
     const expenses = data.expenses || [];
@@ -202,6 +209,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
       totalVehicles: vehicles.length,
       soldVehiclesCount: soldVehicles.length,
       totalTradingProfit,
+      totalGrossTradingProfit,
       totalExpenses: expenses.length,
       expensesSum
     };
@@ -819,8 +827,8 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         </div>
       </div>
 
-      {/* 3. EXECUTIVE FINANCIAL DASHBOARD CARDS (5 METRICS) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
+      {/* 3. EXECUTIVE FINANCIAL DASHBOARD CARDS (6 METRICS) */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
 
         {/* Metric 1: Total Volume */}
         <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden">
@@ -898,14 +906,36 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           </div>
         </div>
 
-        {/* Metric 5: Vehicle Sales Trading Profit */}
+        {/* Metric 5: Total Expenses */}
+        <div 
+          onClick={() => setActiveTab('EXPENSES')}
+          className="bg-white border border-rose-200 hover:border-rose-400 hover:shadow-md cursor-pointer transition-all rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden group select-none"
+          title="Click to view all daily expense vouchers"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-700 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate group-hover:text-rose-900 transition-colors">
+              <Receipt size={13} /> Total Expenses
+            </span>
+            <span className="text-[9px] font-black bg-rose-50 text-rose-700 px-1.5 py-0.2 rounded border border-rose-200 shrink-0 group-hover:bg-rose-600 group-hover:text-white transition-colors">
+              {metrics.totalExpenses} Bills ➔
+            </span>
+          </div>
+          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-rose-600 tracking-tight truncate group-hover:text-rose-700">
+            ₹{metrics.expensesSum.toLocaleString('en-IN')}
+          </div>
+          <div className="text-[10px] sm:text-[11px] font-medium text-rose-700/80 mt-1 truncate">
+            {metrics.totalExpenses} expense vouchers in period (Click to view)
+          </div>
+        </div>
+
+        {/* Metric 6: Vehicle Sales Trading Profit */}
         <div 
           onClick={() => {
             setActiveTab('VEHICLES');
             setVehicleStatusFilter('SOLD');
           }}
-          className="bg-white border border-indigo-200 hover:border-indigo-500 hover:shadow-md cursor-pointer transition-all rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden col-span-2 sm:col-span-1 group select-none"
-          title="Click to view all sold cars and net profit margins"
+          className="bg-white border border-indigo-200 hover:border-indigo-500 hover:shadow-md cursor-pointer transition-all rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden group select-none"
+          title="Click to view all sold cars and profit margins"
         >
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-700 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate group-hover:text-indigo-900 transition-colors">
@@ -916,10 +946,10 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             </span>
           </div>
           <div className="text-xl sm:text-2xl lg:text-3xl font-black text-indigo-600 tracking-tight truncate group-hover:text-indigo-700">
-            +₹{metrics.totalTradingProfit.toLocaleString('en-IN')}
+            +₹{metrics.totalGrossTradingProfit.toLocaleString('en-IN')}
           </div>
           <div className="text-[10px] sm:text-[11px] font-medium text-indigo-700/80 mt-1 truncate">
-            {metrics.soldVehiclesCount} cars sold in this period (Click to view list)
+            Net: ₹{metrics.totalTradingProfit.toLocaleString('en-IN')} ({metrics.soldVehiclesCount} cars sold)
           </div>
         </div>
 
@@ -1467,7 +1497,11 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                     const totalCost = purchasePrice + totalRepairCost;
 
                     return (
-                      <div key={v.id} className="p-3.5 flex flex-col gap-2">
+                      <div 
+                        key={v.id} 
+                        onClick={() => setSelectedVehicle(v)}
+                        className="p-3.5 flex flex-col gap-2 cursor-pointer hover:bg-slate-50/80 active:bg-slate-100 transition-colors"
+                      >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <Car size={15} className="text-indigo-600 shrink-0" />
@@ -1518,6 +1552,14 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                     <div className="font-bold text-slate-600 text-xs">No vehicles found in this period</div>
                   </div>
                 )}
+                {filteredVehicles.length > 0 && (
+                  <div className="p-3.5 bg-slate-100 border-t border-slate-200 flex items-center justify-between text-xs font-black">
+                    <span className="text-slate-900">Total ({filteredVehicles.length} Vehicles)</span>
+                    <span className="text-emerald-700 text-sm">
+                      {filteredVehiclesMetrics.soldCount > 0 ? `+₹${filteredVehiclesMetrics.totalProfit.toLocaleString('en-IN')}` : `₹${filteredVehiclesMetrics.totalCost.toLocaleString('en-IN')}`}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Desktop Table (hidden md:block) */}
@@ -1543,7 +1585,12 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                         const totalCost = purchasePrice + totalRepairCost;
 
                         return (
-                          <tr key={v.id} className="hover:bg-slate-50/90 transition-colors">
+                          <tr 
+                            key={v.id} 
+                            onClick={() => setSelectedVehicle(v)}
+                            className="hover:bg-indigo-50/60 cursor-pointer transition-colors"
+                            title="Click to view full vehicle dossier and partnership settlements"
+                          >
                             <td className="py-3.5 px-4">
                               <div className="font-black text-slate-900 text-sm flex items-center gap-1.5">
                                 <Car size={15} className="text-indigo-600 shrink-0" />
@@ -1682,6 +1729,12 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                   <div className="py-12 text-center text-slate-400 p-4">
                     <Receipt size={28} className="mx-auto mb-2 text-slate-300" />
                     <div className="font-bold text-slate-600 text-xs">No expense vouchers found in this date range</div>
+                  </div>
+                )}
+                {filteredExpenses.length > 0 && (
+                  <div className="p-3.5 bg-rose-50 border-t border-rose-200 flex items-center justify-between text-xs font-black">
+                    <span className="text-rose-950">Total Expenses ({filteredExpenses.length} Vouchers)</span>
+                    <span className="text-rose-700 text-sm">₹{filteredExpensesTotal.toLocaleString('en-IN')}</span>
                   </div>
                 )}
               </div>
@@ -2229,6 +2282,16 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
         </div>
       </div>
+
+      {/* 8. VEHICLE DETAILS DOSSIER MODAL */}
+      {selectedVehicle && (
+        <VehicleDetailsModal
+          car={selectedVehicle}
+          isOpen={!!selectedVehicle}
+          onClose={() => setSelectedVehicle(null)}
+          accounts={data?.accounts || []}
+        />
+      )}
 
     </div>
   );

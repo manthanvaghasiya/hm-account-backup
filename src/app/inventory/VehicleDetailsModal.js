@@ -1268,6 +1268,29 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                           return false;
                         });
 
+                        // Partner capital payments (e.g. AFEEL KOTAK MAHINDRA BANK Payment ₹1,80,500)
+                        const partnerCapitalPayments = (car.partnerTransactions || []).filter(tx => 
+                          p.partnerAccount?.name && tx.description.includes(p.partnerAccount.name)
+                        );
+
+                        // All payments made for this partner
+                        const partnerAllPayments = [
+                          ...partnerCapitalPayments.map(t => ({
+                            id: t.id,
+                            accountName: t.accountName || t.transactionMode,
+                            amount: t.amount,
+                            date: t.date,
+                            isCapital: true
+                          })),
+                          ...partnerPayouts.map(t => ({
+                            id: t.id,
+                            accountName: t.accountName || t.transactionMode || 'Payment',
+                            amount: t.amount,
+                            date: t.date,
+                            isCapital: false
+                          }))
+                        ];
+
                         const actualPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
                         const remainingDue = Math.max(0, Math.round((totalPayout - actualPaid) * 100) / 100);
                         const hasFullSettlementTx = partnerPayouts.some(t => t.description?.includes('Full Settlement') || t.description?.includes('Paid Full Settlement'));
@@ -1334,15 +1357,18 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                             </div>
 
                             {/* Payout Installments History */}
-                            {partnerPayouts.length > 0 && (
+                            {partnerAllPayments.length > 0 && (
                               <div className="mt-1 pt-1.5 border-t border-indigo-800/40 flex flex-col gap-1">
-                                <span className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider">Payments Made ({partnerPayouts.length}):</span>
-                                <div className="flex flex-col gap-1 max-h-28 overflow-y-auto pr-1">
-                                  {partnerPayouts.map((pt, pIdx) => (
+                                <span className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider">Payments Made ({partnerAllPayments.length}):</span>
+                                <div className="flex flex-col gap-1 max-h-36 overflow-y-auto pr-1">
+                                  {partnerAllPayments.map((pt, pIdx) => (
                                     <div key={pt.id || pIdx} className="flex justify-between items-center text-[10px] text-indigo-200 bg-indigo-950/60 px-2 py-1 rounded border border-indigo-800/30">
                                       <span className="flex items-center gap-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                                        <span className="font-medium">{pt.accountName || pt.transactionMode || 'Payment'}</span>
+                                        <span className={`w-1.5 h-1.5 rounded-full ${pt.isCapital ? 'bg-purple-400' : 'bg-emerald-400'}`}></span>
+                                        <span className="font-medium">
+                                          {pt.accountName || pt.transactionMode || 'Payment'}
+                                          {pt.isCapital ? ' Payment' : ''}
+                                        </span>
                                         {pt.date && (
                                           <span className="text-indigo-400 text-[9px]">
                                             • {new Date(pt.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
@@ -1569,13 +1595,8 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                       <div className="flex justify-between items-start">
                         <div>
                           <div className="font-bold text-purple-900">{p.partnerAccount?.name || 'Unknown Partner'}</div>
-                          <div className="text-xs font-medium text-purple-600 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                            <span>{Number(p.profitSharePercentage)}% Profit Share</span>
-                            {(p.investmentMode === 'PARTNER_DIRECT' || (!car.partnerTransactions?.length && p.isInvestmentPaid)) && (
-                              <span className="text-[9px] font-black bg-purple-200/70 text-purple-800 px-1.5 py-0.2 rounded border border-purple-300/60">
-                                Partner Sourced Car
-                              </span>
-                            )}
+                          <div className="text-xs font-medium text-purple-600 mt-0.5">
+                            {Number(p.profitSharePercentage)}% Profit Share
                           </div>
                         </div>
                         <div className="text-right">
@@ -1583,37 +1604,6 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                           <div className="font-bold text-sm text-purple-700">₹{invested.toLocaleString('en-IN')}</div>
                         </div>
                       </div>
-
-                      {(() => {
-                        const partnerTx = (car.partnerTransactions || []).filter(tx => p.partnerAccount?.name && tx.description.includes(p.partnerAccount.name));
-                        if (partnerTx.length > 0) {
-                          return (
-                            <div className="mt-1 pt-2 border-t border-purple-100/60 flex flex-col gap-1.5">
-                              <div className="text-[9px] font-bold text-purple-400 uppercase tracking-wider mb-0.5">Payment Breakdown</div>
-                              {partnerTx.map((tx, idx) => (
-                                <div key={idx} className="flex justify-between items-center text-xs">
-                                  <span className="text-purple-600/80 flex items-center gap-1.5">
-                                    <span className="w-1 h-1 rounded-full bg-purple-400"></span>
-                                    {tx.accountName || tx.transactionMode} Payment
-                                  </span>
-                                  <span className="font-medium text-purple-700 font-mono">₹{tx.amount.toLocaleString('en-IN')}</span>
-                                </div>
-                              ))}
-                            </div>
-                          );
-                        } else if (p.isInvestmentPaid) {
-                          return (
-                            <div className="mt-1 pt-2 border-t border-purple-100/60 flex items-center justify-between text-xs">
-                              <span className="text-purple-700/80 font-medium flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                Partner Sourced / Direct Investment
-                              </span>
-                              <span className="font-bold text-purple-800 font-mono">₹{paid.toLocaleString('en-IN')}</span>
-                            </div>
-                          );
-                        }
-                        return null;
-                      })()}
 
                       {unpaid > 0 && car.status === 'SOLD' && (
                         <div className="mt-2 pt-2 border-t border-purple-100/70 text-[11px] text-purple-700 bg-purple-50/80 p-2.5 rounded-lg flex items-center justify-between">

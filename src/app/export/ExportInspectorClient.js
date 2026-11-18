@@ -730,7 +730,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:p-8 flex flex-col gap-4 sm:gap-6 text-slate-900 dark:text-slate-100 pb-44 md:pb-28">
+    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:p-8 flex flex-col gap-4 sm:gap-6 text-slate-900 dark:text-slate-100 pb-8 sm:pb-12">
 
       {/* 1. TOP BREADCRUMB & EXECUTIVE HEADER */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4 border-b border-slate-200/80 dark:border-slate-800 pb-4 md:pb-5">
@@ -768,25 +768,52 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         </div>
 
         {/* Action button cluster */}
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={handlePrint}
-            title="Print or Save as PDF"
-            className="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 sm:py-2.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-2xs flex items-center justify-center gap-1.5 active:scale-98"
-          >
-            <Printer size={15} />
-            <span>Print</span>
-          </button>
+        <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap">
+          {/* Format selector pills */}
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+            {[
+              { id: 'excel', label: 'Excel', icon: FileSpreadsheet, active: 'bg-emerald-600 text-white shadow-xs' },
+              { id: 'pdf', label: 'PDF', icon: FileText, active: 'bg-rose-600 text-white shadow-xs' },
+              { id: 'csv', label: 'CSV', icon: FileDown, active: 'bg-indigo-600 text-white shadow-xs' }
+            ].map(f => {
+              const Icon = f.icon;
+              const isSelected = format === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFormat(f.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all active:scale-95 ${
+                    isSelected
+                      ? f.active
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Icon size={13} />
+                  <span>{f.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <button
             type="button"
             onClick={handleExport}
             disabled={isExporting || !startDate || !endDate}
-            className="flex-1 sm:flex-none px-4 sm:px-5 py-2 sm:py-2.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-1.5 active:scale-98"
+            className="flex-1 sm:flex-none px-4 sm:px-5 py-2 sm:py-2.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-1.5 active:scale-98 whitespace-nowrap"
           >
             {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
             <span>{isExporting ? 'Exporting...' : `Download ${format.toUpperCase()}`}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrint}
+            title="Print or Save as PDF"
+            className="px-3 sm:px-3.5 py-2 sm:py-2.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-2xs flex items-center justify-center gap-1.5 active:scale-98 shrink-0"
+          >
+            <Printer size={15} />
+            <span className="hidden sm:inline">Print</span>
           </button>
         </div>
       </div>
@@ -2271,18 +2298,18 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         </div>
       )}
 
-      {/* 7. FLOATING BOTTOM EXPORT CONTROL BAR (RESPONSIVE DOCK) */}
-      <div className="fixed bottom-[4.5rem] md:bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_30px_rgb(0,0,0,0.12)] py-2 sm:py-2.5 px-3 sm:px-6 transition-colors">
-        <div className="max-w-7xl mx-auto flex flex-row items-center justify-between gap-2 sm:gap-3">
+      {/* 7. EXPORT SUMMARY & BOTTOM DOWNLOAD CARD (NEVER OVERLAPS SIDEBAR) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-5 shadow-sm mt-3 transition-colors">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
 
-          {/* Format selector (Compact segmented pills on mobile) */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 hidden sm:inline-block">Format:</span>
-            <div className="flex items-center gap-1 sm:gap-1.5">
+          {/* Format selector */}
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-start">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Export Format:</span>
+            <div className="flex items-center gap-1.5">
               {[
-                { id: 'excel', label: 'Excel (.xlsx)', shortLabel: 'XLS', icon: FileSpreadsheet, active: 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20' },
-                { id: 'pdf', label: 'PDF (.pdf)', shortLabel: 'PDF', icon: FileText, active: 'border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 ring-2 ring-rose-500/20' },
-                { id: 'csv', label: 'CSV (.csv)', shortLabel: 'CSV', icon: FileDown, active: 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 ring-2 ring-indigo-500/20' }
+                { id: 'excel', label: 'Excel (.xlsx)', icon: FileSpreadsheet, active: 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20' },
+                { id: 'pdf', label: 'PDF (.pdf)', icon: FileText, active: 'border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 ring-2 ring-rose-500/20' },
+                { id: 'csv', label: 'CSV (.csv)', icon: FileDown, active: 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 ring-2 ring-indigo-500/20' }
               ].map(f => {
                 const Icon = f.icon;
                 const isSelected = format === f.id;
@@ -2291,14 +2318,13 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                     key={f.id}
                     type="button"
                     onClick={() => setFormat(f.id)}
-                    className={`px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-all active:scale-95 ${isSelected
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${isSelected
                         ? `${f.active} shadow-xs`
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                   >
-                    <Icon size={13} className="shrink-0" />
-                    <span className="hidden sm:inline">{f.label}</span>
-                    <span className="sm:hidden">{f.shortLabel}</span>
+                    <Icon size={14} className="shrink-0" />
+                    <span>{f.label}</span>
                   </button>
                 );
               })}
@@ -2306,19 +2332,18 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           </div>
 
           {/* Action button */}
-          <div className="flex items-center gap-2 sm:gap-3 flex-1 sm:flex-none justify-end min-w-0">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden lg:inline-block truncate">
-              Ready to export <strong className="text-slate-900 dark:text-slate-100">{metrics.totalTx}</strong> entries
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden lg:inline-block">
+              Ready to export <strong className="text-slate-900 dark:text-slate-100">{metrics.totalTx}</strong> entries & <strong className="text-slate-900 dark:text-slate-100">{metrics.totalVehicles}</strong> vehicles
             </span>
             <button
               type="button"
               onClick={handleExport}
               disabled={isExporting || !startDate || !endDate}
-              className="w-full sm:w-auto px-4 sm:px-6 py-2 sm:py-2.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-1.5 sm:gap-2 active:scale-95 whitespace-nowrap"
+              className="w-full sm:w-auto px-5 sm:px-6 py-2.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 active:scale-95"
             >
               {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-              <span className="hidden sm:inline">{isExporting ? 'Generating Report...' : `Generate & Download (${format.toUpperCase()})`}</span>
-              <span className="sm:hidden">{isExporting ? 'Exporting...' : `Export (${format.toUpperCase()})`}</span>
+              <span>{isExporting ? 'Generating Report...' : `Generate & Download (${format.toUpperCase()})`}</span>
             </button>
           </div>
 

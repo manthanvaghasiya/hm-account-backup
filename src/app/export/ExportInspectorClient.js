@@ -446,6 +446,43 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     return list;
   }, [data, expenseTypeFilter, expenseSearch]);
 
+  // Filtered Vehicles Summary Metrics
+  const filteredVehiclesMetrics = useMemo(() => {
+    let totalBought = 0;
+    let totalRepairs = 0;
+    let totalSale = 0;
+    let totalProfit = 0;
+    let soldCount = 0;
+
+    filteredVehicles.forEach(v => {
+      totalBought += Number(v.purchasePrice || 0);
+      const legacyCost = Number(v.legacyExpenses || 0);
+      const standardRepairCost = v.expenses?.filter(e => e.expenseType === 'CAR_EXPENSE' && e.status === 'APPROVED').reduce((sum, e) => sum + Number(e.amount), 0) || 0;
+      totalRepairs += (standardRepairCost + legacyCost);
+      if (v.status === 'SOLD') {
+        soldCount += 1;
+        totalSale += Number(v.salePrice || 0);
+        totalProfit += Number(v.profit || 0);
+      }
+    });
+
+    return {
+      count: filteredVehicles.length,
+      soldCount,
+      inStockCount: filteredVehicles.length - soldCount,
+      totalBought,
+      totalRepairs,
+      totalCost: totalBought + totalRepairs,
+      totalSale,
+      totalProfit
+    };
+  }, [filteredVehicles]);
+
+  // Filtered Expenses Total
+  const filteredExpensesTotal = useMemo(() => {
+    return filteredExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  }, [filteredExpenses]);
+
   // Comprehensive Multi-Sheet Excel, PDF, CSV, and Print generator
   const handleExport = async (forceFullAudit = false) => {
     if (!startDate || !endDate) {
@@ -862,20 +899,27 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         </div>
 
         {/* Metric 5: Vehicle Sales Trading Profit */}
-        <div className="bg-white border border-indigo-100 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden col-span-2 sm:col-span-1">
+        <div 
+          onClick={() => {
+            setActiveTab('VEHICLES');
+            setVehicleStatusFilter('SOLD');
+          }}
+          className="bg-white border border-indigo-200 hover:border-indigo-500 hover:shadow-md cursor-pointer transition-all rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm relative overflow-hidden col-span-2 sm:col-span-1 group select-none"
+          title="Click to view all sold cars and net profit margins"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-700 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-700 block mb-0.5 sm:mb-1 flex items-center gap-1 truncate group-hover:text-indigo-900 transition-colors">
               <Car size={13} /> Car Profit Margin
             </span>
-            <span className="text-[9px] font-black bg-indigo-50 text-indigo-700 px-1.5 py-0.2 rounded border border-indigo-200 shrink-0">
-              {metrics.soldVehiclesCount} Sold
+            <span className="text-[9px] font-black bg-indigo-50 text-indigo-700 px-1.5 py-0.2 rounded border border-indigo-200 shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+              {metrics.soldVehiclesCount} Sold ➔
             </span>
           </div>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-indigo-600 tracking-tight truncate">
+          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-indigo-600 tracking-tight truncate group-hover:text-indigo-700">
             +₹{metrics.totalTradingProfit.toLocaleString('en-IN')}
           </div>
           <div className="text-[10px] sm:text-[11px] font-medium text-indigo-700/80 mt-1 truncate">
-            {metrics.soldVehiclesCount} cars sold in this period
+            {metrics.soldVehiclesCount} cars sold in this period (Click to view list)
           </div>
         </div>
 
@@ -1011,54 +1055,127 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
         {/* Filter controls for VEHICLES */}
         {activeTab === 'VEHICLES' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
-            <div className="relative">
-              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={vehicleSearch}
-                onChange={(e) => setVehicleSearch(e.target.value)}
-                placeholder="Search make, model, registration, buyer..."
-                className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:border-indigo-500 transition-all"
-              />
+          <div className="flex flex-col gap-2.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+              <div className="lg:col-span-5 relative">
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={vehicleSearch}
+                  onChange={(e) => setVehicleSearch(e.target.value)}
+                  placeholder="Search make, model, registration, buyer..."
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:border-indigo-500 transition-all"
+                />
+                {vehicleSearch && (
+                  <button
+                    onClick={() => setVehicleSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+              <div className="lg:col-span-7 flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                <button
+                  type="button"
+                  onClick={() => setVehicleStatusFilter('ALL')}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+                    vehicleStatusFilter === 'ALL'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  All ({metrics.totalVehicles})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVehicleStatusFilter('SOLD')}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+                    vehicleStatusFilter === 'SOLD'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                      : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                  }`}
+                >
+                  ✓ Sold Cars ({metrics.soldVehiclesCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVehicleStatusFilter('IN_STOCK')}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+                    vehicleStatusFilter === 'IN_STOCK'
+                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                      : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                  }`}
+                >
+                  In Showroom ({metrics.totalVehicles - metrics.soldVehiclesCount})
+                </button>
+              </div>
             </div>
-            <div>
-              <select
-                value={vehicleStatusFilter}
-                onChange={(e) => setVehicleStatusFilter(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="ALL">All Inventory Statuses</option>
-                <option value="IN_STOCK">In Stock (Currently in Showroom)</option>
-                <option value="SOLD">Sold Cars Only</option>
-              </select>
+
+            {/* Quick Summary Banner for Vehicles */}
+            <div className="bg-gradient-to-r from-indigo-50 to-slate-50 border border-indigo-100/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between flex-wrap gap-2 text-xs">
+              <span className="font-bold text-indigo-950 flex items-center gap-1.5">
+                <Car size={15} className="text-indigo-600" />
+                Showing {filteredVehicles.length} {vehicleStatusFilter === 'SOLD' ? 'Sold' : vehicleStatusFilter === 'IN_STOCK' ? 'In-Stock' : ''} Vehicles
+              </span>
+              <div className="flex items-center gap-3.5 font-semibold text-slate-700 flex-wrap">
+                {vehicleStatusFilter === 'SOLD' && (
+                  <span>
+                    Total Realized Net Profit: <strong className="text-emerald-700 font-black text-sm">+₹{filteredVehiclesMetrics.totalProfit.toLocaleString('en-IN')}</strong>
+                  </span>
+                )}
+                <span>
+                  Total Car Investment: <strong className="text-slate-900 font-black">₹{filteredVehiclesMetrics.totalCost.toLocaleString('en-IN')}</strong>
+                </span>
+              </div>
             </div>
           </div>
         )}
 
         {/* Filter controls for EXPENSES */}
         {activeTab === 'EXPENSES' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
-            <div className="relative">
-              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={expenseSearch}
-                onChange={(e) => setExpenseSearch(e.target.value)}
-                placeholder="Search expense description, vehicle..."
-                className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:border-indigo-500 transition-all"
-              />
+          <div className="flex flex-col gap-2.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+              <div className="lg:col-span-6 relative">
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={expenseSearch}
+                  onChange={(e) => setExpenseSearch(e.target.value)}
+                  placeholder="Search expense description, vehicle..."
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:border-indigo-500 transition-all"
+                />
+                {expenseSearch && (
+                  <button
+                    onClick={() => setExpenseSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+              <div className="lg:col-span-6">
+                <select
+                  value={expenseTypeFilter}
+                  onChange={(e) => setExpenseTypeFilter(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
+                >
+                  <option value="ALL">All Expense Types</option>
+                  <option value="CAR_EXPENSE">Car Repairs & Expenses</option>
+                  <option value="OFFICE_EXPENSE">Showroom / Office Expenses</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <select
-                value={expenseTypeFilter}
-                onChange={(e) => setExpenseTypeFilter(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="ALL">All Expense Types</option>
-                <option value="CAR_EXPENSE">Car Repairs & Expenses</option>
-                <option value="OFFICE_EXPENSE">Showroom / Office Expenses</option>
-              </select>
+
+            {/* Quick Summary Banner for Expenses */}
+            <div className="bg-rose-50/70 border border-rose-200/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between flex-wrap gap-2 text-xs">
+              <span className="font-bold text-rose-950 flex items-center gap-1.5">
+                <Receipt size={15} className="text-rose-600" />
+                Total Expenses ({filteredExpenses.length} vouchers in this period)
+              </span>
+              <span className="text-sm sm:text-base font-black text-rose-700">
+                ₹{filteredExpensesTotal.toLocaleString('en-IN')}
+              </span>
             </div>
           </div>
         )}
@@ -1315,6 +1432,22 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                       </tr>
                     )}
                   </tbody>
+                  {filteredTransactions.length > 0 && (
+                    <tfoot className="bg-slate-100/90 font-black border-t-2 border-slate-300">
+                      <tr>
+                        <td className="py-3 px-4 text-slate-900" colSpan={4}>
+                          Total ({filteredTransactions.length} Transactions)
+                        </td>
+                        <td className="py-3 px-4 text-slate-600 text-xs">
+                          In: <span className="text-emerald-700">+₹{filteredTxMetrics.inflow.toLocaleString('en-IN')}</span> | Out: <span className="text-rose-700">-₹{filteredTxMetrics.outflow.toLocaleString('en-IN')}</span>
+                        </td>
+                        <td className={`py-3 px-4 text-right text-sm sm:text-base ${filteredTxMetrics.net >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {filteredTxMetrics.net >= 0 ? '+' : ''}₹{filteredTxMetrics.net.toLocaleString('en-IN')}
+                        </td>
+                        <td></td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             </div>
@@ -1483,6 +1616,24 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                       </tr>
                     )}
                   </tbody>
+                  {filteredVehicles.length > 0 && (
+                    <tfoot className="bg-slate-100/90 font-black border-t-2 border-slate-300">
+                      <tr>
+                        <td className="py-3.5 px-4 text-slate-900" colSpan={3}>
+                          Total ({filteredVehicles.length} {vehicleStatusFilter === 'SOLD' ? 'Sold Cars' : vehicleStatusFilter === 'IN_STOCK' ? 'Showroom Cars' : 'Vehicles'})
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-900">
+                          ₹{filteredVehiclesMetrics.totalCost.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-900">
+                          {filteredVehiclesMetrics.soldCount > 0 ? `₹${filteredVehiclesMetrics.totalSale.toLocaleString('en-IN')}` : '-'}
+                        </td>
+                        <td className={`py-3.5 px-4 text-right text-sm sm:text-base ${filteredVehiclesMetrics.totalProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {filteredVehiclesMetrics.totalProfit >= 0 ? '+' : ''}₹{filteredVehiclesMetrics.totalProfit.toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             </div>
@@ -1592,6 +1743,18 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                       </tr>
                     )}
                   </tbody>
+                  {filteredExpenses.length > 0 && (
+                    <tfoot className="bg-slate-100/90 font-black border-t-2 border-slate-300">
+                      <tr>
+                        <td colSpan={5} className="py-3.5 px-4 text-slate-900 uppercase tracking-wider text-xs font-black">
+                          Total Expenses ({filteredExpenses.length} Vouchers)
+                        </td>
+                        <td className="py-3.5 px-4 text-right text-rose-700 text-sm sm:text-base font-black">
+                          ₹{filteredExpensesTotal.toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             </div>

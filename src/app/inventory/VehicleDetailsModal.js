@@ -1283,13 +1283,9 @@ export default function VehicleDetailsModal({ car, isOpen, onClose, accounts = [
                                 <span className="text-indigo-400 ml-1">({Number(p.profitSharePercentage)}%)</span>
                               </div>
                               <div className="text-right flex flex-col items-end gap-1">
-                                <span className="font-bold text-purple-300 text-sm">
-                                  {isFullySettled ? `₹${actualPaid.toLocaleString('en-IN')}` : `₹${totalPayout.toLocaleString('en-IN')}`}
-                                </span>
+                                <span className="font-bold text-purple-300 text-sm">₹{totalPayout.toLocaleString('en-IN')}</span>
                                 <span className="text-[9px] text-indigo-400 font-medium">
-                                  {isFullySettled 
-                                    ? '(Settled in Full)' 
-                                    : `(₹${capitalInvested.toLocaleString('en-IN')} Capital + ₹${partnerProfit.toLocaleString('en-IN')} Profit)`}
+                                  (₹{capitalInvested.toLocaleString('en-IN')} Capital + ₹{partnerProfit.toLocaleString('en-IN')} Profit)
                                 </span>
                                 <div className="mt-1 flex flex-wrap items-center justify-end gap-1.5">
                                   {isFullySettled ? (

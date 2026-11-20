@@ -193,7 +193,7 @@ export default function VehicleSaleInfoCard({
         {((actualSalePayments.length > 0) || (car.tokens && car.tokens.some(t => t.status === 'APPLIED'))) && (
           <div className="col-span-2 mt-1 pt-3 border-t border-indigo-800/50">
             <div className="flex justify-between items-center mb-2">
-              <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider">Payment Breakdown</div>
+              <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider">Receivable Breakdown</div>
               <div className="text-[10px] font-bold text-emerald-300 font-mono">Total: ₹{totalSalePaymentsReceived.toLocaleString('en-IN')}</div>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -210,7 +210,7 @@ export default function VehicleSaleInfoCard({
                 <div key={tx.id || idx} className="flex justify-between items-center text-xs">
                   <span className="text-indigo-200 flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/50"></span>
-                    <span className="capitalize">{tx.accountName || tx.account?.name || tx.transactionMode} Payment</span>
+                    <span className="capitalize">{tx.accountName || tx.account?.name || tx.transactionMode} Receivable</span>
                     {tx.date && (
                       <span className="text-[9px] text-indigo-400">
                         • {new Date(tx.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}

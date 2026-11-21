@@ -36,7 +36,7 @@ export default async function InventoryPage() {
   const firmProfitMonth = sold?.reduce((acc, car) => {
     const net = (car.firmNetProfit !== undefined && car.firmNetProfit !== null)
       ? car.firmNetProfit
-      : ((car.profit || 0) - (car.partnerProfitShare || 0));
+      : ((Number(car.salePrice || 0) - Number(car.purchasePrice || 0)) - (car.partnerProfitShare || 0));
     return acc + Math.max(0, net);
   }, 0) || 0;
 

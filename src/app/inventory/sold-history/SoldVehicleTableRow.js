@@ -12,7 +12,9 @@ export default function SoldVehicleTableRow({
   onOpenReceipt,
   onSettleCar
 }) {
-  const displayProfit = (car.firmNetProfit !== undefined && car.firmNetProfit !== null) ? car.firmNetProfit : car.profit;
+  const displayProfit = (car.firmNetProfit !== undefined && car.firmNetProfit !== null) 
+    ? car.firmNetProfit 
+    : ((Number(car.salePrice || 0) - Number(car.purchasePrice || 0)) - (car.partnerProfitShare || 0));
   const hasPartner = car.partnerships && car.partnerships.length > 0;
 
   return (

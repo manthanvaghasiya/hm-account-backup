@@ -120,7 +120,7 @@ export async function getMonthlyProfitData(year, monthIndex) {
         v.partnerships.forEach(p => {
           const partnerPayouts = (allProfitPayouts || []).filter(t => 
             t.referenceId === v.id && 
-            (p.partnerAccount?.name ? t.description.includes(p.partnerAccount.name) : true)
+            (p.partnerAccount?.name ? (t.description.includes(p.partnerAccount.name) || v.partnerships.length === 1) : true)
           );
           const isSettled = partnerPayouts.length > 0;
 
@@ -134,7 +134,7 @@ export async function getMonthlyProfitData(year, monthIndex) {
               share = actualPaid;
             }
           } else {
-            share = carProfit * (Number(p.profitSharePercentage) / 100);
+            share = carGrossProfit * (Number(p.profitSharePercentage) / 100);
           }
 
           if (share > 0) {
@@ -153,7 +153,7 @@ export async function getMonthlyProfitData(year, monthIndex) {
         legacyExpenses: Number(v.legacyExpenses || 0),
         profit: carProfit,
         partnerShare: carPartnerShare,
-        netOurProfit: carProfit - carPartnerShare,
+        netOurProfit: carGrossProfit - carPartnerShare,
         expenses: v.expenses?.map(e => ({
           ...e,
           amount: Number(e.amount)

@@ -85,7 +85,7 @@ export function computeVehicleCalculations(car) {
     }
   });
 
-  const netOurProfit = Number(car.profit || 0) - partnerTotalProfit;
+  const netOurProfit = grossMargin - partnerTotalProfit;
 
   const partnerTotalInvestment = (car.partnerships || []).reduce((sum, p) => sum + Number(p.investmentAmount || 0), 0);
   const firmCapital = Math.max(0, Number(car.purchasePrice || 0) - partnerTotalInvestment);

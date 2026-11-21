@@ -117,7 +117,7 @@ export async function getInventory(year, month) {
           const pPayouts = profitPayouts.filter(t => 
             t.referenceId === v.id && 
             t.account?.type !== 'PARTNER' &&
-            (p.partnerAccount?.name ? t.description?.includes(p.partnerAccount.name) : true)
+            (p.partnerAccount?.name ? (t.description?.includes(p.partnerAccount.name) || v.partnerships.length === 1) : true)
           );
           const hasPayouts = pPayouts.length > 0;
           const capitalInvested = Number(v.isLegacy ? p.investmentAmount : (p.paidAmount || p.investmentAmount || 0));
@@ -134,7 +134,8 @@ export async function getInventory(year, month) {
           }
         });
       }
-      const firmNetProfit = v.profit !== null && v.profit !== undefined ? (Number(v.profit) - partnerProfitShare) : null;
+      const carGross = v.salePrice && v.purchasePrice ? (Number(v.salePrice) - Number(v.purchasePrice)) : 0;
+      const firmNetProfit = v.salePrice ? (carGross - partnerProfitShare) : null;
 
       return {
         ...v,

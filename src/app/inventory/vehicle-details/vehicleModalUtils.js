@@ -50,14 +50,40 @@ export function computeVehicleCalculations(car) {
     t.description?.toLowerCase().includes('settlement')
   ) || hasPartnerPayouts;
 
-  // If settled, use the actual payout paid to partners. If not settled yet, use theoretical share.
-  const theoreticalPartnerProfit = (car.partnerships || []).reduce((sum, p) => 
-    sum + (Math.round((Number(car.profit || 0) * (Number(p.profitSharePercentage) / 100)) * 100) / 100), 0
-  );
+  // Calculate actual partner profit share (excluding partner capital repayments)
+  const partnerships = car.partnerships || [];
+  let partnerTotalProfit = 0;
+  let theoreticalPartnerProfit = 0;
 
-  const partnerTotalProfit = (isAnyFullSettled && totalPartnerPayouts > 0)
-    ? totalPartnerPayouts
-    : theoreticalPartnerProfit;
+  partnerships.forEach(p => {
+    const theoreticalShare = Math.round((Number(car.profit || 0) * (Number(p.profitSharePercentage) / 100)) * 100) / 100;
+    theoreticalPartnerProfit += theoreticalShare;
+
+    // Filter payouts for this partner from Bank or Cash accounts (excluding partner account contra)
+    const pPayouts = (car.profitPayouts || []).filter(t => {
+      const accType = t.account?.type || t.accType;
+      if (accType === 'PARTNER') return false;
+      if (p.partnerAccount?.name && t.description?.includes(p.partnerAccount.name)) return true;
+      if (partnerships.length === 1 && (t.description?.includes('Paid Full Settlement') || t.description?.includes('Paid Settlement') || t.description?.includes('Settlement'))) return true;
+      return false;
+    });
+
+    const hasSettlement = pPayouts.length > 0;
+    const capitalInvested = Number(p.paidAmount || p.investmentAmount || 0);
+
+    if (hasSettlement) {
+      const totalPaid = pPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+      if (totalPaid > capitalInvested) {
+        // Payout covers capital return + profit share
+        partnerTotalProfit += Math.max(0, totalPaid - capitalInvested);
+      } else {
+        // Payout is profit settlement
+        partnerTotalProfit += totalPaid;
+      }
+    } else {
+      partnerTotalProfit += theoreticalShare;
+    }
+  });
 
   const netOurProfit = Number(car.profit || 0) - partnerTotalProfit;
 
@@ -79,6 +105,7 @@ export function computeVehicleCalculations(car) {
     const desc = (tx.description || '').toLowerCase();
     const accName = (tx.accountName || tx.account?.name || '').toLowerCase();
     if (desc.includes('payment received for pending sale') && accName.includes('customer')) return false;
+    if (accName.includes('(customer)')) return false;
     return true;
   });
 

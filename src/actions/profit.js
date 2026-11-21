@@ -91,12 +91,16 @@ export async function getMonthlyProfitData(year, monthIndex) {
         referenceId: { in: soldVehicleIds },
         category: 'GENERAL',
         type: 'DEBIT',
+        account: {
+          type: { in: ['BANK', 'CASH'] }
+        },
         OR: [
           { description: { contains: 'Paid Full Settlement' } },
           { description: { contains: 'Paid Settlement' } },
           { description: { contains: 'Settlement' } }
         ]
-      }
+      },
+      include: { account: true }
     });
 
     let totalGrossProfit = 0;
@@ -124,7 +128,7 @@ export async function getMonthlyProfitData(year, monthIndex) {
           if (isSettled) {
             const actualPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
             const capitalInvested = Number(p.paidAmount || p.investmentAmount || 0);
-            if (actualPaid > capitalInvested && !p.isInvestmentPaid) {
+            if (actualPaid > capitalInvested) {
               share = Math.max(0, actualPaid - capitalInvested);
             } else {
               share = actualPaid;

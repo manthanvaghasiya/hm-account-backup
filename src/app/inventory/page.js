@@ -34,8 +34,10 @@ export default async function InventoryPage() {
   }, 0) || 0;
 
   const firmProfitMonth = sold?.reduce((acc, car) => {
-    const partnerProfitShare = (car.partnerships || []).reduce((sum, p) => sum + (Math.round((Number(car.profit || 0) * (Number(p.profitSharePercentage) / 100)) * 100) / 100), 0);
-    return acc + Math.max(0, (car.profit || 0) - partnerProfitShare);
+    const net = (car.firmNetProfit !== undefined && car.firmNetProfit !== null)
+      ? car.firmNetProfit
+      : ((car.profit || 0) - (car.partnerProfitShare || 0));
+    return acc + Math.max(0, net);
   }, 0) || 0;
 
   return (

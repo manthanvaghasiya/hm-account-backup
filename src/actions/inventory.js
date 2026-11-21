@@ -79,9 +79,13 @@ export async function getInventory(year, month) {
         referenceId: { in: allVehicleIds },
         category: 'GENERAL',
         type: 'DEBIT',
+        account: {
+          type: { in: ['BANK', 'CASH'] }
+        },
         OR: [
           { description: { contains: 'Paid Full Settlement' } },
-          { description: { contains: 'Paid Settlement' } }
+          { description: { contains: 'Paid Settlement' } },
+          { description: { contains: 'Settlement' } }
         ]
       },
       include: { account: true },
@@ -106,6 +110,32 @@ export async function getInventory(year, month) {
       const standardExpenses = v.expenses.reduce((sum, exp) => sum + Number(exp.amount), 0);
       const totalExpenses = standardExpenses + legacyExp;
       const totalCost = Number(v.purchasePrice) + totalExpenses;
+
+      let partnerProfitShare = 0;
+      if (v.partnerships && v.partnerships.length > 0) {
+        v.partnerships.forEach(p => {
+          const pPayouts = profitPayouts.filter(t => 
+            t.referenceId === v.id && 
+            t.account?.type !== 'PARTNER' &&
+            (p.partnerAccount?.name ? t.description?.includes(p.partnerAccount.name) : true)
+          );
+          const hasPayouts = pPayouts.length > 0;
+          const capitalInvested = Number(v.isLegacy ? p.investmentAmount : (p.paidAmount || p.investmentAmount || 0));
+          const theoreticalShare = Math.round((Number(v.profit || 0) * (Number(p.profitSharePercentage) / 100)) * 100) / 100;
+          if (hasPayouts) {
+            const actualPaid = pPayouts.reduce((s, t) => s + Number(t.amount || 0), 0);
+            if (actualPaid > capitalInvested) {
+              partnerProfitShare += Math.max(0, actualPaid - capitalInvested);
+            } else {
+              partnerProfitShare += actualPaid;
+            }
+          } else {
+            partnerProfitShare += theoreticalShare;
+          }
+        });
+      }
+      const firmNetProfit = v.profit !== null && v.profit !== undefined ? (Number(v.profit) - partnerProfitShare) : null;
+
       return {
         ...v,
         legacyExpenses: legacyExp,
@@ -113,6 +143,8 @@ export async function getInventory(year, month) {
         purchasePendingBalance: Number(v.purchasePendingBalance),
         salePrice: v.salePrice ? Number(v.salePrice) : null,
         profit: v.profit ? Number(v.profit) : null,
+        partnerProfitShare,
+        firmNetProfit,
         totalExpenses,
         totalCost,
         expenses: v.expenses.map(exp => ({ ...exp, amount: Number(exp.amount) })),

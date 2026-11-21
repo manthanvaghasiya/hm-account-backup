@@ -74,9 +74,12 @@ export default function VehiclePartnerDistribution({
           ];
 
           const actualPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-          const remainingDue = Math.max(0, Math.round((totalPayout - actualPaid) * 100) / 100);
-          const hasFullSettlementTx = partnerPayouts.some(t => t.description?.includes('Full Settlement') || t.description?.includes('Paid Full Settlement'));
-          const isFullySettled = (remainingDue <= 0 && totalPayout > 0) || hasFullSettlementTx;
+          const hasFullSettlementTx = partnerPayouts.some(t => 
+            t.description?.includes('Full Settlement') || 
+            t.description?.includes('Paid Full Settlement')
+          );
+          const isFullySettled = p.isSettled || hasFullSettlementTx || (actualPaid >= totalPayout && totalPayout > 0);
+          const remainingDue = isFullySettled ? 0 : Math.max(0, Math.round((totalPayout - actualPaid) * 100) / 100);
           const isPartiallySettled = actualPaid > 0 && !isFullySettled;
           const isPayingThis = payingProfitId === p.id;
           

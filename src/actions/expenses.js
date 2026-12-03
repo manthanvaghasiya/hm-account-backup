@@ -712,7 +712,7 @@ export async function addTransfer(formData) {
     return { success: true };
   } catch (error) {
     console.error('Failed to add transfer:', error);
-    return { success: false, error: 'Failed to complete transfer.' };
+    return { success: false, error: error.message || 'Failed to complete transfer.' };
   }
 }
 
@@ -1057,6 +1057,14 @@ export async function deleteExpense(expenseId, isRawTx = false) {
             await syncVehicleState(tx, vehicle.id);
             return;
           }
+        }
+
+        // Reset account openingBalance if user deletes the initial Opening Balance CAPITAL_INJECTION
+        if (txToDelete.category === 'CAPITAL_INJECTION' && txToDelete.description === 'Opening Balance') {
+          await tx.account.update({
+            where: { id: txToDelete.accountId },
+            data: { openingBalance: 0 }
+          });
         }
 
         // Generic raw transaction fallback delete
@@ -1895,12 +1903,16 @@ export async function attachVehicleToExpense(expenseId, vehicleId) {
       const vehicle = targetVehicleId ? await tx.vehicle.findUnique({ where: { id: targetVehicleId } }) : null;
       const vehicleSuffix = vehicle ? ` - ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})` : '';
 
-      // Update Expense
+      // Update Expense (preserve INCOME; revert CAR_EXPENSE to OFFICE_EXPENSE when detached)
+      const nextExpenseType = targetVehicleId
+        ? (exp.expenseType === 'INCOME' ? 'INCOME' : 'CAR_EXPENSE')
+        : (exp.expenseType === 'CAR_EXPENSE' ? 'OFFICE_EXPENSE' : exp.expenseType);
+
       await tx.expense.update({
         where: { id: expenseId },
         data: { 
           vehicleId: targetVehicleId,
-          expenseType: targetVehicleId ? 'CAR_EXPENSE' : exp.expenseType
+          expenseType: nextExpenseType
         }
       });
 

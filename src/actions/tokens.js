@@ -17,6 +17,9 @@ export async function addToken(formData) {
     const customerMobile = formData.get('customerMobile')?.toString().trim() || null;
     const agreedSalePriceStr = formData.get('agreedSalePrice');
     const agreedSalePrice = agreedSalePriceStr ? parseFloat(agreedSalePriceStr.replace(/,/g, '')) : null;
+    if (agreedSalePrice !== null && (!Number.isFinite(agreedSalePrice) || agreedSalePrice <= 0)) {
+      return { success: false, error: 'Agreed sale price must be a valid positive number.' };
+    }
     const confirmDuplicate = formData.get('confirmDuplicate') === 'true';
     const overrideExisting = formData.get('overrideExisting') === 'true';
 
@@ -322,12 +325,13 @@ export async function editToken(formData) {
         });
       }
 
-      // 3. Handle Forfeited Expense sync
+      // 3. Handle Forfeited Expense sync (scoped by vehicleId & amount & customerName)
       if (existingToken.status === 'FORFEITED' && status === 'ACTIVE') {
-        // Was previously forfeited, now reactivated - delete the auto-forfeited income expense
         await tx.expense.deleteMany({
           where: {
             expenseType: 'INCOME',
+            vehicleId: existingToken.vehicleId,
+            amount: existingToken.amount,
             customerName: existingToken.customerName,
             description: { contains: 'Forfeited' }
           }
@@ -336,6 +340,7 @@ export async function editToken(formData) {
         const forfeitedExp = await tx.expense.findFirst({
           where: {
             expenseType: 'INCOME',
+            vehicleId: existingToken.vehicleId,
             customerName: existingToken.customerName,
             description: { contains: 'Forfeited' }
           }
@@ -463,6 +468,7 @@ export async function forfeitToken(tokenId) {
           date: new Date(),
           description: `Forfeited Token Income: ${token.customerName} (Ref: ${token.vehicle.make} ${token.vehicle.registration || 'UNREG'})`,
           expenseType: 'INCOME',
+          vehicleId: token.vehicleId,
           status: 'APPROVED',
           requestedAccountId: token.paymentAccountId,
           requestedMode: token.paymentMode === 'SPLIT' ? 'CASH' : token.paymentMode,
@@ -482,7 +488,7 @@ export async function forfeitToken(tokenId) {
     return { success: true };
   } catch (error) {
     console.error('Error forfeiting token:', error);
-    return { success: false, error: 'Failed to forfeit token' };
+    return { success: false, error: error.message || 'Failed to forfeit token' };
   }
 }
 
@@ -508,10 +514,12 @@ export async function reactivateToken(tokenId) {
         data: { status: 'ACTIVE' }
       });
 
-      // 2. Remove the firm profit expense that was recorded upon forfeiture
+      // 2. Remove only the exact forfeited expense for this token
       await tx.expense.deleteMany({
         where: {
           expenseType: 'INCOME',
+          vehicleId: token.vehicleId,
+          amount: token.amount,
           customerName: token.customerName,
           description: { contains: 'Forfeited' }
         }
@@ -527,6 +535,6 @@ export async function reactivateToken(tokenId) {
     return { success: true };
   } catch (error) {
     console.error('Error reactivating token:', error);
-    return { success: false, error: 'Failed to reactivate token' };
+    return { success: false, error: error.message || 'Failed to reactivate token' };
   }
 }

@@ -352,7 +352,7 @@ export async function payPendingBalance(formData) {
     const paymentDate = rawDate ? new Date(rawDate) : new Date();
     const customNote = formData.get('description');
 
-    if (!vehicleId || isNaN(amount) || amount <= 0 || !mode || !paymentAccountId) {
+    if (!vehicleId || !Number.isFinite(amount) || amount <= 0 || !mode || !paymentAccountId || Number.isNaN(paymentDate.getTime())) {
       return { success: false, error: 'Invalid payment details.' };
     }
 

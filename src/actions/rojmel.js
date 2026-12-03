@@ -111,8 +111,14 @@ export async function addTransaction(formData) {
     if (!accountId) {
       return { success: false, error: 'Account is required.' };
     }
+    if (!description) {
+      return { success: false, error: 'Description is required.' };
+    }
 
     await prisma.$transaction(async (tx) => {
+      const acc = await tx.account.findUnique({ where: { id: accountId } });
+      if (!acc) throw new Error('Selected account was not found.');
+
       // Validate balance
       if (type === 'DEBIT') {
         await checkSufficientBalance(tx, accountId, amount);

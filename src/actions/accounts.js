@@ -197,14 +197,19 @@ export async function getAccountBalances(year, month) {
 export async function createAccount(formData) {
   try {
     await requireAdmin();
-    const name = formData.get('name');
-    const type = formData.get('type');
-    const openingBalance = parseFloat(formData.get('openingBalance') || '0');
-    const profitShare = parseFloat(formData.get('profitShare') || '0');
+    const name = formData.get('name')?.toString().trim();
+    const type = formData.get('type')?.toString().trim();
+    const openingBalance = parseFloat((formData.get('openingBalance') || '0').toString().replace(/,/g, ''));
+    const profitShare = parseFloat((formData.get('profitShare') || '0').toString().replace(/,/g, ''));
     const phone = formData.get('phone')?.toString().trim() || null;
-    
+
+    if (!name || !type) return { success: false, error: 'Account name and type are required.' };
+    if (!Number.isFinite(openingBalance)) return { success: false, error: 'Invalid opening balance.' };
+    if (!Number.isFinite(profitShare) || profitShare < 0 || profitShare > 100) return { success: false, error: 'Profit share must be between 0 and 100.' };
+
     const openingDateStr = formData.get('openingDate');
     const openingDate = openingDateStr ? new Date(openingDateStr + 'T12:00:00Z') : new Date();
+    if (Number.isNaN(openingDate.getTime())) return { success: false, error: 'Invalid opening date.' };
 
     // Enforce: only 1 CASH account allowed
     if (type === 'CASH') {
@@ -222,30 +227,32 @@ export async function createAccount(formData) {
       }
     }
 
-    const account = await prisma.account.create({
-      data: {
-        name,
-        type,
-        phone,
-        openingBalance,
-        profitShare,
-        createdAt: openingDate
-      }
-    });
-
-    if (openingBalance !== 0) {
-      await prisma.transaction.create({
+    await prisma.$transaction(async (tx) => {
+      const account = await tx.account.create({
         data: {
-          date: openingDate,
-          transactionMode: type === 'BANK' ? 'BANK' : 'CASH',
-          type: openingBalance > 0 ? 'CREDIT' : 'DEBIT',
-          amount: Math.abs(openingBalance),
-          accountId: account.id,
-          category: 'CAPITAL_INJECTION',
-          description: 'Opening Balance'
+          name,
+          type,
+          phone,
+          openingBalance,
+          profitShare,
+          createdAt: openingDate
         }
       });
-    }
+
+      if (openingBalance !== 0) {
+        await tx.transaction.create({
+          data: {
+            date: openingDate,
+            transactionMode: type === 'BANK' ? 'BANK' : 'CASH',
+            type: openingBalance > 0 ? 'CREDIT' : 'DEBIT',
+            amount: Math.abs(openingBalance),
+            accountId: account.id,
+            category: 'CAPITAL_INJECTION',
+            description: 'Opening Balance'
+          }
+        });
+      }
+    });
 
     revalidatePath('/accounts');
     revalidatePath('/profit');
@@ -260,6 +267,10 @@ export async function createAccount(formData) {
 export async function editProfitShare(accountId, newProfitShare) {
   try {
     await requireAdmin();
+    const parsedShare = Number(newProfitShare);
+    if (!Number.isFinite(parsedShare) || parsedShare < 0 || parsedShare > 100) {
+      throw new Error('Profit share percentage must be between 0 and 100.');
+    }
     const account = await prisma.account.findUnique({ where: { id: accountId } });
     if (!account) throw new Error('Account not found');
 
@@ -290,10 +301,12 @@ export async function injectCapital(formData) {
   try {
     await requireAdmin();
     const accountId = formData.get('accountId');
-    const amount = parseFloat(formData.get('amount') || '0');
-    const date = new Date(formData.get('date') || Date.now());
+    const amount = parseFloat((formData.get('amount') || '0').toString().replace(/,/g, ''));
+    const rawDate = formData.get('date');
+    const date = rawDate ? new Date(rawDate) : new Date();
 
-    if (amount <= 0) throw new Error('Amount must be positive');
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Amount must be a positive number');
+    if (Number.isNaN(date.getTime())) throw new Error('Invalid date provided');
 
     const account = await prisma.account.findUnique({ where: { id: accountId } });
     if (!account) throw new Error('Account not found');

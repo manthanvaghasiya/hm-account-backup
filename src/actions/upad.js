@@ -18,7 +18,8 @@ export async function giveAdvance(formData) {
     const isSalary = formData.get('isSalary') === 'true';
     const agentBalanceType = formData.get('agentBalanceType');
 
-    if (!accountId || !sourceAccountId || isNaN(amount) || amount <= 0) {
+    const txDate = dateStr ? new Date(dateStr) : new Date();
+    if (!accountId || !sourceAccountId || !Number.isFinite(amount) || amount <= 0 || Number.isNaN(txDate.getTime())) {
       throw new Error('Invalid input');
     }
 
@@ -63,8 +64,8 @@ export async function giveAdvance(formData) {
       // Note: In this system, money leaving a CASH/BANK account is a DEBIT.
       await tx.transaction.create({
         data: {
-          date: dateStr ? new Date(dateStr) : new Date(),
-          transactionMode: 'CASH', // Internal ledger link
+          date: txDate,
+          transactionMode: sourceAcc.type === 'BANK' ? 'BANK' : 'CASH',
           type: 'DEBIT', // Money leaving
           amount,
           accountId: sourceAccountId, // The Bank/Cash account
@@ -95,7 +96,8 @@ export async function settleBill(formData) {
     const sourceAccountId = formData.get('sourceAccountId');
     const agentBalanceType = formData.get('agentBalanceType');
 
-    if (!accountId || !sourceAccountId || isNaN(amount) || amount <= 0) {
+    const txDate = dateStr ? new Date(dateStr) : new Date();
+    if (!accountId || !sourceAccountId || !Number.isFinite(amount) || amount <= 0 || Number.isNaN(txDate.getTime())) {
       throw new Error('Invalid input');
     }
 
@@ -184,7 +186,8 @@ export async function receiveAgentCarPayment(formData) {
       return { success: false, error: 'Please select a valid person or party account.' };
     }
 
-    const date = new Date(dateStr || Date.now());
+    const date = dateStr ? new Date(dateStr) : new Date();
+    if (Number.isNaN(date.getTime())) return { success: false, error: 'Invalid date.' };
 
     await prisma.$transaction(async (tx) => {
       let vehicle = null;
@@ -197,11 +200,15 @@ export async function receiveAgentCarPayment(formData) {
           include: { receivableAccount: true }
         });
         if (vehicle) {
+          const currentPending = Number(vehicle.salePendingBalance || 0);
+          if (amount > currentPending + 1.0) {
+            throw new Error(`Payment amount (₹${amount.toLocaleString('en-IN')}) exceeds remaining pending receivable (₹${Math.round(currentPending).toLocaleString('en-IN')}).`);
+          }
           vehicleDetails = ` (Ref: ${vehicle.make} ${vehicle.model} ${vehicle.registration || 'UNREG'})`;
           await tx.vehicle.update({
             where: { id: vehicleId },
             data: {
-              salePendingBalance: Math.max(0, Number(vehicle.salePendingBalance) - amount)
+              salePendingBalance: Math.max(0, currentPending - amount)
             }
           });
         }

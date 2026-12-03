@@ -637,6 +637,7 @@ export async function payVehiclePendingBalance(formData) {
             amount,
             accountId: vehicle.payableAccountId,
             category: 'VEHICLE_PURCHASE',
+            referenceId: vehicleId,
             description: `Auto-Entry: Received Payment for Udhari on ${vehicle.make} ${vehicle.model}`
           }
         });
@@ -735,6 +736,7 @@ export async function sellVehicle(formData) {
       });
 
       if (!vehicle) throw new Error('Vehicle not found');
+      if (vehicle.status === 'SOLD') throw new Error('This vehicle is already marked as SOLD. Duplicate sale blocked.');
 
       soldVehicleSummary = {
         id: vehicle.id,
@@ -743,7 +745,7 @@ export async function sellVehicle(formData) {
         registration: vehicle.registration || 'Unregistered'
       };
 
-      const totalExpenses = vehicle.expenses.reduce((sum, exp) => math.add(sum, exp.amount), 0);
+      const totalExpenses = vehicle.expenses.filter(exp => exp.status === 'APPROVED').reduce((sum, exp) => math.add(sum, exp.amount), 0);
       const legacyExp = toDecimal(vehicle.legacyExpenses).toNumber();
       const totalCost = math.add(math.add(vehicle.purchasePrice, totalExpenses), legacyExp);
       const profit = math.sub(salePrice, totalCost);
@@ -896,7 +898,7 @@ export async function sellVehicle(formData) {
     };
   } catch (error) {
     console.error('Failed to sell vehicle:', error);
-    return { success: false, error: 'Failed to sell vehicle.' };
+    return { success: false, error: error.message || 'Failed to sell vehicle.' };
   }
 }
 
@@ -976,8 +978,12 @@ export async function addRepairExpense(formData) {
   try {
     await requireAuth();
     const vehicleId = formData.get('vehicleId');
-    const amount = parseFloat((formData.get('amount') || '0').toString().replace(/,/g, ''));
-    const description = formData.get('description');
+    const amount = Math.round(parseFloat((formData.get('amount') || '0').toString().replace(/,/g, '')) * 100) / 100;
+    const description = formData.get('description')?.toString().trim();
+
+    if (!vehicleId || !description || !Number.isFinite(amount) || amount <= 0) {
+      return { success: false, error: 'Valid vehicle, description, and positive amount are required.' };
+    }
 
     // Auto-ledger parameters
     const accountId = formData.get('accountId');
@@ -988,6 +994,9 @@ export async function addRepairExpense(formData) {
     }
 
     await prisma.$transaction(async (tx) => {
+      const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
+      if (!vehicle) throw new Error('Vehicle not found.');
+
       if (mode && accountId && amount > 0) {
         await checkSufficientBalance(tx, accountId, amount);
       }
@@ -997,12 +1006,14 @@ export async function addRepairExpense(formData) {
           date: new Date(),
           description,
           expenseType: 'CAR_EXPENSE',
+          status: 'APPROVED',
+          requestedAccountId: accountId || null,
+          requestedMode: mode || 'CASH',
           vehicleId
         }
       });
 
       if (accountId && mode) {
-        // Automatically deduct repair cost from the ledger
         await tx.transaction.create({
           data: {
             date: new Date(),
@@ -1011,10 +1022,13 @@ export async function addRepairExpense(formData) {
             amount: amount,
             accountId: accountId,
             category: 'EXPENSE',
-            description: `Repair Expense: ${description}`
+            referenceId: expense.id,
+            description: `Auto-Entry (Car Repair): ${description} - ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
           }
         });
       }
+
+      await syncVehicleState(tx, vehicleId);
     });
 
     revalidatePath('/inventory');

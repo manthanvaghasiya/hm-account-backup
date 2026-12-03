@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft, Calendar, Search, FileSpreadsheet, FileText, FileDown,
@@ -17,6 +17,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import ThemeToggle from '@/components/ThemeToggle';
 import VehicleDetailsModal from '@/app/inventory/VehicleDetailsModal';
+import { computeExportMetrics, computeFilteredTxMetrics, sanitizeSpreadsheetCell } from './exportMetrics';
 
 export default function ExportInspectorClient({ initialData, initialStartDate, initialEndDate }) {
   const [startDate, setStartDate] = useState(initialStartDate);
@@ -50,6 +51,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
   const [isEditingVehicle, setIsEditingVehicle] = useState(false);
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [isAttachingVehicle, setIsAttachingVehicle] = useState(false);
+  const requestSeqRef = useRef(0);
 
   const handleOpenDossier = (tx) => {
     setSelectedVehicleId(tx?.vehicle?.id || '');
@@ -59,19 +61,24 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
   const loadData = async (start, end) => {
     if (!start || !end) return;
+    const reqId = ++requestSeqRef.current;
     setIsLoading(true);
     try {
       const res = await getExportData(start, end);
+      if (reqId !== requestSeqRef.current) return;
       if (res.success && res.data) {
         setData(res.data);
       } else {
         toast.error(res.error || 'Failed to fetch transaction data');
       }
     } catch (err) {
+      if (reqId !== requestSeqRef.current) return;
       console.error(err);
       toast.error('Network error loading data');
     } finally {
-      setIsLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -175,76 +182,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
   };
 
   // High-Level Summary Calculations
-  const metrics = useMemo(() => {
-    if (!data) {
-      return {
-        totalTx: 0,
-        totalCredit: 0,
-        totalDebit: 0,
-        netFlow: 0,
-        cashCredit: 0,
-        cashDebit: 0,
-        bankCredit: 0,
-        bankDebit: 0,
-        totalVehicles: 0,
-        soldVehiclesCount: 0,
-        totalTradingProfit: 0,
-        totalExpenses: 0,
-        expensesSum: 0
-      };
-    }
-    const txs = data.transactions || [];
-    let totalCredit = 0;
-    let totalDebit = 0;
-    let cashCredit = 0;
-    let cashDebit = 0;
-    let bankCredit = 0;
-    let bankDebit = 0;
-
-    txs.forEach(t => {
-      const amt = Number(t.amount || 0);
-      if (t.type === 'CREDIT') {
-        totalCredit += amt;
-        if (t.transactionMode === 'CASH') cashCredit += amt;
-        else bankCredit += amt;
-      } else if (t.type === 'DEBIT') {
-        totalDebit += amt;
-        if (t.transactionMode === 'CASH') cashDebit += amt;
-        else bankDebit += amt;
-      }
-    });
-
-    // Sold vehicles in range and profit
-    const vehicles = data.vehicles || [];
-    const soldVehicles = vehicles.filter(v => v.status === 'SOLD');
-    const totalTradingProfit = soldVehicles.reduce((sum, v) => sum + Number(v.profit || 0), 0);
-    const totalGrossTradingProfit = soldVehicles.reduce((sum, v) => {
-      const cost = Number(v.purchasePrice || 0);
-      const sale = Number(v.salePrice || 0);
-      return sum + Math.max(0, sale - cost);
-    }, 0);
-
-    // Total expenses
-    const expenses = data.expenses || [];
-    const expensesSum = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-
-    return {
-      totalTx: txs.length,
-      totalCredit,
-      totalDebit,
-      netFlow: totalCredit - totalDebit,
-      cashCredit,
-      cashDebit,
-      bankCredit,
-      bankDebit,
-      totalVehicles: vehicles.length,
-      soldVehiclesCount: soldVehicles.length,
-      totalTradingProfit,
-      totalGrossTradingProfit,
-      totalExpenses: expenses.length,
-      expensesSum
-    };
-  }, [data]);
+  const metrics = useMemo(() => computeExportMetrics(data), [data]);
 
   // Unique lists for dropdown filters
   const accountOptions = useMemo(() => {
@@ -310,21 +248,10 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     return list;
   }, [data, txFlowFilter, txAccountFilter, txCategoryFilter, txSearch, txSortBy]);
 
-  const filteredTxMetrics = useMemo(() => {
-    let credit = 0;
-    let debit = 0;
-    filteredTransactions.forEach(t => {
-      const amt = Number(t.amount || 0);
-      if (t.type === 'CREDIT') credit += amt;
-      else if (t.type === 'DEBIT') debit += amt;
-    });
-    return {
-      inflow: credit,
-      outflow: debit,
-      net: credit - debit,
-      count: filteredTransactions.length
-    };
-  }, [filteredTransactions]);
+  const filteredTxMetrics = useMemo(
+    () => computeFilteredTxMetrics(filteredTransactions),
+    [filteredTransactions]
+  );
 
   const isTxFiltered = useMemo(() => {
     return txAccountFilter !== 'ALL' || txSearch.trim() !== '' || txFlowFilter !== 'ALL' || txCategoryFilter !== 'ALL';
@@ -359,7 +286,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         'Account': t.account?.name || selectedAccountObj?.name || 'N/A',
         'Account Type': t.account?.type || selectedAccountObj?.type || 'N/A',
         'Category': t.category?.replace(/_/g, ' ') || 'GENERAL',
-        'Description': t.description || '-',
+        'Description': sanitizeSpreadsheetCell(t.description || '-'),
         'Linked Vehicle': t.vehicle ? `${t.vehicle.make} ${t.vehicle.model} (${t.vehicle.registration || 'Unregistered'})` : '-',
         'Transaction ID': t.id
       }));
@@ -542,6 +469,8 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
       if (!result.success) throw new Error(result.error);
 
       const { transactions, vehicles, accounts, expenses } = result.data;
+      const freshMetrics = computeExportMetrics(result.data);
+      setData(result.data);
 
       const txData = transactions.map((t, idx) => ({
         'Sr. No': idx + 1,
@@ -550,9 +479,9 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         'Mode': t.transactionMode,
         'Amount (₹)': Number(t.amount),
         'Category': t.category?.replace(/_/g, ' ') || 'GENERAL',
-        'Account': t.account?.name || 'N/A',
+        'Account': sanitizeSpreadsheetCell(t.account?.name || 'N/A'),
         'Account Type': t.account?.type || 'N/A',
-        'Description': t.description || '-',
+        'Description': sanitizeSpreadsheetCell(t.description || '-'),
         'Linked Vehicle': t.vehicle ? `${t.vehicle.make} ${t.vehicle.model} (${t.vehicle.registration || 'Unregistered'})` : '-',
         'Transaction ID': t.id
       }));
@@ -576,7 +505,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           'Trading Margin / Profit (₹)': v.status === 'SOLD' && v.profit !== null ? Number(v.profit) : '-',
           'Purchase Date': v.purchaseDate ? new Date(v.purchaseDate).toLocaleDateString('en-GB') : '-',
           'Sale Date': v.saleDate ? new Date(v.saleDate).toLocaleDateString('en-GB') : '-',
-          'Customer Name': v.customerName || '-',
+          'Customer Name': sanitizeSpreadsheetCell(v.customerName || '-'),
           'Customer Mobile': v.customerMobile || '-'
         };
       });
@@ -608,13 +537,13 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         { 'Metric': 'Date Range', 'Details': `${startDate} to ${endDate}` },
         { 'Metric': 'Generated At', 'Details': new Date().toLocaleString('en-IN') },
         { 'Metric': 'Total Transactions', 'Details': transactions.length },
-        { 'Metric': 'Total Money In (Credits)', 'Details': `₹ ${metrics.totalCredit.toLocaleString('en-IN')}` },
-        { 'Metric': 'Total Money Out (Debits)', 'Details': `₹ ${metrics.totalDebit.toLocaleString('en-IN')}` },
-        { 'Metric': 'Net Cash Flow', 'Details': `₹ ${metrics.netFlow.toLocaleString('en-IN')}` },
-        { 'Metric': 'Cash Inflow / Outflow', 'Details': `+₹ ${metrics.cashCredit.toLocaleString('en-IN')} / -₹ ${metrics.cashDebit.toLocaleString('en-IN')}` },
-        { 'Metric': 'Bank Inflow / Outflow', 'Details': `+₹ ${metrics.bankCredit.toLocaleString('en-IN')} / -₹ ${metrics.bankDebit.toLocaleString('en-IN')}` },
-        { 'Metric': 'Vehicles Sold in Period', 'Details': metrics.soldVehiclesCount },
-        { 'Metric': 'Realized Car Trading Margin', 'Details': `₹ ${metrics.totalTradingProfit.toLocaleString('en-IN')}` },
+        { 'Metric': 'Total Money In (Credits)', 'Details': `₹ ${freshMetrics.totalCredit.toLocaleString('en-IN')}` },
+        { 'Metric': 'Total Money Out (Debits)', 'Details': `₹ ${freshMetrics.totalDebit.toLocaleString('en-IN')}` },
+        { 'Metric': 'Net Cash Flow', 'Details': `₹ ${freshMetrics.netFlow.toLocaleString('en-IN')}` },
+        { 'Metric': 'Cash Inflow / Outflow', 'Details': `+₹ ${freshMetrics.cashCredit.toLocaleString('en-IN')} / -₹ ${freshMetrics.cashDebit.toLocaleString('en-IN')}` },
+        { 'Metric': 'Bank Inflow / Outflow', 'Details': `+₹ ${freshMetrics.bankCredit.toLocaleString('en-IN')} / -₹ ${freshMetrics.bankDebit.toLocaleString('en-IN')}` },
+        { 'Metric': 'Vehicles Sold in Period', 'Details': freshMetrics.soldVehiclesCount },
+        { 'Metric': 'Realized Car Trading Margin', 'Details': `₹ ${freshMetrics.totalTradingProfit.toLocaleString('en-IN')}` },
       ];
 
       const fileName = `HariramCars_Audit_${startDate}_to_${endDate}`;
@@ -637,6 +566,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         link.href = url;
         link.download = `${fileName}_transactions.csv`;
         link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
 
       } else if (format === 'pdf') {
         const doc = new jsPDF('landscape');
@@ -656,10 +586,10 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         doc.setFontSize(8);
         doc.setFont('helvetica', 'bold');
         doc.text(`Total Records: ${transactions.length}`, 18, 33);
-        doc.text(`Money In: Rs ${metrics.totalCredit.toLocaleString('en-IN')}`, 70, 33);
-        doc.text(`Money Out: Rs ${metrics.totalDebit.toLocaleString('en-IN')}`, 130, 33);
-        doc.text(`Net Flow: Rs ${metrics.netFlow.toLocaleString('en-IN')}`, 190, 33);
-        doc.text(`Cars Sold Margin: Rs ${metrics.totalTradingProfit.toLocaleString('en-IN')}`, 240, 33);
+        doc.text(`Money In: Rs ${freshMetrics.totalCredit.toLocaleString('en-IN')}`, 70, 33);
+        doc.text(`Money Out: Rs ${freshMetrics.totalDebit.toLocaleString('en-IN')}`, 130, 33);
+        doc.text(`Net Flow: Rs ${freshMetrics.netFlow.toLocaleString('en-IN')}`, 190, 33);
+        doc.text(`Cars Sold Margin: Rs ${freshMetrics.totalTradingProfit.toLocaleString('en-IN')}`, 240, 33);
 
         // Section 1: Transactions Register
         doc.setFontSize(11);
@@ -2187,7 +2117,8 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                             <button
                               type="button"
                               onClick={() => {
-                                setSelectedVehicle(inspectingTx.vehicle);
+                                const fullVehicle = data?.allVehicles?.find(v => v.id === inspectingTx.vehicle.id) || inspectingTx.vehicle;
+                                setSelectedVehicle(fullVehicle);
                               }}
                               className="font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 inline-flex items-center gap-1 cursor-pointer"
                             >

@@ -3,6 +3,44 @@
 import prisma from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const IST_OFFSET = '+05:30';
+
+/**
+ * Parses YYYY-MM-DD into explicit IST start/end UTC Date boundaries
+ * so midnight IST transactions never drift across month/day buckets.
+ */
+function parseIstDateRange(startDateStr, endDateStr) {
+  if (!startDateStr || !endDateStr) return null;
+  if (!DATE_RE.test(startDateStr) || !DATE_RE.test(endDateStr)) {
+    throw new Error('Invalid date format. Expected YYYY-MM-DD.');
+  }
+  const gte = new Date(`${startDateStr}T00:00:00.000${IST_OFFSET}`);
+  const lte = new Date(`${endDateStr}T23:59:59.999${IST_OFFSET}`);
+  if (Number.isNaN(gte.getTime()) || Number.isNaN(lte.getTime())) {
+    throw new Error('Invalid calendar date.');
+  }
+  if (gte > lte) {
+    throw new Error('Start date cannot be after end date.');
+  }
+  return { gte, lte };
+}
+
+function groupBy(items, keyFn) {
+  const map = new Map();
+  for (const item of items) {
+    const key = keyFn(item);
+    if (!key) continue;
+    let bucket = map.get(key);
+    if (!bucket) {
+      bucket = [];
+      map.set(key, bucket);
+    }
+    bucket.push(item);
+  }
+  return map;
+}
+
 export async function getExportData(startDateStr, endDateStr) {
   const session = await getSession();
   if (!session || session.role !== 'ADMIN') {
@@ -10,27 +48,17 @@ export async function getExportData(startDateStr, endDateStr) {
   }
 
   try {
-    let dateFilter = {};
-    if (startDateStr && endDateStr) {
-      const [sY, sM, sD] = startDateStr.split('-').map(Number);
-      const [eY, eM, eD] = endDateStr.split('-').map(Number);
-      const gteDate = new Date(sY, sM - 1, sD, 0, 0, 0, 0);
-      const lteDate = new Date(eY, eM - 1, eD, 23, 59, 59, 999);
-      dateFilter = {
-        gte: gteDate,
-        lte: lteDate
-      };
-    }
+    const dateFilter = parseIstDateRange(startDateStr, endDateStr);
 
     const [transactionsRaw, allVehiclesRaw, accounts, expenses] = await Promise.all([
       prisma.transaction.findMany({
-        where: (startDateStr && endDateStr) ? { date: dateFilter } : undefined,
+        where: dateFilter ? { date: dateFilter } : undefined,
         include: { account: true },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
       }),
       prisma.vehicle.findMany({
-        include: { 
-          expenses: true, 
+        include: {
+          expenses: { where: { status: 'APPROVED' } },
           tokens: true,
           partnerships: { include: { partnerAccount: true } },
           payableAccount: true,
@@ -38,203 +66,207 @@ export async function getExportData(startDateStr, endDateStr) {
         },
         orderBy: { createdAt: 'desc' }
       }),
-      prisma.account.findMany({
-        orderBy: { type: 'asc' }
-      }),
+      prisma.account.findMany({ orderBy: { type: 'asc' } }),
       prisma.expense.findMany({
-        where: (startDateStr && endDateStr) ? { date: dateFilter } : undefined,
+        where: {
+          status: 'APPROVED',
+          ...(dateFilter ? { date: dateFilter } : {})
+        },
         include: { vehicle: true, submittedBy: true },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
       })
     ]);
 
     const allVehicleIds = allVehiclesRaw.map(v => v.id);
-    const [saleTransactions, purchaseTransactions, profitPayouts, partnerTransactions] = await Promise.all([
-      prisma.transaction.findMany({
-        where: { referenceId: { in: allVehicleIds }, category: 'VEHICLE_SALE' },
-        include: { account: true }
-      }),
-      prisma.transaction.findMany({
-        where: { referenceId: { in: allVehicleIds }, category: 'VEHICLE_PURCHASE' },
-        include: { account: true }
-      }),
-      prisma.transaction.findMany({
-        where: {
-          referenceId: { in: allVehicleIds },
-          category: 'GENERAL',
-          type: 'DEBIT',
-          OR: [
-            { description: { contains: 'Paid Full Settlement' } },
-            { description: { contains: 'Paid Settlement' } },
-            { description: { contains: 'Settlement' } }
-          ]
-        },
-        include: { account: true },
-        orderBy: { date: 'asc' }
-      }),
-      prisma.transaction.findMany({
-        where: {
-          referenceId: { in: allVehicleIds },
-          category: 'GENERAL',
-          type: 'CREDIT',
-          OR: [
-            { description: { contains: 'Income: Received from' } },
-            { description: { contains: 'Received Pending Capital from' } }
-          ]
-        },
-        include: { account: true }
-      })
-    ]);
+    const [saleTxs, purchaseTxs, profitPayouts, partnerTxs] = allVehicleIds.length
+      ? await Promise.all([
+          prisma.transaction.findMany({
+            where: { referenceId: { in: allVehicleIds }, category: 'VEHICLE_SALE' },
+            include: { account: true }
+          }),
+          prisma.transaction.findMany({
+            where: { referenceId: { in: allVehicleIds }, category: 'VEHICLE_PURCHASE' },
+            include: { account: true }
+          }),
+          prisma.transaction.findMany({
+            where: {
+              referenceId: { in: allVehicleIds },
+              category: 'GENERAL',
+              type: 'DEBIT',
+              account: { type: { in: ['BANK', 'CASH'] } },
+              OR: [
+                { description: { contains: 'Paid Full Settlement' } },
+                { description: { contains: 'Paid Settlement' } },
+                { description: { contains: 'Settlement' } }
+              ]
+            },
+            include: { account: true },
+            orderBy: { date: 'asc' }
+          }),
+          prisma.transaction.findMany({
+            where: {
+              referenceId: { in: allVehicleIds },
+              category: 'GENERAL',
+              type: 'CREDIT',
+              OR: [
+                { description: { contains: 'Income: Received from' } },
+                { description: { contains: 'Received Pending Capital from' } }
+              ]
+            },
+            include: { account: true }
+          })
+        ])
+      : [[], [], [], []];
 
+    const saleMap = groupBy(saleTxs, t => t.referenceId);
+    const purchaseMap = groupBy(purchaseTxs, t => t.referenceId);
+    const payoutMap = groupBy(profitPayouts, t => t.referenceId);
+    const partnerMap = groupBy(partnerTxs, t => t.referenceId);
+
+    const vehicleMap = new Map();
     const allVehicles = allVehiclesRaw.map(v => {
-      const vSaleTxs = saleTransactions.filter(t => t.referenceId === v.id);
-      const vPurchaseTxs = purchaseTransactions.filter(t => t.referenceId === v.id);
-      const vProfitPayouts = profitPayouts.filter(t => t.referenceId === v.id);
-      const vPartnerTxs = partnerTransactions.filter(t => t.referenceId === v.id);
+      const vPayouts = payoutMap.get(v.id) || [];
       const legacyExp = Number(v.legacyExpenses || 0);
-      const standardExpenses = (v.expenses || []).reduce((sum, exp) => sum + Number(exp.amount), 0);
+      const standardExpenses = (v.expenses || []).reduce((sum, exp) => sum + Number(exp.amount || 0), 0);
       const totalExpenses = standardExpenses + legacyExp;
-      const totalCost = Number(v.purchasePrice) + totalExpenses;
+      const purchasePrice = Number(v.purchasePrice || 0);
+      const salePrice = v.salePrice != null ? Number(v.salePrice) : null;
+      const totalCost = purchasePrice + totalExpenses;
 
-      return {
+      let partnerProfitShare = 0;
+      for (const p of v.partnerships || []) {
+        const pPayouts = vPayouts.filter(t =>
+          p.partnerAccount?.name
+            ? (t.description?.includes(p.partnerAccount.name) || v.partnerships.length === 1)
+            : true
+        );
+        const cap = Number(v.isLegacy ? p.investmentAmount : (p.paidAmount || p.investmentAmount || 0));
+        if (pPayouts.length > 0) {
+          const actualPaid = pPayouts.reduce((s, t) => s + Number(t.amount || 0), 0);
+          partnerProfitShare += actualPaid > cap ? Math.max(0, actualPaid - cap) : actualPaid;
+        } else {
+          const gross = salePrice != null ? salePrice - purchasePrice : 0;
+          partnerProfitShare += Math.round((gross * (Number(p.profitSharePercentage || 0) / 100)) * 100) / 100;
+        }
+      }
+
+      const grossProfit = v.status === 'SOLD' && salePrice != null ? salePrice - purchasePrice : null;
+      const firmNetProfit = grossProfit != null ? grossProfit - partnerProfitShare : null;
+
+      const normalized = {
         ...v,
         legacyExpenses: legacyExp,
-        purchasePrice: Number(v.purchasePrice),
+        purchasePrice,
         purchasePendingBalance: Number(v.purchasePendingBalance || 0),
-        salePrice: v.salePrice ? Number(v.salePrice) : null,
-        profit: v.profit ? Number(v.profit) : null,
-        grossProfit: (v.status === 'SOLD' && v.salePrice && v.purchasePrice) ? (Number(v.salePrice) - Number(v.purchasePrice)) : null,
+        salePrice,
+        salePendingBalance: Number(v.salePendingBalance || 0),
+        profit: v.profit != null ? Number(v.profit) : null,
+        grossProfit,
+        partnerProfitShare,
+        firmNetProfit,
         totalExpenses,
         totalCost,
-        saleTransactions: vSaleTxs,
-        purchaseTransactions: vPurchaseTxs,
-        profitPayouts: vProfitPayouts,
-        partnerTransactions: vPartnerTxs
+        saleTransactions: saleMap.get(v.id) || [],
+        purchaseTransactions: purchaseMap.get(v.id) || [],
+        profitPayouts: vPayouts,
+        partnerTransactions: partnerMap.get(v.id) || []
       };
+      vehicleMap.set(v.id, normalized);
+      return normalized;
     });
 
-    // Fetch linked expenses and tokens for all transaction references
-    const refIds = transactionsRaw.map(t => t.referenceId).filter(Boolean);
-    const [linkedExpenses, linkedTokens] = await Promise.all([
-      prisma.expense.findMany({
-        where: { id: { in: refIds } },
-        include: { vehicle: true }
-      }),
-      prisma.vehicleToken.findMany({
-        where: { id: { in: refIds } },
-        include: { vehicle: true }
-      })
-    ]);
+    const refIds = Array.from(new Set(transactionsRaw.map(t => t.referenceId).filter(Boolean)));
+    const [linkedExpenses, linkedTokens] = refIds.length
+      ? await Promise.all([
+          prisma.expense.findMany({ where: { id: { in: refIds } }, select: { id: true, expenseType: true, vehicleId: true } }),
+          prisma.vehicleToken.findMany({ where: { id: { in: refIds } }, select: { id: true, vehicleId: true } })
+        ])
+      : [[], []];
 
-    const expenseMap = new Map();
-    linkedExpenses.forEach(exp => {
-      expenseMap.set(exp.id, exp);
-    });
+    const expenseMap = new Map(linkedExpenses.map(e => [e.id, e]));
+    const tokenMap = new Map(linkedTokens.map(t => [t.id, t]));
 
-    const tokenMap = new Map();
-    linkedTokens.forEach(tok => {
-      tokenMap.set(tok.id, tok);
-    });
+    const txVehicleIdsInRange = new Set();
+    const txByAccountMap = groupBy(transactionsRaw, t => t.accountId);
 
-    // Map vehicle details directly to each transaction (matching vehicleId, expenseId, tokenId, or registration in description)
     const transactions = transactionsRaw.map(t => {
-      let v = null;
+      let v = t.referenceId ? vehicleMap.get(t.referenceId) || null : null;
       let linkedExpenseId = null;
       let linkedExpenseType = null;
 
-      // 1. Direct match with a vehicle ID
-      if (t.referenceId) {
-        v = allVehicles.find(veh => veh.id === t.referenceId);
-      }
-
-      // 2. Match with an Expense ID (for all auto-entry car repair and office expenses)
       if (t.referenceId && expenseMap.has(t.referenceId)) {
         const exp = expenseMap.get(t.referenceId);
         linkedExpenseId = exp.id;
         linkedExpenseType = exp.expenseType;
-        if (!v) {
-          if (exp.vehicle) {
-            v = exp.vehicle;
-          } else if (exp.vehicleId) {
-            v = allVehicles.find(veh => veh.id === exp.vehicleId);
-          }
-        }
+        if (!v && exp.vehicleId) v = vehicleMap.get(exp.vehicleId) || null;
       }
 
-      // 3. Match with a Token ID
       if (!v && t.referenceId && tokenMap.has(t.referenceId)) {
         const tok = tokenMap.get(t.referenceId);
-        if (tok.vehicle) {
-          v = tok.vehicle;
-        } else if (tok.vehicleId) {
-          v = allVehicles.find(veh => veh.id === tok.vehicleId);
-        }
+        if (tok.vehicleId) v = vehicleMap.get(tok.vehicleId) || null;
       }
 
-      // 4. Match with registration or car name in transaction description ONLY IF it's not an office transaction
-      const isOfficeDesc = Boolean(t.description && (t.description.toLowerCase().includes('(office)') || t.description.toLowerCase().includes('office')));
-      if (!v && t.description && !isOfficeDesc && linkedExpenseType !== 'OFFICE_EXPENSE') {
-        const descLower = t.description.toLowerCase();
+      const descLower = (t.description || '').toLowerCase();
+      const isOfficeDesc = descLower.includes('(office)') || descLower.includes('office');
+      if (!v && descLower && !isOfficeDesc && linkedExpenseType !== 'OFFICE_EXPENSE') {
         v = allVehicles.find(veh => {
           if (!veh.registration) return false;
           const regLower = veh.registration.toLowerCase();
           const regClean = regLower.replace(/[^a-z0-9]/g, '');
           return descLower.includes(regLower) || (regClean.length > 4 && descLower.includes(regClean));
-        });
+        }) || null;
       }
 
-      const isCarRepair = Boolean(linkedExpenseType === 'CAR_EXPENSE' || (t.description && t.description.toLowerCase().includes('car repair')));
+      const isCarRepair = Boolean(linkedExpenseType === 'CAR_EXPENSE' || descLower.includes('car repair'));
       const isOffice = Boolean(linkedExpenseType === 'OFFICE_EXPENSE' || isOfficeDesc);
+      if (!isOffice && v?.id) txVehicleIdsInRange.add(v.id);
 
       return {
         ...t,
+        amount: Number(t.amount || 0),
         expenseId: linkedExpenseId,
         expenseType: linkedExpenseType,
         isCarRepairExpense: isCarRepair,
         isOfficeExpense: isOffice,
-        vehicle: isOffice ? null : (v ? {
+        vehicle: isOffice || !v ? null : {
           id: v.id,
           make: v.make,
           model: v.model,
           registration: v.registration || 'Unregistered',
           status: v.status,
-          purchasePrice: Number(v.purchasePrice || 0),
-          salePrice: v.salePrice ? Number(v.salePrice) : null,
-          profit: v.profit ? Number(v.profit) : null,
-          grossProfit: (v.status === 'SOLD' && v.salePrice && v.purchasePrice) ? (Number(v.salePrice) - Number(v.purchasePrice)) : null,
+          purchasePrice: v.purchasePrice,
+          salePrice: v.salePrice,
+          profit: v.profit,
+          grossProfit: v.grossProfit,
+          firmNetProfit: v.firmNetProfit,
           customerName: v.customerName || null,
           customerMobile: v.customerMobile || null
-        } : null)
+        }
       };
     });
 
-    // Vehicles active, sold, or involved in transactions in this date range
     const vehiclesInRange = allVehicles.filter(v => {
-      if (!startDateStr || !endDateStr) return true;
+      if (!dateFilter) return true;
       const pDate = v.purchaseDate ? new Date(v.purchaseDate) : null;
       const sDate = v.saleDate ? new Date(v.saleDate) : null;
       const hasPurchaseInRange = pDate && pDate >= dateFilter.gte && pDate <= dateFilter.lte;
       const hasSaleInRange = sDate && sDate >= dateFilter.gte && sDate <= dateFilter.lte;
-      const hasTxInRange = transactions.some(t => 
-        t.referenceId === v.id || 
-        t.vehicle?.id === v.id || 
-        (v.registration && t.description?.toLowerCase().includes(v.registration.toLowerCase()))
-      );
-      return hasPurchaseInRange || hasSaleInRange || hasTxInRange;
+      return Boolean(hasPurchaseInRange || hasSaleInRange || txVehicleIdsInRange.has(v.id));
     });
 
-    // Compute period activity for each account
     const accountsWithActivity = accounts.map(acc => {
-      const accTxs = transactions.filter(t => t.accountId === acc.id);
+      const accTxs = txByAccountMap.get(acc.id) || [];
       let periodCredit = 0;
       let periodDebit = 0;
-      accTxs.forEach(t => {
+      for (const t of accTxs) {
         const amt = Number(t.amount || 0);
         if (t.type === 'CREDIT') periodCredit += amt;
         else if (t.type === 'DEBIT') periodDebit += amt;
-      });
+      }
       return {
         ...acc,
+        openingBalance: Number(acc.openingBalance || 0),
+        profitShare: Number(acc.profitShare || 0),
         periodCredit,
         periodDebit,
         periodNet: periodCredit - periodDebit,
@@ -242,17 +274,16 @@ export async function getExportData(startDateStr, endDateStr) {
       };
     });
 
-    const rawData = {
-      transactions,
-      vehicles: vehiclesInRange,
-      allVehicles,
-      accounts: accountsWithActivity,
-      expenses
-    };
-
     return {
       success: true,
-      data: JSON.parse(JSON.stringify(rawData))
+      data: JSON.parse(JSON.stringify({
+        transactions,
+        vehicles: vehiclesInRange,
+        allVehicles,
+        accounts: accountsWithActivity,
+        expenses,
+        dateRange: dateFilter ? { gte: dateFilter.gte.toISOString(), lte: dateFilter.lte.toISOString() } : null
+      }))
     };
   } catch (error) {
     console.error('Export error:', error);

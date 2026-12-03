@@ -1231,12 +1231,22 @@ export async function editVehicleAdvanced(formData) {
     // Parse financials
     const purchasePriceRaw = formData.get('purchasePrice');
     const legacyExpensesRaw = formData.get('legacyExpenses');
-    const purchasePrice = purchasePriceRaw ? Number(purchasePriceRaw.replace(/,/g, '')) : undefined;
-    const legacyExpenses = legacyExpensesRaw ? Number(legacyExpensesRaw.replace(/,/g, '')) : undefined;
+    const purchasePrice = purchasePriceRaw !== null && purchasePriceRaw !== '' ? Number(purchasePriceRaw.replace(/,/g, '')) : undefined;
+    const legacyExpenses = legacyExpensesRaw !== null && legacyExpensesRaw !== '' ? Number(legacyExpensesRaw.replace(/,/g, '')) : undefined;
+
+    if (purchasePrice !== undefined && (!Number.isFinite(purchasePrice) || purchasePrice <= 0)) {
+      return { success: false, error: 'Purchase price must be a valid positive number' };
+    }
+    if (legacyExpenses !== undefined && (!Number.isFinite(legacyExpenses) || legacyExpenses < 0)) {
+      return { success: false, error: 'Legacy expenses must be zero or positive' };
+    }
     
     // Parse Date
     const purchaseDateRaw = formData.get('purchaseDate');
     const purchaseDate = purchaseDateRaw ? new Date(purchaseDateRaw) : undefined;
+    if (purchaseDate && Number.isNaN(purchaseDate.getTime())) {
+      return { success: false, error: 'Invalid purchase date' };
+    }
 
     if (!vehicleId || !make || !model) {
       return { success: false, error: 'Make and Model are required' };
@@ -1340,15 +1350,11 @@ export async function editVehicleAdvanced(formData) {
         // NON-LEGACY: Handle Date and Price adjustments perfectly!
         if (purchaseDate && purchaseDate.getTime() !== existing.purchaseDate.getTime()) {
           dataToUpdate.purchaseDate = purchaseDate;
-          // Sync ALL purchase-related transactions to the new date!
+          // Sync ONLY purchase transactions (never overwrite VEHICLE_SALE Payment 1/2 dates!)
           await tx.transaction.updateMany({
             where: { 
               referenceId: vehicleId,
-              OR: [
-                { category: 'VEHICLE_PURCHASE' },
-                { description: { contains: 'Payment 1' } },
-                { description: { contains: 'Payment 2' } }
-              ]
+              category: 'VEHICLE_PURCHASE'
             },
             data: { date: purchaseDate }
           });
@@ -1470,8 +1476,10 @@ export async function editVehicleAdvanced(formData) {
               where: {
                 referenceId: vehicleId,
                 category: 'GENERAL',
-                description: { contains: 'Income: Received from' },
-                description: { contains: oldP.partnerAccount.name }
+                AND: [
+                  { description: { contains: 'Income: Received from' } },
+                  ...(oldP.partnerAccount?.name ? [{ description: { contains: oldP.partnerAccount.name } }] : [])
+                ]
               }
             });
             if (firmTx) {
@@ -1583,14 +1591,16 @@ export async function deleteVehicleAction(input) {
         }
       });
 
-      // Also clean up orphan transactions that missed referenceId
+      // Clean up orphan share transactions that missed referenceId (scoped by registration when available)
       if (vehicle) {
         await tx.transaction.deleteMany({
           where: {
             referenceId: null,
-            description: {
-              contains: `for ${vehicle.make} ${vehicle.model}`
-            }
+            AND: [
+              { OR: [{ description: { startsWith: 'Auto-Entry: Profit Share' } }, { description: { startsWith: 'Auto-Entry: Loss Share' } }] },
+              { description: { contains: `for ${vehicle.make} ${vehicle.model}` } },
+              ...(vehicle.registration ? [{ description: { contains: vehicle.registration } }] : [])
+            ]
           }
         });
       }

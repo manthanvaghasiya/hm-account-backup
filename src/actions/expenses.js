@@ -802,11 +802,13 @@ export async function deleteExpense(expenseId, isRawTx = false) {
             });
           }
 
+          const oppositeUpadType = txToDelete.type === 'DEBIT' ? 'CREDIT' : 'DEBIT';
           if (!pairedLeg) {
             const timeWindowStart = new Date(new Date(txToDelete.createdAt).getTime() - 15 * 60 * 1000);
             const timeWindowEnd = new Date(new Date(txToDelete.createdAt).getTime() + 15 * 60 * 1000);
             pairedLeg = await tx.transaction.findFirst({
               where: {
+                type: oppositeUpadType,
                 category: txToDelete.category,
                 amount: txToDelete.amount,
                 id: { not: txToDelete.id },
@@ -818,6 +820,7 @@ export async function deleteExpense(expenseId, isRawTx = false) {
           if (!pairedLeg) {
             pairedLeg = await tx.transaction.findFirst({
               where: {
+                type: oppositeUpadType,
                 category: txToDelete.category,
                 amount: txToDelete.amount,
                 date: txToDelete.date,
@@ -857,6 +860,8 @@ export async function deleteExpense(expenseId, isRawTx = false) {
             await tx.expense.deleteMany({
               where: {
                 expenseType: 'INCOME',
+                vehicleId: linkedToken.vehicleId,
+                amount: linkedToken.amount,
                 customerName: linkedToken.customerName,
                 description: { contains: 'Forfeited' }
               }
@@ -1084,7 +1089,7 @@ export async function deleteExpense(expenseId, isRawTx = false) {
     return { success: true };
   } catch (error) {
     console.error('Failed to delete expense:', error);
-    return { success: false, error: 'Failed to delete expense.' };
+    return { success: false, error: error.message || 'Failed to delete expense.' };
   }
 }
 
@@ -1092,6 +1097,15 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
   try {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
+
+    const parsedAmt = Math.round(parseFloat(String(data?.amount ?? '0').replace(/,/g, '')) * 100) / 100;
+    if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+      return { success: false, error: 'Amount must be a valid positive number.' };
+    }
+    const parsedDate = new Date(data?.date);
+    if (!data?.date || Number.isNaN(parsedDate.getTime())) {
+      return { success: false, error: 'Invalid date provided.' };
+    }
 
     await prisma.$transaction(async (tx) => {
       // Smart Auto-detection: confirm if expenseId belongs to a raw Transaction or an Expense entity
@@ -1354,8 +1368,11 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
                 });
               }
 
-              // 2. Adjust pending balance, never purchasePrice!
+              // 2. Adjust pending balance (guard against overpaying beyond remaining pending)
               if (diff !== 0) {
+                if (diff > Number(vehicle.purchasePendingBalance || 0) + 1) {
+                  throw new Error(`Updated payment exceeds remaining udhari balance (Max extra: ₹${Number(vehicle.purchasePendingBalance || 0).toLocaleString('en-IN')}).`);
+                }
                 await tx.vehicle.update({
                   where: { id: vehicle.id },
                   data: {
@@ -1438,8 +1455,11 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
                 });
               }
 
-              // 2. Adjust pending balance, never salePrice!
+              // 2. Adjust pending balance (guard against exceeding remaining receivable)
               if (diff !== 0) {
+                if (diff > Number(vehicle.salePendingBalance || 0) + 1) {
+                  throw new Error(`Updated settlement exceeds remaining pending receivable (Max extra: ₹${Number(vehicle.salePendingBalance || 0).toLocaleString('en-IN')}).`);
+                }
                 await tx.vehicle.update({
                   where: { id: vehicle.id },
                   data: {
@@ -1603,7 +1623,7 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
             data: updateData
           });
           
-          const leg1 = partnerLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Partnership Investment') || t.description.includes('Paid Pending Investment Share')));
+          const leg1 = partnerLegs.find(t => t.category === 'GENERAL' && (t.description.includes('Partnership Capital Investment') || t.description.includes('Partnership Investment') || t.description.includes('Paid Pending Investment Share')));
           const partnership = await tx.partnership.findFirst({
             where: { vehicleId: txToUpdate.referenceId, partnerAccountId: leg1.accountId }
           });
@@ -1636,19 +1656,17 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
       } else {
         // Standard expense update
         const expToUpdate = await tx.expense.findUnique({ where: { id: expenseId }});
-        
-        console.log("UPDATE_EXPENSE DEBUG - Checking token logic");
-                if (expToUpdate.description && expToUpdate.description.startsWith('Forfeited Token Income:')) {
-          console.log("UPDATE_EXPENSE DEBUG - Inside token if block");
+        if (!expToUpdate) throw new Error('Expense record not found.');
+
+        if (expToUpdate.description && expToUpdate.description.startsWith('Forfeited Token Income:')) {
           const tokens = await tx.vehicleToken.findMany({
              where: { status: 'FORFEITED' },
              include: { vehicle: true }
           });
-          console.log("UPDATE_EXPENSE DEBUG - Tokens found:", tokens.length);
-          
           const matchedToken = tokens.find(t => 
+            t.customerName &&
             expToUpdate.description.includes(t.customerName) &&
-            expToUpdate.description.includes(`(Ref: ${t.vehicle.make} ${t.vehicle.registration})`)
+            expToUpdate.description.includes(`(Ref: ${t.vehicle?.make || ''} ${t.vehicle?.registration || 'UNREG'})`)
           );
           
           console.log("UPDATE_EXPENSE DEBUG - Matched Token:", matchedToken ? matchedToken.id : 'null');
@@ -1697,9 +1715,12 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
                 date: new Date(data.date),
                 description: `Token Received: ${newCustomerName} for ${matchedToken.vehicle.make} ${matchedToken.vehicle.model} (${matchedToken.vehicle.registration || 'UNREG'})`
               };
-              if (updateData.requestedAccountId) {
-                txUpdateData.accountId = updateData.requestedAccountId;
-                txUpdateData.transactionMode = updateData.requestedMode;
+              if (data.accountId) {
+                const newTokAcc = await tx.account.findUnique({ where: { id: data.accountId } });
+                if (newTokAcc) {
+                  txUpdateData.accountId = data.accountId;
+                  txUpdateData.transactionMode = newTokAcc.type === 'BANK' ? 'BANK' : 'CASH';
+                }
               }
               await tx.transaction.update({
                 where: { id: tokenTxs[0].id },
@@ -1793,7 +1814,7 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
           };
           const parsedMode = parseRequestedMode(updateData.requestedMode);
           if (!parsedMode.isSplit && updateData.requestedMode) {
-            txUpdateData.accountId = updateData.requestedAccountId;
+            if (updateData.requestedAccountId) txUpdateData.accountId = updateData.requestedAccountId;
             txUpdateData.transactionMode = updateData.requestedMode;
           } else if (parsedMode.isSplit) {
             if (parsedMode.payments.length === 1) {
@@ -1813,7 +1834,7 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
           });
         } else if (txs.length > 1) {
           const oldTotal = txs.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-          const newTotal = Number(data.amount !== undefined ? data.amount : expToUpdate.amount);
+          const newTotal = updateData.amount;
           const ratio = (oldTotal > 0 && newTotal > 0 && oldTotal !== newTotal) ? (newTotal / oldTotal) : 1;
 
           let allocated = 0;
@@ -1825,6 +1846,10 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
                   : Math.round((Number(t.amount) * ratio) * 100) / 100)
               : Number(t.amount);
             allocated += newLegAmt;
+
+            if (t.type === 'DEBIT') {
+              await checkSufficientBalance(tx, t.accountId, newLegAmt, t.id);
+            }
 
             await tx.transaction.update({
               where: { id: t.id },
@@ -1851,7 +1876,7 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
     return { success: true };
   } catch (error) {
     console.error('Failed to update expense:', error);
-    return { success: false, error: 'Failed to update expense.' };
+    return { success: false, error: error.message || 'Failed to update expense.' };
   }
 }
 

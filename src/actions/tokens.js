@@ -399,10 +399,12 @@ export async function deleteToken(tokenId) {
         where: { referenceId: tokenId }
       });
 
-      // 2. Delete any associated Forfeited Expense
+      // 2. Delete only the exact associated Forfeited Expense for this token
       await tx.expense.deleteMany({
         where: {
           expenseType: 'INCOME',
+          vehicleId: token.vehicleId,
+          amount: token.amount,
           customerName: token.customerName,
           description: { contains: 'Forfeited' }
         }

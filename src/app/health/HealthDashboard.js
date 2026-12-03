@@ -163,7 +163,7 @@ export default function HealthDashboard() {
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500" />
         </div>
 
-        {/* Card 2: Database Storage (Render 15 GB SSD) */}
+        {/* Card 2: Database Storage (Render 1 GB SSD) */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs relative overflow-hidden group hover:border-slate-300 transition-all">
           <div className="flex items-center justify-between text-slate-500 mb-3">
             <span className="text-xs font-bold uppercase tracking-wider">Database Storage (Render)</span>
@@ -174,7 +174,7 @@ export default function HealthDashboard() {
           <div className="text-2xl font-bold text-slate-900 tracking-tight">
             {data?.database.diskPercentage || '0.53'}%
             <span className="text-xs font-semibold text-slate-500 ml-1.5">
-              used of {data?.database.diskTotalGB || 15} GB SSD
+              used of {data?.database.diskTotalGB || 1} GB SSD
             </span>
           </div>
           <div className="w-full bg-slate-100 rounded-full h-1.5 mt-3 overflow-hidden">
@@ -185,7 +185,7 @@ export default function HealthDashboard() {
           </div>
           <div className="flex justify-between items-center text-[11px] text-slate-500 mt-2 font-medium">
             <span className="text-emerald-700 font-semibold">{data?.database.liveDbPayloadPretty || '8.73 MB'} DB Payload</span>
-            <span className="text-slate-600 font-bold">{data?.database.diskRemainingGB || '14.92'} GB Free (99.47%)</span>
+            <span className="text-slate-600 font-bold">{data?.database.diskRemainingGB ?? '0.92'} GB Free ({(100 - Number(data?.database.diskPercentage || 0)).toFixed(2)}%)</span>
           </div>
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500" />
         </div>
@@ -684,13 +684,13 @@ export default function HealthDashboard() {
                 <HardDrive size={15} className="text-blue-600" />
               </div>
               <div className="text-xl font-bold text-slate-900">
-                {data?.database.diskTotalGB || 15} GB <span className="text-xs font-semibold text-slate-500">SSD Plan</span>
+                {data?.database.diskTotalGB || 1} GB <span className="text-xs font-semibold text-slate-500">SSD Plan</span>
               </div>
               <div className="text-xs font-semibold text-emerald-700 mt-1">
                 {data?.database.diskPercentage || '0.53'}% Used ({data?.database.diskUsedMB || '81.4'} MB on disk)
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5 font-medium">
-                {data?.database.diskRemainingGB || '14.92'} GB free disk headroom
+                {data?.database.diskRemainingGB ?? '0.92'} GB free disk headroom
               </div>
             </div>
 
@@ -763,9 +763,9 @@ export default function HealthDashboard() {
             <div className="flex justify-between items-center text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
               <span>0 GB (0%)</span>
               <span className="text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/60 px-2 py-0.5 rounded font-bold">
-                99.47% Free Headroom ({data?.database.diskRemainingGB || '14.92'} GB)
+                {(100 - Number(data?.database.diskPercentage || 0)).toFixed(2)}% Free Headroom ({data?.database.diskRemainingGB ?? '0.92'} GB)
               </span>
-              <span>15 GB SSD Storage</span>
+              <span>{data?.database.diskTotalGB || 1} GB SSD Storage</span>
             </div>
           </div>
 

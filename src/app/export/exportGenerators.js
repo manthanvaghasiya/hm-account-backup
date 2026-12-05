@@ -1,0 +1,253 @@
+import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import {
+  buildTxExportRows,
+  buildVehicleExportRows,
+  buildExpenseExportRows,
+  buildAccountExportRows,
+  downloadCsvFromRows
+} from './exportFormatters';
+
+function safePdfText(val, fallback = '-') {
+  if (val === null || val === undefined) return fallback;
+  const cleaned = String(val).replace(/[^\x20-\x7E]/g, '').trim();
+  return cleaned || fallback;
+}
+
+function addPdfHeader(doc, title, subtitle, kpis) {
+  doc.setFontSize(15);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(15, 23, 42);
+  doc.text(`HARIRAM CARS - ${safePdfText(title.toUpperCase())}`, 14, 15);
+
+  doc.setFontSize(8.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(100, 116, 139);
+  doc.text(safePdfText(subtitle), 14, 21);
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(14, 24, 269, 13, 2, 2, 'FD');
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(15, 23, 42);
+
+  kpis.forEach((item, idx) => {
+    const xPos = 18 + idx * 65;
+    doc.setTextColor(...(item.color || [15, 23, 42]));
+    doc.text(safePdfText(item.text), xPos, 32);
+  });
+}
+
+export function exportFilteredVehiclesReport({ vehicles, metrics, filterLabel, startDate, endDate, format }) {
+  const rows = buildVehicleExportRows(vehicles);
+  const safeSlug = filterLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const fileName = `HariramCars_${safeSlug}_${startDate}_to_${endDate}`;
+
+  if (format === 'csv') {
+    downloadCsvFromRows(rows, fileName);
+    return rows.length;
+  }
+
+  if (format === 'excel') {
+    const summary = [
+      { 'Metric': 'Report View', 'Details': `Vehicles Report - ${filterLabel}` },
+      { 'Metric': 'Date Range', 'Details': `${startDate} to ${endDate}` },
+      { 'Metric': 'Total Vehicles', 'Details': vehicles.length },
+      { 'Metric': 'Sold Vehicles', 'Details': metrics.soldCount },
+      { 'Metric': 'In Showroom Vehicles', 'Details': metrics.inStockCount },
+      { 'Metric': 'Total Purchase Price', 'Details': `₹ ${metrics.totalBought.toLocaleString('en-IN')}` },
+      { 'Metric': 'Total Repairs', 'Details': `₹ ${metrics.totalRepairs.toLocaleString('en-IN')}` },
+      { 'Metric': 'Total Investment', 'Details': `₹ ${metrics.totalCost.toLocaleString('en-IN')}` },
+      { 'Metric': 'Total Sale Value', 'Details': `₹ ${metrics.totalSale.toLocaleString('en-IN')}` },
+      { 'Metric': 'Total Gross Margin', 'Details': `₹ ${metrics.totalGrossProfit.toLocaleString('en-IN')}` },
+      { 'Metric': 'Total Firm Net Profit', 'Details': `₹ ${metrics.totalProfit.toLocaleString('en-IN')}` }
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Vehicles Summary');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Vehicles List');
+    XLSX.writeFile(wb, `${fileName}.xlsx`);
+    return rows.length;
+  }
+
+  const doc = new jsPDF('landscape');
+  addPdfHeader(doc, `VEHICLES - ${filterLabel}`, `Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, [
+    { text: `Vehicles: ${vehicles.length} (Sold: ${metrics.soldCount})` },
+    { text: `Investment: Rs ${metrics.totalCost.toLocaleString('en-IN')}` },
+    { text: `Total Sale: Rs ${metrics.totalSale.toLocaleString('en-IN')}` },
+    { text: `Firm Net Profit: Rs ${metrics.totalProfit.toLocaleString('en-IN')}`, color: metrics.totalProfit >= 0 ? [16, 185, 129] : [225, 29, 72] }
+  ]);
+
+  autoTable(doc, {
+    startY: 41,
+    head: [['#', 'Vehicle', 'Reg No', 'Status', 'Buy (Rs)', 'Repairs (Rs)', 'Total Cost (Rs)', 'Sale (Rs)', 'Net Profit (Rs)', 'Sale Date', 'Customer']],
+    body: rows.map(r => [
+      r['Sr. No'],
+      safePdfText(r['Vehicle']),
+      safePdfText(r['Registration']),
+      r['Status'],
+      Number(r['Purchase Price (₹)']).toLocaleString('en-IN'),
+      Number(r['Total Repairs (₹)']).toLocaleString('en-IN'),
+      Number(r['Total Investment (₹)']).toLocaleString('en-IN'),
+      typeof r['Sale Price (₹)'] === 'number' ? r['Sale Price (₹)'].toLocaleString('en-IN') : '-',
+      typeof r['Firm Net Profit (₹)'] === 'number' ? r['Firm Net Profit (₹)'].toLocaleString('en-IN') : '-',
+      r['Sale Date'],
+      safePdfText(r['Customer Name'])
+    ]),
+    theme: 'striped',
+    headStyles: { fillColor: [79, 70, 229], textColor: [255, 255, 255], fontStyle: 'bold' },
+    styles: { fontSize: 7, cellPadding: 2 }
+  });
+  doc.save(`${fileName}.pdf`);
+  return rows.length;
+}
+
+export function exportFilteredExpensesReport({ expenses, totalAmount, filterLabel, startDate, endDate, format }) {
+  const rows = buildExpenseExportRows(expenses);
+  const safeSlug = filterLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const fileName = `HariramCars_${safeSlug}_${startDate}_to_${endDate}`;
+
+  if (format === 'csv') {
+    downloadCsvFromRows(rows, fileName);
+    return rows.length;
+  }
+
+  if (format === 'excel') {
+    const summary = [
+      { 'Metric': 'Report View', 'Details': `Expense Vouchers - ${filterLabel}` },
+      { 'Metric': 'Date Range', 'Details': `${startDate} to ${endDate}` },
+      { 'Metric': 'Total Vouchers', 'Details': expenses.length },
+      { 'Metric': 'Total Expense Amount', 'Details': `₹ ${totalAmount.toLocaleString('en-IN')}` }
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Expenses Summary');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Expense Vouchers');
+    XLSX.writeFile(wb, `${fileName}.xlsx`);
+    return rows.length;
+  }
+
+  const doc = new jsPDF('landscape');
+  addPdfHeader(doc, `EXPENSES - ${filterLabel}`, `Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, [
+    { text: `Total Vouchers: ${expenses.length}` },
+    { text: `Total Amount: Rs ${totalAmount.toLocaleString('en-IN')}`, color: [225, 29, 72] }
+  ]);
+
+  autoTable(doc, {
+    startY: 41,
+    head: [['#', 'Date', 'Type', 'Amount (Rs)', 'Description', 'Linked Car', 'Status']],
+    body: rows.map(r => [
+      r['Sr. No'],
+      r['Date'],
+      safePdfText(r['Expense Type']),
+      Number(r['Amount (₹)']).toLocaleString('en-IN'),
+      safePdfText(r['Description']),
+      safePdfText(r['Linked Car']),
+      r['Status']
+    ]),
+    theme: 'striped',
+    headStyles: { fillColor: [225, 29, 72], textColor: [255, 255, 255], fontStyle: 'bold' },
+    styles: { fontSize: 7.5, cellPadding: 2 }
+  });
+  doc.save(`${fileName}.pdf`);
+  return rows.length;
+}
+
+export function exportFilteredAccountsReport({ accounts, startDate, endDate, format }) {
+  const rows = buildAccountExportRows(accounts);
+  const fileName = `HariramCars_Accounts_Summary_${startDate}_to_${endDate}`;
+
+  if (format === 'csv') {
+    downloadCsvFromRows(rows, fileName);
+    return rows.length;
+  }
+  if (format === 'excel') {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Master Accounts');
+    XLSX.writeFile(wb, `${fileName}.xlsx`);
+    return rows.length;
+  }
+
+  const doc = new jsPDF('landscape');
+  addPdfHeader(doc, 'MASTER ACCOUNTS SUMMARY', `Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, [
+    { text: `Total Accounts: ${accounts.length}` }
+  ]);
+  autoTable(doc, {
+    startY: 41,
+    head: [['#', 'Account Name', 'Type', 'Opening (Rs)', 'Inflow (Rs)', 'Outflow (Rs)', 'Net (Rs)', 'Tx Count', 'Share %']],
+    body: rows.map(r => [
+      r['Sr. No'],
+      safePdfText(r['Account Name']),
+      r['Type'],
+      r['Opening Balance (₹)'].toLocaleString('en-IN'),
+      r['Period Inflow (₹)'].toLocaleString('en-IN'),
+      r['Period Outflow (₹)'].toLocaleString('en-IN'),
+      r['Net Movement (₹)'].toLocaleString('en-IN'),
+      r['Period Transactions'],
+      `${r['Profit Share (%)']}%`
+    ]),
+    theme: 'striped',
+    headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+    styles: { fontSize: 7.5, cellPadding: 2 }
+  });
+  doc.save(`${fileName}.pdf`);
+  return rows.length;
+}
+
+export function exportFilteredTransactionsReport({ transactions, txMetrics, title, fileName, startDate, endDate, selectedAccountObj, format }) {
+  const rows = buildTxExportRows(transactions, selectedAccountObj);
+
+  if (format === 'csv') {
+    downloadCsvFromRows(rows, fileName);
+    return rows.length;
+  }
+
+  if (format === 'excel') {
+    const summary = [
+      { 'Metric': 'Report Title', 'Details': title },
+      { 'Metric': 'Firm Name', 'Details': 'HARIRAM CARS' },
+      { 'Metric': 'Selected Account', 'Details': selectedAccountObj ? `${selectedAccountObj.name} (${selectedAccountObj.type})` : 'All Filtered Accounts' },
+      { 'Metric': 'Date Range', 'Details': `${startDate} to ${endDate}` },
+      { 'Metric': 'Generated At', 'Details': new Date().toLocaleString('en-IN') },
+      { 'Metric': 'Total Transactions', 'Details': transactions.length },
+      { 'Metric': 'Cash/Bank Inflow (Credits)', 'Details': `₹ ${txMetrics.inflow.toLocaleString('en-IN')}` },
+      { 'Metric': 'Cash/Bank Outflow (Debits)', 'Details': `₹ ${txMetrics.outflow.toLocaleString('en-IN')}` },
+      { 'Metric': 'Net Period Movement', 'Details': `${txMetrics.net >= 0 ? '+' : ''}₹ ${txMetrics.net.toLocaleString('en-IN')}` }
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Statement Summary');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Transactions Register');
+    XLSX.writeFile(wb, `${fileName}.xlsx`);
+    return rows.length;
+  }
+
+  const doc = new jsPDF('landscape');
+  addPdfHeader(doc, title, `Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, [
+    { text: `Total Records: ${transactions.length}` },
+    { text: `Money In: Rs ${txMetrics.inflow.toLocaleString('en-IN')}`, color: [16, 185, 129] },
+    { text: `Money Out: Rs ${txMetrics.outflow.toLocaleString('en-IN')}`, color: [239, 68, 68] },
+    { text: `Net: ${txMetrics.net >= 0 ? '+' : ''}Rs ${txMetrics.net.toLocaleString('en-IN')}`, color: txMetrics.net >= 0 ? [16, 185, 129] : [225, 29, 72] }
+  ]);
+
+  autoTable(doc, {
+    startY: 41,
+    head: [['#', 'Date', 'Flow', 'Mode', 'Amount (Rs)', 'Account', 'Category', 'Description', 'Linked Car']],
+    body: rows.map(r => [
+      r['Sr. No'],
+      r['Date'],
+      r['Flow'].includes('CREDIT') ? '+' : '-',
+      r['Mode'],
+      Number(r['Amount (₹)']).toLocaleString('en-IN'),
+      safePdfText(r['Account']),
+      r['Category'],
+      safePdfText(r['Description']),
+      safePdfText(r['Linked Vehicle'])
+    ]),
+    theme: 'striped',
+    headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    styles: { fontSize: 7, cellPadding: 2 }
+  });
+  doc.save(`${fileName}.pdf`);
+  return rows.length;
+}

@@ -18,6 +18,7 @@ import autoTable from 'jspdf-autotable';
 import ThemeToggle from '@/components/ThemeToggle';
 import VehicleDetailsModal from '@/app/inventory/VehicleDetailsModal';
 import { computeExportMetrics, computeFilteredTxMetrics, sanitizeSpreadsheetCell } from './exportMetrics';
+import { exportFilteredVehiclesReport, exportFilteredExpensesReport, exportFilteredAccountsReport, exportFilteredTransactionsReport } from './exportGenerators';
 
 export default function ExportInspectorClient({ initialData, initialStartDate, initialEndDate }) {
   const [startDate, setStartDate] = useState(initialStartDate);
@@ -264,115 +265,112 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
   const exportFilteredTransactions = (formatType = 'excel') => {
     if (!filteredTransactions || filteredTransactions.length === 0) {
-      toast.error('No transactions to export.');
+      toast.error('No transactions match the current filter.');
       return;
     }
-
     try {
-      const title = selectedAccountObj 
+      const flowTag = txFlowFilter === 'CREDIT' ? 'Income_Credits' : txFlowFilter === 'DEBIT' ? 'Expense_Debits' : txFlowFilter !== 'ALL' ? txFlowFilter : 'All_Flows';
+      const title = selectedAccountObj
         ? `Account Statement - ${selectedAccountObj.name} (${selectedAccountObj.type})`
-        : (txSearch.trim() ? `Filtered Transactions (Search: "${txSearch}")` : 'Filtered Transactions Statement');
+        : (txSearch.trim() ? `Transactions (${flowTag} | Search: "${txSearch}")` : `Transactions (${flowTag.replace(/_/g, ' ')})`);
+      const safeName = selectedAccountObj
+        ? `HariramCars_${selectedAccountObj.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_${flowTag}_${startDate}_to_${endDate}`
+        : `HariramCars_Transactions_${flowTag}_${startDate}_to_${endDate}`;
 
-      const safeName = selectedAccountObj 
-        ? `HariramCars_${selectedAccountObj.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_Statement_${startDate}_to_${endDate}`
-        : `HariramCars_Filtered_Transactions_${startDate}_to_${endDate}`;
-
-      const rows = filteredTransactions.map((t, idx) => ({
-        'Sr. No': idx + 1,
-        'Date': new Date(t.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        'Flow': t.type === 'CREDIT' ? 'CREDIT (+)' : 'DEBIT (-)',
-        'Mode': t.transactionMode || 'CASH',
-        'Amount (₹)': Number(t.amount || 0),
-        'Account': t.account?.name || selectedAccountObj?.name || 'N/A',
-        'Account Type': t.account?.type || selectedAccountObj?.type || 'N/A',
-        'Category': t.category?.replace(/_/g, ' ') || 'GENERAL',
-        'Description': sanitizeSpreadsheetCell(t.description || '-'),
-        'Linked Vehicle': t.vehicle ? `${t.vehicle.make} ${t.vehicle.model} (${t.vehicle.registration || 'Unregistered'})` : '-',
-        'Transaction ID': t.id
-      }));
-
-      if (formatType === 'excel') {
-        const summary = [
-          { 'Metric': 'Report Title', 'Details': title },
-          { 'Metric': 'Firm Name', 'Details': 'HARIRAM CARS' },
-          { 'Metric': 'Selected Account', 'Details': selectedAccountObj ? `${selectedAccountObj.name} (${selectedAccountObj.type})` : 'All Filtered Accounts' },
-          { 'Metric': 'Date Range', 'Details': `${startDate} to ${endDate}` },
-          { 'Metric': 'Generated At', 'Details': new Date().toLocaleString('en-IN') },
-          { 'Metric': 'Total Transactions', 'Details': filteredTransactions.length },
-          { 'Metric': 'Total Inflow (Credits)', 'Details': `₹ ${filteredTxMetrics.inflow.toLocaleString('en-IN')}` },
-          { 'Metric': 'Total Outflow (Debits)', 'Details': `₹ ${filteredTxMetrics.outflow.toLocaleString('en-IN')}` },
-          { 'Metric': 'Net Period Movement', 'Details': `${filteredTxMetrics.net >= 0 ? '+' : ''}₹ ${filteredTxMetrics.net.toLocaleString('en-IN')}` }
-        ];
-
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Statement Summary');
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Transactions Register');
-        XLSX.writeFile(wb, `${safeName}.xlsx`);
-        toast.success(`Excel statement downloaded (${filteredTransactions.length} rows)`);
-
-      } else if (formatType === 'pdf') {
-        const doc = new jsPDF('landscape');
-
-        doc.setFontSize(16);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text('HARIRAM CARS - ' + title.toUpperCase(), 14, 16);
-
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text(`Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, 14, 22);
-
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.roundedRect(14, 25, 269, 13, 2, 2, 'FD');
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(`Total Records: ${filteredTransactions.length}`, 18, 33);
-        doc.setTextColor(16, 185, 129);
-        doc.text(`Money In: Rs ${filteredTxMetrics.inflow.toLocaleString('en-IN')}`, 75, 33);
-        doc.setTextColor(239, 68, 68);
-        doc.text(`Money Out: Rs ${filteredTxMetrics.outflow.toLocaleString('en-IN')}`, 140, 33);
-        doc.setTextColor(filteredTxMetrics.net >= 0 ? 16 : 225, filteredTxMetrics.net >= 0 ? 185 : 29, filteredTxMetrics.net >= 0 ? 129 : 72);
-        doc.text(`Net Movement: ${filteredTxMetrics.net >= 0 ? '+' : ''}Rs ${filteredTxMetrics.net.toLocaleString('en-IN')}`, 205, 33);
-
-        autoTable(doc, {
-          startY: 42,
-          head: [['#', 'Date', 'Flow', 'Mode', 'Amount (Rs)', 'Account', 'Category', 'Description', 'Linked Car']],
-          body: rows.map(r => [
-            r['Sr. No'],
-            r['Date'],
-            r['Flow'].includes('CREDIT') ? '+' : '-',
-            r['Mode'],
-            Number(r['Amount (₹)']).toLocaleString('en-IN'),
-            r['Account'],
-            r['Category'],
-            r['Description'],
-            r['Linked Vehicle']
-          ]),
-          theme: 'striped',
-          headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
-          alternateRowStyles: { fillColor: [248, 250, 252] },
-          styles: { fontSize: 7, cellPadding: 2 }
-        });
-
-        doc.save(`${safeName}.pdf`);
-        toast.success(`PDF statement downloaded (${filteredTransactions.length} rows)`);
-      }
+      const count = exportFilteredTransactionsReport({
+        transactions: filteredTransactions,
+        txMetrics: filteredTxMetrics,
+        title,
+        fileName: safeName,
+        startDate,
+        endDate,
+        selectedAccountObj,
+        format: formatType
+      });
+      toast.success(`${formatType.toUpperCase()} downloaded (${count} transactions)`);
     } catch (err) {
       console.error(err);
-      toast.error('Failed to export filtered statement: ' + (err.message || err));
+      toast.error('Failed to export filtered transactions: ' + (err.message || err));
     }
   };
 
+  const getVehicleFilterLabel = () => {
+    if (vehicleStatusFilter === 'SOLD') return 'Sold Cars (Period)';
+    if (vehicleStatusFilter === 'ALL_IN_STOCK') return 'Available Showroom Stock';
+    if (vehicleStatusFilter === 'ALL_PRESENT') return 'All Vehicles (Stock + Sold)';
+    return 'Period Activity Vehicles';
+  };
+
+  const exportFilteredVehiclesView = (formatType = 'excel') => {
+    if (!filteredVehicles || filteredVehicles.length === 0) {
+      toast.error('No vehicles match the selected filter.');
+      return;
+    }
+    try {
+      const count = exportFilteredVehiclesReport({
+        vehicles: filteredVehicles,
+        metrics: filteredVehiclesMetrics,
+        filterLabel: getVehicleFilterLabel(),
+        startDate,
+        endDate,
+        format: formatType
+      });
+      toast.success(`${formatType.toUpperCase()} downloaded (${count} vehicles)`);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to export vehicles: ' + (err.message || err));
+    }
+  };
+
+  const exportFilteredExpensesView = (formatType = 'excel') => {
+    if (!filteredExpenses || filteredExpenses.length === 0) {
+      toast.error('No expense vouchers match the selected filter.');
+      return;
+    }
+    try {
+      const label = expenseTypeFilter === 'CAR_EXPENSE' ? 'Car Repairs & Expenses' : expenseTypeFilter === 'OFFICE_EXPENSE' ? 'Office Expenses' : expenseTypeFilter === 'INCOME' ? 'Other Income' : 'All Expense Vouchers';
+      const count = exportFilteredExpensesReport({
+        expenses: filteredExpenses,
+        totalAmount: filteredExpensesTotal,
+        filterLabel: label,
+        startDate,
+        endDate,
+        format: formatType
+      });
+      toast.success(`${formatType.toUpperCase()} downloaded (${count} vouchers)`);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to export expenses: ' + (err.message || err));
+    }
+  };
+
+  const presentInStockVehicles = useMemo(() => {
+    const source = data?.allVehicles || data?.vehicles || [];
+    return source.filter(v => v.status === 'IN_STOCK');
+  }, [data]);
+
+  const allPresentVehicles = useMemo(() => {
+    return data?.allVehicles || data?.vehicles || [];
+  }, [data]);
+
   // Filtered Vehicles
   const filteredVehicles = useMemo(() => {
-    if (!data?.vehicles) return [];
-    let list = [...data.vehicles];
-
-    if (vehicleStatusFilter !== 'ALL') {
-      list = list.filter(v => v.status === vehicleStatusFilter);
+    let list = [];
+    if (vehicleStatusFilter === 'ALL_IN_STOCK') {
+      list = [...presentInStockVehicles];
+    } else if (vehicleStatusFilter === 'ALL_PRESENT') {
+      list = [...allPresentVehicles];
+    } else if (vehicleStatusFilter === 'SOLD') {
+      const gte = data?.dateRange?.gte ? new Date(data.dateRange.gte) : null;
+      const lte = data?.dateRange?.lte ? new Date(data.dateRange.lte) : null;
+      list = (data?.vehicles || []).filter(v => {
+        if (v.status !== 'SOLD') return false;
+        if (!gte || !lte || !v.saleDate) return true;
+        const sDate = new Date(v.saleDate);
+        return sDate >= gte && sDate <= lte;
+      });
+    } else {
+      list = [...(data?.vehicles || [])];
     }
 
     if (vehicleSearch.trim()) {
@@ -387,7 +385,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     }
 
     return list;
-  }, [data, vehicleStatusFilter, vehicleSearch]);
+  }, [data, presentInStockVehicles, allPresentVehicles, vehicleStatusFilter, vehicleSearch]);
 
   // Filtered Expenses
   const filteredExpenses = useMemo(() => {
@@ -417,18 +415,22 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     let totalBought = 0;
     let totalRepairs = 0;
     let totalSale = 0;
+    let totalGrossProfit = 0;
     let totalProfit = 0;
     let soldCount = 0;
 
     filteredVehicles.forEach(v => {
-      totalBought += Number(v.purchasePrice || 0);
+      const buy = Number(v.purchasePrice || 0);
+      totalBought += buy;
       const legacyCost = Number(v.legacyExpenses || 0);
       const standardRepairCost = v.expenses?.filter(e => e.expenseType === 'CAR_EXPENSE' && e.status === 'APPROVED').reduce((sum, e) => sum + Number(e.amount), 0) || 0;
       totalRepairs += (standardRepairCost + legacyCost);
       if (v.status === 'SOLD') {
         soldCount += 1;
-        totalSale += Number(v.salePrice || 0);
-        totalProfit += Number(v.profit || 0);
+        const sale = Number(v.salePrice || 0);
+        totalSale += sale;
+        totalGrossProfit += (sale - buy);
+        totalProfit += Number(v.firmNetProfit ?? v.profit ?? 0);
       }
     });
 
@@ -440,6 +442,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
       totalRepairs,
       totalCost: totalBought + totalRepairs,
       totalSale,
+      totalGrossProfit,
       totalProfit
     };
   }, [filteredVehicles]);
@@ -449,16 +452,36 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     return filteredExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
   }, [filteredExpenses]);
 
-  // Comprehensive Multi-Sheet Excel, PDF, CSV, and Print generator
+  // Smart Exporter: exports exact active filtered view by default; full multi-sheet audit only when forceFullAudit === true
   const handleExport = async (forceFullAudit = false) => {
     if (!startDate || !endDate) {
       toast.error('Please select both start and end dates.');
       return;
     }
 
-    if (!forceFullAudit && activeTab === 'TRANSACTIONS' && isTxFiltered) {
-      exportFilteredTransactions(format);
-      return;
+    const isFullAudit = forceFullAudit === true;
+    if (!isFullAudit) {
+      if (activeTab === 'TRANSACTIONS') {
+        exportFilteredTransactions(format);
+        return;
+      }
+      if (activeTab === 'VEHICLES') {
+        exportFilteredVehiclesView(format);
+        return;
+      }
+      if (activeTab === 'EXPENSES') {
+        exportFilteredExpensesView(format);
+        return;
+      }
+      if (activeTab === 'ACCOUNTS') {
+        if (!data?.accounts?.length) {
+          toast.error('No accounts to export.');
+          return;
+        }
+        exportFilteredAccountsReport({ accounts: data.accounts, startDate, endDate, format });
+        toast.success(`${format.toUpperCase()} downloaded (${data.accounts.length} accounts)`);
+        return;
+      }
     }
 
     try {
@@ -728,12 +751,24 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
           <button
             type="button"
-            onClick={handleExport}
+            onClick={() => handleExport(false)}
             disabled={isExporting || !startDate || !endDate}
             className="flex-1 sm:flex-none px-4 sm:px-5 py-2 sm:py-2.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-1.5 active:scale-98 whitespace-nowrap"
+            title="Download only the currently selected tab & filter view"
           >
             {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-            <span>{isExporting ? 'Exporting...' : `Download ${format.toUpperCase()}`}</span>
+            <span>{isExporting ? 'Exporting...' : `Download View (${format.toUpperCase()})`}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExport(true)}
+            disabled={isExporting || !startDate || !endDate}
+            className="px-3 sm:px-3.5 py-2 sm:py-2.5 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-2xs flex items-center justify-center gap-1.5 active:scale-98 whitespace-nowrap"
+            title="Download complete multi-sheet audit of all things"
+          >
+            <Layers size={14} />
+            <span className="hidden md:inline">All Things</span>
           </button>
 
           <button
@@ -957,9 +992,9 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             {/* Quick Flow Filter Pills for 1-Tap Mobile Access */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar -mx-1 px-1">
               {[
-                { id: 'ALL', label: 'All Flows' },
-                { id: 'CREDIT', label: '+ Inflow (Credits)', activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-sm' },
-                { id: 'DEBIT', label: '- Outflow (Debits)', activeClass: 'bg-rose-600 text-white border-rose-600 shadow-sm' },
+                { id: 'ALL', label: 'All Transactions' },
+                { id: 'CREDIT', label: '+ Income Only (Credits)', activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-sm' },
+                { id: 'DEBIT', label: '- Expense / Outflow Only (Debits)', activeClass: 'bg-rose-600 text-white border-rose-600 shadow-sm' },
                 { id: 'CASH', label: '💵 Cash Mode', activeClass: 'bg-emerald-700 text-white border-emerald-700 shadow-sm' },
                 { id: 'BANK', label: '🏦 Bank Mode', activeClass: 'bg-blue-600 text-white border-blue-600 shadow-sm' },
               ].map(chip => (
@@ -1097,7 +1132,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  All ({metrics.totalVehicles})
+                  Period Activity ({metrics.totalVehicles})
                 </button>
                 <button
                   type="button"
@@ -1108,37 +1143,66 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                       : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
                   }`}
                 >
-                  ✓ Sold Cars ({metrics.soldVehiclesCount})
+                  ✓ Only Sold ({metrics.soldVehiclesCount})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setVehicleStatusFilter('IN_STOCK')}
+                  onClick={() => setVehicleStatusFilter('ALL_IN_STOCK')}
                   className={`px-3 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
-                    vehicleStatusFilter === 'IN_STOCK'
+                    vehicleStatusFilter === 'ALL_IN_STOCK'
                       ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                       : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
                   }`}
                 >
-                  In Showroom ({metrics.totalVehicles - metrics.soldVehiclesCount})
+                  Available Stock ({presentInStockVehicles.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVehicleStatusFilter('ALL_PRESENT')}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+                    vehicleStatusFilter === 'ALL_PRESENT'
+                      ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20'
+                      : 'bg-purple-50 text-purple-700 hover:bg-purple-100'
+                  }`}
+                >
+                  Present All ({allPresentVehicles.length})
                 </button>
               </div>
             </div>
 
-            {/* Quick Summary Banner for Vehicles */}
-            <div className="bg-gradient-to-r from-indigo-50 to-slate-50 border border-indigo-100/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between flex-wrap gap-2 text-xs">
-              <span className="font-bold text-indigo-950 flex items-center gap-1.5">
-                <Car size={15} className="text-indigo-600" />
-                Showing {filteredVehicles.length} {vehicleStatusFilter === 'SOLD' ? 'Sold' : vehicleStatusFilter === 'IN_STOCK' ? 'In-Stock' : ''} Vehicles
-              </span>
-              <div className="flex items-center gap-3.5 font-semibold text-slate-700 flex-wrap">
+            {/* Quick Summary Banner & Direct Export for Vehicles */}
+            <div className="bg-gradient-to-r from-indigo-50 to-slate-50 border border-indigo-100/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between flex-wrap gap-2.5 text-xs">
+              <div className="flex items-center gap-3 flex-wrap">
+                <span className="font-bold text-indigo-950 flex items-center gap-1.5">
+                  <Car size={15} className="text-indigo-600" />
+                  Showing {filteredVehicles.length} {getVehicleFilterLabel()}
+                </span>
                 {vehicleStatusFilter === 'SOLD' && (
-                  <span>
-                    Total Realized Net Profit: <strong className="text-emerald-700 font-black text-sm">+₹{filteredVehiclesMetrics.totalProfit.toLocaleString('en-IN')}</strong>
+                  <span className="font-semibold text-slate-700">
+                    Firm Net Profit: <strong className="text-emerald-700 font-black text-sm">+₹{filteredVehiclesMetrics.totalProfit.toLocaleString('en-IN')}</strong>
                   </span>
                 )}
-                <span>
-                  Total Car Investment: <strong className="text-slate-900 font-black">₹{filteredVehiclesMetrics.totalCost.toLocaleString('en-IN')}</strong>
+                <span className="font-semibold text-slate-700">
+                  Investment: <strong className="text-slate-900 font-black">₹{filteredVehiclesMetrics.totalCost.toLocaleString('en-IN')}</strong>
                 </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => exportFilteredVehiclesView('excel')}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                >
+                  <FileSpreadsheet size={13} />
+                  <span>Excel ({filteredVehicles.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportFilteredVehiclesView('pdf')}
+                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                >
+                  <FileText size={13} />
+                  <span>PDF ({filteredVehicles.length})</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1172,22 +1236,43 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                   onChange={(e) => setExpenseTypeFilter(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
                 >
-                  <option value="ALL">All Expense Types</option>
-                  <option value="CAR_EXPENSE">Car Repairs & Expenses</option>
-                  <option value="OFFICE_EXPENSE">Showroom / Office Expenses</option>
+                  <option value="ALL">All Expense Vouchers</option>
+                  <option value="CAR_EXPENSE">Car Repairs & Expenses Only</option>
+                  <option value="OFFICE_EXPENSE">Showroom / Office Expenses Only</option>
+                  <option value="INCOME">Other Income / Forfeited Only</option>
                 </select>
               </div>
             </div>
 
-            {/* Quick Summary Banner for Expenses */}
+            {/* Quick Summary Banner & Direct Export for Expenses */}
             <div className="bg-rose-50/70 border border-rose-200/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between flex-wrap gap-2 text-xs">
-              <span className="font-bold text-rose-950 flex items-center gap-1.5">
-                <Receipt size={15} className="text-rose-600" />
-                Total Expenses ({filteredExpenses.length} vouchers in this period)
-              </span>
-              <span className="text-sm sm:text-base font-black text-rose-700">
-                ₹{filteredExpensesTotal.toLocaleString('en-IN')}
-              </span>
+              <div className="flex items-center gap-3 flex-wrap">
+                <span className="font-bold text-rose-950 flex items-center gap-1.5">
+                  <Receipt size={15} className="text-rose-600" />
+                  Showing {filteredExpenses.length} Vouchers
+                </span>
+                <span className="text-sm sm:text-base font-black text-rose-700">
+                  ₹{filteredExpensesTotal.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => exportFilteredExpensesView('excel')}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                >
+                  <FileSpreadsheet size={13} />
+                  <span>Excel ({filteredExpenses.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportFilteredExpensesView('pdf')}
+                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                >
+                  <FileText size={13} />
+                  <span>PDF ({filteredExpenses.length})</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -2262,19 +2347,30 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             </div>
           </div>
 
-          {/* Action button */}
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          {/* Action buttons */}
+          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end flex-wrap">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden lg:inline-block">
-              Ready to export <strong className="text-slate-900 dark:text-slate-100">{metrics.totalTx}</strong> entries & <strong className="text-slate-900 dark:text-slate-100">{metrics.totalVehicles}</strong> vehicles
+              Ready to export <strong className="text-slate-900 dark:text-slate-100">
+                {activeTab === 'TRANSACTIONS' ? `${filteredTransactions.length} Transactions` : activeTab === 'VEHICLES' ? `${filteredVehicles.length} ${getVehicleFilterLabel()}` : activeTab === 'EXPENSES' ? `${filteredExpenses.length} Vouchers` : `${data?.accounts?.length || 0} Accounts`}
+              </strong>
             </span>
             <button
               type="button"
-              onClick={handleExport}
+              onClick={() => handleExport(false)}
               disabled={isExporting || !startDate || !endDate}
               className="w-full sm:w-auto px-5 sm:px-6 py-2.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 active:scale-95"
             >
               {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-              <span>{isExporting ? 'Generating Report...' : `Generate & Download (${format.toUpperCase()})`}</span>
+              <span>{isExporting ? 'Generating Report...' : `Download Filtered (${format.toUpperCase()})`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport(true)}
+              disabled={isExporting || !startDate || !endDate}
+              className="w-full sm:w-auto px-4 py-2.5 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 active:scale-95"
+            >
+              <Layers size={14} />
+              <span>All Things (Full Audit)</span>
             </button>
           </div>
 

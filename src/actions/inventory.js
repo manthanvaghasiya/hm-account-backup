@@ -1,0 +1,1725 @@
+'use server';
+
+import prisma from '@/lib/prisma';
+import { revalidatePath } from 'next/cache';
+import { checkSufficientBalance } from '@/lib/balanceCheck';
+import { getSession } from '@/lib/session';
+import { syncVehicleState } from './syncVehicle';
+import { requireAdmin, requireAuth } from '@/lib/authGuard';
+import { ZodError } from 'zod';
+import { AddVehicleSchema, SellVehicleSchema } from '@/lib/validations';
+import { toDecimal, math } from '@/lib/math';
+
+export async function getInventory(year, month) {
+  try {
+    await requireAdmin();
+    let startDate, endDate;
+    if (year !== undefined && month !== undefined) {
+      startDate = new Date(year, month, 1);
+      endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
+    } else {
+      const d = new Date();
+      startDate = new Date(d.getFullYear(), d.getMonth(), 1);
+      endDate = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
+    }
+
+    // 1. Fetch vehicles: All active showroom inventory, plus vehicles sold in this specific month
+    const vehicles = await prisma.vehicle.findMany({
+      where: {
+        OR: [
+          { status: 'IN_STOCK' },
+          {
+            status: 'SOLD',
+            saleDate: { gte: startDate.toISOString(), lte: endDate.toISOString() }
+          }
+        ]
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        expenses: true,
+        partnerships: { include: { partnerAccount: true } },
+        receivableAccount: true,
+        payableAccount: true,
+        tokens: true
+      }
+    });
+
+    // 2. Fetch all current stock unconditionally for the Sell Modal
+    const rawAllCurrentStock = await prisma.vehicle.findMany({
+      where: { status: 'IN_STOCK' },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        expenses: true,
+        partnerships: { include: { partnerAccount: true } },
+        receivableAccount: true,
+        payableAccount: true,
+        tokens: true
+      }
+    });
+
+    const allVehicleIds = [...new Set([...vehicles.map(v => v.id), ...rawAllCurrentStock.map(v => v.id)])];
+    const saleTransactions = await prisma.transaction.findMany({
+      where: {
+        referenceId: { in: allVehicleIds },
+        category: 'VEHICLE_SALE'
+      },
+      include: { account: true }
+    });
+
+    const purchaseTransactions = await prisma.transaction.findMany({
+      where: {
+        referenceId: { in: allVehicleIds },
+        category: 'VEHICLE_PURCHASE'
+      },
+      include: { account: true }
+    });
+
+    const profitPayouts = await prisma.transaction.findMany({
+      where: {
+        referenceId: { in: allVehicleIds },
+        category: 'GENERAL',
+        type: 'DEBIT',
+        account: {
+          type: { in: ['BANK', 'CASH'] }
+        },
+        OR: [
+          { description: { contains: 'Paid Full Settlement' } },
+          { description: { contains: 'Paid Settlement' } },
+          { description: { contains: 'Settlement' } }
+        ]
+      },
+      include: { account: true },
+      orderBy: { date: 'asc' }
+    });
+
+    const partnerTransactions = await prisma.transaction.findMany({
+      where: {
+        referenceId: { in: allVehicleIds },
+        category: 'GENERAL',
+        type: 'CREDIT',
+        OR: [
+          { description: { contains: 'Income: Received from' } },
+          { description: { contains: 'Received Pending Capital from' } }
+        ]
+      },
+      include: { account: true }
+    });
+
+    const processVehicle = (v) => {
+      const legacyExp = Number(v.legacyExpenses || 0);
+      const standardExpenses = v.expenses.reduce((sum, exp) => sum + Number(exp.amount), 0);
+      const totalExpenses = standardExpenses + legacyExp;
+      const totalCost = Number(v.purchasePrice) + totalExpenses;
+
+      let partnerProfitShare = 0;
+      if (v.partnerships && v.partnerships.length > 0) {
+        v.partnerships.forEach(p => {
+          const pPayouts = profitPayouts.filter(t => 
+            t.referenceId === v.id && 
+            t.account?.type !== 'PARTNER' &&
+            (p.partnerAccount?.name ? (t.description?.includes(p.partnerAccount.name) || v.partnerships.length === 1) : true)
+          );
+          const hasPayouts = pPayouts.length > 0;
+          const capitalInvested = Number(v.isLegacy ? p.investmentAmount : (p.paidAmount || p.investmentAmount || 0));
+          const theoreticalShare = Math.round((Number(v.profit || 0) * (Number(p.profitSharePercentage) / 100)) * 100) / 100;
+          if (hasPayouts) {
+            const actualPaid = pPayouts.reduce((s, t) => s + Number(t.amount || 0), 0);
+            if (actualPaid > capitalInvested) {
+              partnerProfitShare += Math.max(0, actualPaid - capitalInvested);
+            } else {
+              partnerProfitShare += actualPaid;
+            }
+          } else {
+            partnerProfitShare += theoreticalShare;
+          }
+        });
+      }
+      const carGross = v.salePrice && v.purchasePrice ? (Number(v.salePrice) - Number(v.purchasePrice)) : 0;
+      const firmNetProfit = v.salePrice ? (carGross - partnerProfitShare) : null;
+
+      return {
+        ...v,
+        legacyExpenses: legacyExp,
+        purchasePrice: Number(v.purchasePrice),
+        purchasePendingBalance: Number(v.purchasePendingBalance),
+        salePrice: v.salePrice ? Number(v.salePrice) : null,
+        profit: v.profit ? Number(v.profit) : null,
+        partnerProfitShare,
+        firmNetProfit,
+        totalExpenses,
+        totalCost,
+        expenses: v.expenses.map(exp => ({ ...exp, amount: Number(exp.amount) })),
+        partnerships: v.partnerships.map(p => ({
+          ...p,
+          investmentAmount: Number(p.investmentAmount),
+          profitSharePercentage: Number(p.profitSharePercentage),
+          paidAmount: v.isLegacy ? Number(p.investmentAmount) : Number(p.paidAmount || 0),
+          partnerAccount: p.partnerAccount ? {
+            ...p.partnerAccount,
+            openingBalance: Number(p.partnerAccount.openingBalance),
+            profitShare: Number(p.partnerAccount.profitShare || 0)
+          } : null
+        })),
+        salePendingBalance: Number(v.salePendingBalance || 0),
+        receivableAccount: v.receivableAccount ? { ...v.receivableAccount, openingBalance: Number(v.receivableAccount.openingBalance), profitShare: Number(v.receivableAccount.profitShare || 0) } : null,
+        payableAccount: v.payableAccount ? { ...v.payableAccount, openingBalance: Number(v.payableAccount.openingBalance), profitShare: Number(v.payableAccount.profitShare || 0) } : null,
+        saleTransactions: saleTransactions.filter(t => t.referenceId === v.id).map(t => ({
+          ...t,
+          amount: Number(t.amount),
+          accountName: t.account ? t.account.name : null,
+          account: t.account ? { ...t.account, openingBalance: Number(t.account.openingBalance), profitShare: Number(t.account.profitShare || 0) } : null
+        })),
+        purchaseTransactions: purchaseTransactions.filter(t => t.referenceId === v.id).map(t => ({
+          ...t,
+          amount: Number(t.amount),
+          accountName: t.account ? t.account.name : null,
+          account: t.account ? { ...t.account, openingBalance: Number(t.account.openingBalance), profitShare: Number(t.account.profitShare || 0) } : null
+        })),
+        partnerTransactions: partnerTransactions.filter(t => t.referenceId === v.id).map(t => ({
+          id: t.id,
+          amount: Number(t.amount),
+          accountName: t.account ? t.account.name : null,
+          transactionMode: t.transactionMode,
+          description: t.description
+        })),
+        profitPayouts: profitPayouts.filter(t => t.referenceId === v.id).map(t => ({
+          id: t.id,
+          date: t.date,
+          amount: Number(t.amount),
+          accountId: t.accountId,
+          accountName: t.account ? t.account.name : null,
+          transactionMode: t.transactionMode,
+          description: t.description
+        })),
+        tokens: v.tokens ? v.tokens.map(t => ({
+          ...t,
+          amount: Number(t.amount),
+          agreedSalePrice: t.agreedSalePrice ? Number(t.agreedSalePrice) : null
+        })) : []
+      };
+    };
+
+    const processed = vehicles.map(processVehicle);
+    const allCurrentStock = rawAllCurrentStock.map(processVehicle);
+
+    const soldThisMonth = [];
+    const inStockThisMonth = [];
+
+    processed.forEach(v => {
+      if (v.status === 'SOLD') {
+        const sDate = v.saleDate ? new Date(v.saleDate) : null;
+        if (sDate && sDate >= startDate && sDate <= endDate) {
+          soldThisMonth.push(v);
+        }
+      } else {
+        inStockThisMonth.push(v);
+      }
+    });
+
+    return {
+      success: true,
+      inStock: inStockThisMonth,
+      sold: soldThisMonth,
+      allCurrentStock
+    };
+  } catch (error) {
+    console.error('Failed to load inventory:', error);
+    return { success: false, error: 'Failed to load inventory.' };
+  }
+}
+
+export async function addVehicle(formData) {
+  try {
+    await requireAdmin();
+    const rawData = {
+      make: formData.get('make'),
+      model: formData.get('model'),
+      year: formData.get('year'),
+      registration: formData.get('registration') ? formData.get('registration').toString().trim().toUpperCase() : null,
+      purchasePrice: formData.get('purchasePrice'),
+      purchaseDate: formData.get('purchaseDate'),
+      isLegacy: formData.get('isLegacy') === 'on',
+      legacyExpenses: formData.get('legacyExpenses'),
+    };
+
+    let parsed;
+    try {
+      parsed = AddVehicleSchema.parse(rawData);
+    } catch (err) {
+      if (err instanceof ZodError) {
+        return { success: false, error: (err.issues || err.errors)?.map(e => e.message).join(', ') || 'Validation failed' };
+      }
+      throw err;
+    }
+
+    const { make, model, year, registration, purchasePrice, purchaseDate, isLegacy, legacyExpenses } = parsed;
+
+    const receivedDocsJson = formData.get('receivedDocsJson');
+    let receivedDocs = [];
+    if (receivedDocsJson) {
+      try {
+        receivedDocs = JSON.parse(receivedDocsJson);
+      } catch (e) {
+        console.error('Failed to parse receivedDocsJson:', e);
+      }
+    }
+
+    const firmPaymentsJson = formData.get('firmPaymentsJson');
+    let firmPayments = [];
+    if (firmPaymentsJson) {
+      try {
+        firmPayments = JSON.parse(firmPaymentsJson);
+      } catch (e) {
+        console.error('Failed to parse firmPaymentsJson:', e);
+        return { success: false, error: 'Internal system error: Invalid payment data format. Please refresh and try again.' };
+      }
+    }
+
+    if (registration) {
+      const existing = await prisma.vehicle.findFirst({
+        where: {
+          registration: {
+            equals: registration,
+            mode: 'insensitive'
+          }
+        }
+      });
+      if (existing) {
+        if (existing.status === 'IN_STOCK') {
+          return { success: false, error: 'This registration number is already in stock.' };
+        } else {
+          return { success: false, error: 'This vehicle was previously sold. Cannot re-add the exact same registration.' };
+        }
+      }
+    }
+
+    const partnerAccountId = formData.get('partnerAccountId');
+    const partnerInvestment = toDecimal(formData.get('partnerInvestment')).toNumber();
+    const profitSharePercentage = toDecimal(formData.get('profitSharePercentage')).toNumber();
+
+    const partnerPaid1Amount = toDecimal(formData.get('partnerPaid1Amount')).toNumber();
+    const partnerPayment1Mode = formData.get('partnerPayment1Mode') || null;
+    const partnerPayment1AccountId = formData.get('partnerPayment1AccountId') || null;
+
+    const partnerPaid2Amount = toDecimal(formData.get('partnerPaid2Amount')).toNumber();
+    const partnerPayment2Mode = formData.get('partnerPayment2Mode') || null;
+    const partnerPayment2AccountId = formData.get('partnerPayment2AccountId') || null;
+    
+    const partnerTotalPaid = math.add(partnerPaid1Amount, partnerPaid2Amount);
+
+    const payableAccountId = formData.get('payableAccountId');
+    
+    const firmPaymentsTotal = math.sum(firmPayments.map(p => p.amount));
+    const totalPaidOrInvested = math.add(firmPaymentsTotal, partnerInvestment);
+    if (totalPaidOrInvested > purchasePrice) {
+      return { success: false, error: 'Your payment amount cannot be greater than your expense amount (purchase price).' };
+    }
+    const legacyPaidRaw = formData.get('legacyPaidAmount');
+    let pendingAmount = 0;
+    
+    if (isLegacy) {
+      const legacyPaidStr = (legacyPaidRaw || '').trim();
+      if (legacyPaidStr === '') {
+        // If left empty, assume fully paid (pending = 0)
+        pendingAmount = 0;
+      } else {
+        const legacyPaidNum = Number(legacyPaidStr.replace(/,/g, ''));
+        if (legacyPaidNum < 0) {
+            return { success: false, error: 'Amount paid cannot be negative.' };
+        }
+        if (legacyPaidNum > purchasePrice) {
+            return { success: false, error: 'Amount paid cannot be greater than the purchase price.' };
+        }
+        pendingAmount = math.sub(purchasePrice, legacyPaidNum);
+      }
+    } else {
+      pendingAmount = math.sub(purchasePrice, totalPaidOrInvested);
+    }
+
+    // Strict validation for missing accounts and agent balances
+    for (const p of firmPayments) {
+      if (p.amount > 0 && !p.accountId) {
+        return { success: false, error: 'Please select an account for all entered payments.' };
+      }
+      
+      if (p.mode === 'AGENT' && p.accountId && p.amount > 0) {
+        const agentAcc = await prisma.account.findUnique({ 
+          where: { id: p.accountId },
+          include: { transactions: true }
+        });
+        
+        if (agentAcc && (agentAcc.type === 'DSA_AGENT' || agentAcc.type === 'FINANCIER')) {
+          // Validation removed as per user request: Allow agents to go negative (we owe them) when buying a new car.
+        }
+      }
+    }
+    if (partnerPaid1Amount > 0 && !partnerPayment1AccountId) {
+      return { success: false, error: 'Please select an account for Partner Payment 1.' };
+    }
+    if (partnerPaid2Amount > 0 && !partnerPayment2AccountId) {
+      return { success: false, error: 'Please select an account for Partner Payment 2.' };
+    }
+
+    let partnerName = 'Partner';
+    if (partnerAccountId) {
+      const pAcc = await prisma.account.findUnique({ where: { id: partnerAccountId } });
+      if (pAcc) partnerName = pAcc.name;
+    }
+
+    let validPayableAccountId = null;
+    if (!isLegacy && payableAccountId && pendingAmount > 0) {
+      const payAcc = await prisma.account.findUnique({ where: { id: payableAccountId } });
+      if (payAcc && payAcc.type !== 'BANK' && payAcc.type !== 'CASH') {
+        validPayableAccountId = payableAccountId;
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const vehicle = await tx.vehicle.create({
+        data: {
+          make,
+          model,
+          year: year || null,
+          registration,
+          purchasePrice,
+          purchaseDate,
+          purchasePendingBalance: pendingAmount > 0 ? pendingAmount : 0,
+          payableAccountId: validPayableAccountId,
+          status: 'IN_STOCK',
+          isLegacy,
+          legacyExpenses,
+          receivedDocs
+        }
+      });
+
+      // Handle Firm Payments (Suppress cash deduction for legacy cars)
+      if (!isLegacy) {
+        for (let i = 0; i < firmPayments.length; i++) {
+          const p = firmPayments[i];
+          if (p.accountId && p.mode && p.amount > 0) {
+            await checkSufficientBalance(tx, p.accountId, p.amount);
+            const pAcc = await tx.account.findUnique({ where: { id: p.accountId } });
+            const isInternal = pAcc && pAcc.type !== 'CASH' && pAcc.type !== 'BANK';
+            await tx.transaction.create({
+              data: {
+                date: purchaseDate,
+                transactionMode: isInternal ? (p.agentPaymentMode || 'CASH') : p.mode,
+                type: 'DEBIT', // Money paid out towards vehicle purchase reduces account balance
+                amount: p.amount,
+                accountId: p.accountId,
+                category: 'VEHICLE_PURCHASE',
+                referenceId: vehicle.id,
+                description: `Expense: Purchased car ${make} ${model} (${registration || 'Unregistered'}) - Firm Payment ${i + 1}${isInternal ? ' (Paid by Agent/Financier)' : ''}`
+              }
+            });
+          }
+        }
+      }
+
+      // Handle Pending Payable (Udhari)
+      if (validPayableAccountId && pendingAmount > 0) {
+        await tx.transaction.create({
+          data: {
+            date: purchaseDate,
+            transactionMode: 'CASH', // Internal ledger entry
+            type: 'CREDIT', // Credit increases their balance (we owe them more)
+            amount: pendingAmount,
+            accountId: validPayableAccountId,
+            category: 'VEHICLE_PURCHASE',
+            referenceId: vehicle.id,
+            description: `Auto-Entry: Pending Udhari for ${make} ${model} (${registration || 'Unregistered'})`
+          }
+        });
+      }
+
+      // Handle Partnership
+      if (partnerAccountId && partnerInvestment > 0) {
+        
+        let investmentModeStr = 'PENDING';
+        if (partnerPaid1Amount > 0 && partnerPaid2Amount > 0) {
+           investmentModeStr = 'MULTIPLE';
+        } else if (partnerPaid1Amount > 0) {
+           investmentModeStr = partnerPayment1Mode;
+        } else if (partnerPaid2Amount > 0) {
+           investmentModeStr = partnerPayment2Mode;
+        }
+        
+        await tx.partnership.create({
+          data: {
+            vehicleId: vehicle.id,
+            partnerAccountId: partnerAccountId,
+            investmentAmount: partnerInvestment,
+            profitSharePercentage: profitSharePercentage,
+            investmentMode: investmentModeStr,
+            isInvestmentPaid: isLegacy ? true : (partnerTotalPaid >= partnerInvestment),
+            paidAmount: isLegacy ? partnerInvestment : (partnerTotalPaid > 0 ? partnerTotalPaid : 0)
+          }
+        });
+
+        // Credit the Partner's Ledger for their capital investment
+        if (isLegacy) {
+          await tx.transaction.create({
+            data: {
+              date: purchaseDate,
+              transactionMode: 'CASH', // Internal ledger mode
+              type: 'CREDIT',
+              amount: partnerInvestment,
+              accountId: partnerAccountId,
+              category: 'GENERAL',
+              referenceId: vehicle.id,
+              description: `Auto-Entry: Partnership Capital Investment for ${make} ${model} (${registration || 'Unregistered'})`
+            }
+          });
+        } else {
+          if (partnerPayment1Mode && partnerPaid1Amount > 0) {
+            await tx.transaction.create({
+              data: {
+                date: purchaseDate,
+                transactionMode: 'CASH', // Internal ledger mode
+                type: 'CREDIT',
+                amount: partnerPaid1Amount,
+                accountId: partnerAccountId,
+                category: 'GENERAL',
+                referenceId: vehicle.id,
+                description: `Auto-Entry: Partnership Capital Investment for ${make} ${model} (${registration || 'Unregistered'}) - Payment 1`
+              }
+            });
+          }
+          if (partnerPayment2Mode && partnerPaid2Amount > 0) {
+            await tx.transaction.create({
+              data: {
+                date: purchaseDate,
+                transactionMode: 'CASH', // Internal ledger mode
+                type: 'CREDIT',
+                amount: partnerPaid2Amount,
+                accountId: partnerAccountId,
+                category: 'GENERAL',
+                referenceId: vehicle.id,
+                description: `Auto-Entry: Partnership Capital Investment for ${make} ${model} (${registration || 'Unregistered'}) - Payment 2`
+              }
+            });
+          }
+        }
+
+
+        // Record the actual payment received from the partner to the firm's cash/bank (Suppress for legacy cars)
+        if (!isLegacy) {
+          if (partnerPayment1Mode && partnerPayment1AccountId && partnerPaid1Amount > 0) {
+            await tx.transaction.create({
+              data: {
+                date: purchaseDate,
+                transactionMode: partnerPayment1Mode,
+                type: 'CREDIT', // Money comes IN to the firm
+                amount: partnerPaid1Amount,
+                accountId: partnerPayment1AccountId,
+                category: 'GENERAL',
+                referenceId: vehicle.id,
+                description: `Income: Received from ${partnerName} for car ${make} ${model} (${registration || 'Unregistered'}) - Payment 1`
+              }
+            });
+          }
+          if (partnerPayment2Mode && partnerPayment2AccountId && partnerPaid2Amount > 0) {
+            await tx.transaction.create({
+              data: {
+                date: purchaseDate,
+                transactionMode: partnerPayment2Mode,
+                type: 'CREDIT', // Money comes IN to the firm
+                amount: partnerPaid2Amount,
+                accountId: partnerPayment2AccountId,
+                category: 'GENERAL',
+                referenceId: vehicle.id,
+                description: `Income: Received from ${partnerName} for car ${make} ${model} (${registration || 'Unregistered'}) - Payment 2`
+              }
+            });
+          }
+        }
+
+          // And since this capital was used to buy the car, it passes through to the seller
+          if (partnerPayment1Mode && partnerPayment1AccountId && partnerPaid1Amount > 0) {
+            await tx.transaction.create({
+              data: {
+                date: purchaseDate,
+                transactionMode: partnerPayment1Mode,
+                type: 'DEBIT', // Money goes OUT to the seller
+                amount: partnerPaid1Amount,
+                accountId: partnerPayment1AccountId,
+                category: 'VEHICLE_PURCHASE',
+                referenceId: vehicle.id,
+                description: `Expense: Purchased car ${make} ${model} (${registration || 'Unregistered'}) - ${partnerName} Payment 1`
+              }
+            });
+          }
+          if (partnerPayment2Mode && partnerPayment2AccountId && partnerPaid2Amount > 0) {
+            await tx.transaction.create({
+              data: {
+                date: purchaseDate,
+                transactionMode: partnerPayment2Mode,
+                type: 'DEBIT', // Money goes OUT to the seller
+                amount: partnerPaid2Amount,
+                accountId: partnerPayment2AccountId,
+                category: 'VEHICLE_PURCHASE',
+                referenceId: vehicle.id,
+                description: `Expense: Purchased car ${make} ${model} (${registration || 'Unregistered'}) - ${partnerName} Payment 2`
+              }
+            });
+          }
+        }
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/rojmel');
+
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to add vehicle:', error);
+    return { success: false, error: error.stack || error.message || 'Failed to add vehicle.' };
+  }
+}
+
+export async function payVehiclePendingBalance(formData) {
+  try {
+    await requireAdmin();
+    const vehicleId = formData.get('vehicleId');
+    const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+    const sourceAccountId = formData.get('sourceAccountId');
+
+    if (!vehicleId || !sourceAccountId || isNaN(amount) || amount <= 0) {
+      throw new Error('Invalid input');
+    }
+
+    const sourceAcc = await prisma.account.findUnique({ where: { id: sourceAccountId } });
+    if (!sourceAcc) throw new Error('Source account not found');
+
+    await prisma.$transaction(async (tx) => {
+      await checkSufficientBalance(tx, sourceAccountId, amount);
+      const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
+      if (!vehicle) throw new Error('Vehicle not found');
+      if (vehicle.status === 'SOLD') {
+        throw new Error('This vehicle has already been marked as SOLD. Cannot process duplicate sale.');
+      }
+      if (Number(vehicle.purchasePendingBalance) < amount) {
+        throw new Error('Payment exceeds pending balance');
+      }
+
+      // Update vehicle pending balance
+      await tx.vehicle.update({
+        where: { id: vehicleId },
+        data: {
+          purchasePendingBalance: Number(vehicle.purchasePendingBalance) - amount
+        }
+      });
+
+      // Record Payment Source
+      const isAgent = sourceAcc.type === 'DSA_AGENT' || sourceAcc.type === 'FINANCIER';
+      
+      await tx.transaction.create({
+        data: {
+          date: new Date(),
+          transactionMode: sourceAcc.type === 'BANK' ? 'BANK' : 'CASH',
+          type: 'DEBIT', // Paying towards pending udhari reduces account balance (Cash/Bank goes down, or Agent balance reduces)
+          amount,
+          accountId: sourceAccountId,
+          category: 'VEHICLE_PURCHASE',
+          referenceId: vehicleId,
+          description: isAgent 
+            ? `Auto-Entry: Paid Pending Udhari for ${vehicle.make} ${vehicle.model} (Paid by ${sourceAcc.name})`
+            : `Auto-Entry: Paid Pending Udhari for ${vehicle.make} ${vehicle.model}`
+        }
+      });
+
+      // If the vehicle was linked to a payable Vendor account, debit that vendor account (We owe them less)
+      if (vehicle.payableAccountId) {
+        await tx.transaction.create({
+          data: {
+            date: new Date(),
+            transactionMode: sourceAcc.type === 'BANK' ? 'BANK' : 'CASH',
+            type: 'DEBIT',
+            amount,
+            accountId: vehicle.payableAccountId,
+            category: 'VEHICLE_PURCHASE',
+            referenceId: vehicleId,
+            description: `Auto-Entry: Received Payment for Udhari on ${vehicle.make} ${vehicle.model}`
+          }
+        });
+      }
+
+      await syncVehicleState(tx, vehicleId);
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/profit');
+    revalidatePath('/rojmel');
+    revalidatePath('/accounts');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to pay pending balance:', error);
+    return { success: false, error: error.message || 'Failed to pay pending balance.' };
+  }
+}
+
+export async function sellVehicle(formData) {
+  try {
+    await requireAdmin();
+    const rawData = {
+      vehicleId: formData.get('vehicleId'),
+      salePrice: formData.get('salePrice'),
+      saleDate: formData.get('saleDate'),
+      customerName: formData.get('customerName'),
+      customerMobile: formData.get('customerMobile'),
+      receivableAccountId: formData.get('receivableAccountId') || null,
+      appliedTokenId: formData.get('appliedTokenId') || null,
+    };
+
+    let parsed;
+    try {
+      parsed = SellVehicleSchema.parse(rawData);
+    } catch (err) {
+      if (err instanceof ZodError) {
+        return { success: false, error: (err.issues || err.errors)?.map(e => e.message).join(', ') || 'Validation failed' };
+      }
+      throw err;
+    }
+
+    const { vehicleId, salePrice, saleDate, customerName, customerMobile, receivableAccountId, appliedTokenId } = parsed;
+
+    // Dynamic Payments
+    const paymentModes = formData.getAll('paymentModes');
+    const paymentAccountIds = formData.getAll('paymentAccountIds');
+    const paymentAmounts = formData.getAll('paymentAmounts');
+    const paymentDates = formData.getAll('paymentDates');
+
+    let totalPaid = 0;
+    const payments = [];
+
+    for (let i = 0; i < paymentModes.length; i++) {
+      const mode = paymentModes[i];
+      const accountId = paymentAccountIds[i];
+      const amount = toDecimal(paymentAmounts[i]).toNumber();
+      const dateStr = paymentDates[i];
+      const date = dateStr ? new Date(dateStr + 'T00:00:00.000Z') : saleDate;
+
+      if (mode && accountId && amount > 0) {
+        totalPaid = math.add(totalPaid, amount);
+        payments.push({ mode, accountId, amount, date });
+      }
+    }
+
+    let appliedToken = null;
+    if (appliedTokenId) {
+      appliedToken = await prisma.vehicleToken.findUnique({ where: { id: appliedTokenId } });
+      if (appliedToken && appliedToken.status === 'ACTIVE') {
+        totalPaid = math.add(totalPaid, appliedToken.amount);
+      }
+    }
+
+    if (totalPaid > salePrice) {
+      return { success: false, error: 'Your payment amount (including applied tokens) cannot be greater than your income amount.' };
+    }
+
+    const pendingReceivable = math.sub(salePrice, totalPaid);
+    let soldVehicleSummary = null;
+    let recAccountSummary = null;
+
+    await prisma.$transaction(async (tx) => {
+      // Get the vehicle with its expenses and partnerships to calculate profit and payouts
+      const vehicle = await tx.vehicle.findUnique({
+        where: { id: vehicleId },
+        include: {
+          expenses: true,
+          partnerships: {
+            include: {
+              partnerAccount: true
+            }
+          },
+          tokens: true
+        }
+      });
+
+      if (!vehicle) throw new Error('Vehicle not found');
+      if (vehicle.status === 'SOLD') throw new Error('This vehicle is already marked as SOLD. Duplicate sale blocked.');
+
+      soldVehicleSummary = {
+        id: vehicle.id,
+        make: vehicle.make,
+        model: vehicle.model,
+        registration: vehicle.registration || 'Unregistered'
+      };
+
+      const totalExpenses = vehicle.expenses.filter(exp => exp.status === 'APPROVED').reduce((sum, exp) => math.add(sum, exp.amount), 0);
+      const legacyExp = toDecimal(vehicle.legacyExpenses).toNumber();
+      const totalCost = math.add(math.add(vehicle.purchasePrice, totalExpenses), legacyExp);
+      const profit = math.sub(salePrice, totalCost);
+
+      let finalReceivableAccountId = receivableAccountId;
+      
+      let newCustomerAccountId = null;
+      // Auto-create Customer Account if direct customer udhari is chosen
+      if (!finalReceivableAccountId && pendingReceivable !== 0) {
+        const newCustomerAccount = await tx.account.create({
+          data: {
+            name: `${customerName || 'Direct Customer'} (Customer)`,
+            type: 'UGHRANI',
+            phone: customerMobile || null,
+            openingBalance: 0
+          }
+        });
+        newCustomerAccountId = newCustomerAccount.id;
+        finalReceivableAccountId = newCustomerAccountId;
+      }
+
+      if (finalReceivableAccountId) {
+        recAccountSummary = await tx.account.findUnique({
+          where: { id: finalReceivableAccountId },
+          select: { id: true, name: true, phone: true, type: true }
+        });
+      }
+
+      await tx.vehicle.update({
+        where: { id: vehicleId },
+        data: {
+          status: 'SOLD',
+          salePrice,
+          saleDate,
+          profit,
+          customerName,
+          customerMobile,
+          salePendingBalance: pendingReceivable,
+          receivableAccountId: (finalReceivableAccountId && pendingReceivable !== 0) ? finalReceivableAccountId : null
+        }
+      });
+
+      // Handle Dynamic Payments
+      for (let i = 0; i < payments.length; i++) {
+        const p = payments[i];
+        await tx.transaction.create({
+          data: {
+            date: p.date,
+            transactionMode: p.mode,
+            type: 'CREDIT',
+            amount: p.amount,
+            accountId: p.accountId,
+            category: 'VEHICLE_SALE',
+            referenceId: vehicleId,
+            description: `Auto-Entry: Sold ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) - Payment ${i + 1}`
+          }
+        });
+      }
+
+      // Handle Pending Receivable / Advance (Customer owes us OR We owe Customer)
+      if (finalReceivableAccountId && pendingReceivable !== 0) {
+        const isInternalAgent = finalReceivableAccountId !== newCustomerAccountId;
+        const receivablePaymentMode = isInternalAgent ? formData.get('receivablePaymentMode') || 'CASH' : 'CASH';
+        
+        const initialPaid = Math.max(0, Number(salePrice) - Number(pendingReceivable));
+        const breakdownNote = `[Total: ₹${Number(salePrice).toLocaleString('en-IN')} | Paid: ₹${initialPaid.toLocaleString('en-IN')} | Need to Pay: ₹${Number(pendingReceivable).toLocaleString('en-IN')}]`;
+        
+        const isLoanAgent = recAccountSummary && ['DSA_AGENT', 'FINANCIER'].includes(recAccountSummary.type);
+        const txType = isLoanAgent
+          ? (pendingReceivable > 0 ? 'CREDIT' : 'DEBIT')
+          : (pendingReceivable > 0 ? 'DEBIT' : 'CREDIT');
+
+        const txDesc = isLoanAgent
+          ? `Auto-Entry: ${pendingReceivable > 0 ? 'Pending Loan Disbursement' : 'Advance Repayment'} from sale of ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) ${breakdownNote}`
+          : `Auto-Entry: ${pendingReceivable > 0 ? 'Pending Receivable' : 'Advance Received'} from sale of ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'}) ${breakdownNote}`;
+
+        await tx.transaction.create({
+          data: {
+            date: saleDate,
+            transactionMode: receivablePaymentMode,
+            type: txType,
+            amount: Math.abs(pendingReceivable),
+            accountId: finalReceivableAccountId,
+            category: 'VEHICLE_SALE',
+            referenceId: vehicleId,
+            description: txDesc
+          }
+        });
+      }
+
+      // Mark Token as Applied
+      if (appliedToken && appliedToken.status === 'ACTIVE') {
+        await tx.vehicleToken.update({
+          where: { id: appliedToken.id },
+          data: { status: 'APPLIED' }
+        });
+      }
+
+      // Automatically Forfeit all OTHER active tokens for this vehicle
+      const activeTokensToForfeit = vehicle.tokens.filter(t => t.status === 'ACTIVE' && t.id !== appliedTokenId);
+      
+      for (const tokenToForfeit of activeTokensToForfeit) {
+        // 1. Update status to FORFEITED
+        await tx.vehicleToken.update({
+          where: { id: tokenToForfeit.id },
+          data: { status: 'FORFEITED' }
+        });
+
+        // 2. Record it as an INCOME Expense (100% firm profit)
+        await tx.expense.create({
+          data: {
+            amount: tokenToForfeit.amount,
+            date: saleDate,
+            description: `Auto-Forfeited Token Income: ${tokenToForfeit.customerName} (Ref: ${vehicle.make} ${vehicle.registration || 'Unregistered'})`,
+            expenseType: 'INCOME',
+            // DO NOT link to vehicleId, so it stays 100% firm profit
+            status: 'APPROVED',
+            requestedAccountId: tokenToForfeit.paymentAccountId,
+            requestedMode: tokenToForfeit.paymentMode,
+            customerName: tokenToForfeit.customerName,
+            customerMobile: tokenToForfeit.customerMobile,
+          }
+        });
+      }
+
+      // Record Profit/Loss Distribution
+
+      // (Removed as per user request: The user prefers to manually log profit payments via the Vehicle Details modal instead of auto-generating them on sale)
+      if (vehicle.partnerships && vehicle.partnerships.length > 0) {
+        // No auto-ledger entries are created here.
+      }
+
+      await syncVehicleState(tx, vehicleId);
+    });
+    revalidatePath('/inventory');
+    revalidatePath('/history');
+    revalidatePath('/dashboard');
+    revalidatePath('/rojmel');
+    revalidatePath('/accounts');
+    return { 
+      success: true,
+      vehicleInfo: soldVehicleSummary,
+      receivableAccount: recAccountSummary,
+      salePrice,
+      downPayment: totalPaid,
+      pendingBalance: pendingReceivable,
+      customerName,
+      customerMobile,
+      saleDate: saleDate.toISOString()
+    };
+  } catch (error) {
+    console.error('Failed to sell vehicle:', error);
+    return { success: false, error: error.message || 'Failed to sell vehicle.' };
+  }
+}
+
+export async function updateVehicleSaleAction(formData) {
+  try {
+    const session = await getSession();
+    if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
+
+    const vehicleId = formData.get('vehicleId');
+    const newSaleDateStr = formData.get('saleDate');
+    const customerName = formData.get('customerName');
+    const customerMobile = formData.get('customerMobile');
+
+    if (!vehicleId || !newSaleDateStr) {
+      return { success: false, error: 'Vehicle ID and Sale Date are required' };
+    }
+
+    const newSaleDate = new Date(newSaleDateStr + 'T00:00:00.000Z');
+
+    await prisma.$transaction(async (tx) => {
+      const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
+      if (!vehicle || vehicle.status !== 'SOLD') {
+        throw new Error('Sold vehicle not found');
+      }
+
+      // Update vehicle sale metadata
+      await tx.vehicle.update({
+        where: { id: vehicleId },
+        data: {
+          saleDate: newSaleDate,
+          ...(customerName !== undefined ? { customerName } : {}),
+          ...(customerMobile !== undefined ? { customerMobile } : {})
+        }
+      });
+
+      // Synchronize all sale transactions to the new sale date
+      await tx.transaction.updateMany({
+        where: {
+          referenceId: vehicleId,
+          category: 'VEHICLE_SALE'
+        },
+        data: { date: newSaleDate }
+      });
+
+      // Synchronize partner share transactions if any
+      await tx.transaction.updateMany({
+        where: {
+          referenceId: vehicleId,
+          category: 'GENERAL',
+          OR: [
+            { description: { startsWith: 'Auto-Entry: Profit Share' } },
+            { description: { startsWith: 'Auto-Entry: Loss Share' } }
+          ]
+        },
+        data: { date: newSaleDate }
+      });
+
+      await syncVehicleState(tx, vehicleId);
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/history');
+    revalidatePath('/profit');
+    revalidatePath('/expenses');
+    revalidatePath('/accounts');
+    revalidatePath('/rojmel');
+    revalidatePath('/dashboard');
+    revalidatePath('/');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to update vehicle sale:', error);
+    return { success: false, error: error.message || 'Failed to update sale details' };
+  }
+}
+
+export async function addRepairExpense(formData) {
+  try {
+    await requireAuth();
+    const vehicleId = formData.get('vehicleId');
+    const amount = Math.round(parseFloat((formData.get('amount') || '0').toString().replace(/,/g, '')) * 100) / 100;
+    const description = formData.get('description')?.toString().trim();
+
+    if (!vehicleId || !description || !Number.isFinite(amount) || amount <= 0) {
+      return { success: false, error: 'Valid vehicle, description, and positive amount are required.' };
+    }
+
+    // Auto-ledger parameters
+    const accountId = formData.get('accountId');
+    const mode = formData.get('mode');
+
+    if (amount > 0 && !accountId) {
+      return { success: false, error: 'Please select a Cash or Bank account for the repair expense.' };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
+      if (!vehicle) throw new Error('Vehicle not found.');
+
+      if (mode && accountId && amount > 0) {
+        await checkSufficientBalance(tx, accountId, amount);
+      }
+      const expense = await tx.expense.create({
+        data: {
+          amount,
+          date: new Date(),
+          description,
+          expenseType: 'CAR_EXPENSE',
+          status: 'APPROVED',
+          requestedAccountId: accountId || null,
+          requestedMode: mode || 'CASH',
+          vehicleId
+        }
+      });
+
+      if (accountId && mode) {
+        await tx.transaction.create({
+          data: {
+            date: new Date(),
+            transactionMode: mode,
+            type: 'DEBIT',
+            amount: amount,
+            accountId: accountId,
+            category: 'EXPENSE',
+            referenceId: expense.id,
+            description: `Auto-Entry (Car Repair): ${description} - ${vehicle.make} ${vehicle.model} (${vehicle.registration || 'Unregistered'})`
+          }
+        });
+      }
+
+      await syncVehicleState(tx, vehicleId);
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/rojmel');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to add expense:', error);
+    return { success: false, error: error.message || 'Failed to add repair expense.' };
+  }
+}
+
+export async function payPartnerPendingInvestment(formData) {
+  try {
+    await requireAdmin();
+    const partnershipId = formData.get('partnershipId');
+    const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+    const targetAccountId = formData.get('targetAccountId'); // The firm's Cash/Bank receiving the money
+
+    if (!partnershipId || !targetAccountId || isNaN(amount) || amount <= 0) {
+      throw new Error('Invalid input');
+    }
+
+    const targetAcc = await prisma.account.findUnique({ where: { id: targetAccountId } });
+    if (!targetAcc) throw new Error('Target receiving account not found');
+
+    await prisma.$transaction(async (tx) => {
+      const partnership = await tx.partnership.findUnique({ 
+        where: { id: partnershipId },
+        include: { vehicle: true, partnerAccount: true }
+      });
+      if (!partnership) throw new Error('Partnership not found');
+      
+      const remainingUnpaid = Number(partnership.investmentAmount) - Number(partnership.paidAmount);
+      if (remainingUnpaid < amount) {
+        throw new Error('Payment exceeds the pending unpaid investment balance');
+      }
+
+      // Update partnership paid amount
+      const newPaidAmount = Number(partnership.paidAmount) + amount;
+      await tx.partnership.update({
+        where: { id: partnershipId },
+        data: {
+          paidAmount: newPaidAmount,
+          isInvestmentPaid: newPaidAmount >= Number(partnership.investmentAmount)
+        }
+      });
+
+      // 1. We also need to credit the Partner's Ledger to reflect they actually gave us more of their share
+      await tx.transaction.create({
+        data: {
+          date: new Date(),
+          transactionMode: 'CASH', // Internal ledger mode
+          type: 'CREDIT', 
+          amount: amount,
+          accountId: partnership.partnerAccountId,
+          category: 'GENERAL',
+          referenceId: partnership.vehicleId,
+          description: `Auto-Entry: Paid Pending Investment Share for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+        }
+      });
+
+      // 2. We credit the Firm's Cash/Bank account to receive the money
+      await tx.transaction.create({
+        data: {
+          date: new Date(),
+          transactionMode: targetAcc.type === 'BANK' ? 'BANK' : 'CASH',
+          type: 'CREDIT', // Money IN
+          amount: amount,
+          accountId: targetAccountId,
+          category: 'GENERAL',
+          referenceId: partnership.vehicleId,
+          description: `Auto-Entry: Received Pending Capital from ${partnership.partnerAccount.name} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+        }
+      });
+
+      // 3. We pass this money directly to the seller ONLY IF seller is still owed money and vehicle is NOT sold
+      const sellerPending = Number(partnership.vehicle.purchasePendingBalance || 0);
+      if (sellerPending > 0 && partnership.vehicle.status !== 'SOLD') {
+        const payToSellerAmt = Math.min(amount, sellerPending);
+        await tx.transaction.create({
+          data: {
+            date: new Date(),
+            transactionMode: targetAcc.type === 'BANK' ? 'BANK' : 'CASH',
+            type: 'DEBIT', // Money OUT to seller
+            amount: payToSellerAmt,
+            accountId: targetAccountId,
+            category: 'VEHICLE_PURCHASE',
+            referenceId: partnership.vehicleId,
+            description: `Auto-Entry: Paid to Seller (from Partner Capital) for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+          }
+        });
+
+        // 4. And since we paid the seller, reduce the pending balance on the car
+        await tx.vehicle.update({
+          where: { id: partnership.vehicleId },
+          data: {
+            purchasePendingBalance: Math.max(0, sellerPending - payToSellerAmt)
+          }
+        });
+      }
+
+      await syncVehicleState(tx, partnership.vehicleId);
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/rojmel');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to pay partner pending investment:', error);
+    return { success: false, error: error.message || 'Failed to process payment.' };
+  }
+}
+
+export async function payPartnerProfit(formData) {
+  try {
+    await requireAdmin();
+    const partnershipId = formData.get('partnershipId');
+    const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+    const sourceAccountId = formData.get('sourceAccountId'); // Firm's Cash/Bank
+    const isFullSettlement = formData.get('isFullSettlement') === 'true';
+
+    if (!partnershipId || !sourceAccountId || isNaN(amount) || amount <= 0) {
+      throw new Error('Invalid input');
+    }
+
+    const sourceAcc = await prisma.account.findUnique({ where: { id: sourceAccountId } });
+    if (!sourceAcc) throw new Error('Source payment account not found');
+
+    await prisma.$transaction(async (tx) => {
+      await checkSufficientBalance(tx, sourceAccountId, amount);
+      const partnership = await tx.partnership.findUnique({ 
+        where: { id: partnershipId },
+        include: { vehicle: true, partnerAccount: true }
+      });
+      if (!partnership) throw new Error('Partnership not found');
+      
+      const descPrefix = isFullSettlement ? 'Paid Full Settlement' : 'Paid Settlement';
+      const descPartner = isFullSettlement ? 'Received Full Settlement' : 'Received Settlement';
+
+      // 1. DEBIT the Partner's Ledger for this settlement installment to reduce what the firm owes them
+      await tx.transaction.create({
+        data: {
+          date: new Date(),
+          transactionMode: sourceAcc.type === 'BANK' ? 'BANK' : 'CASH',
+          type: 'DEBIT',
+          amount: amount,
+          accountId: partnership.partnerAccountId,
+          category: 'GENERAL',
+          referenceId: partnership.vehicleId,
+          description: `Auto-Entry: ${descPartner} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+        }
+      });
+
+      // 2. DEBIT from Firm's Cash/Bank Account (Payout from firm drawer/bank)
+      await tx.transaction.create({
+        data: {
+          date: new Date(),
+          transactionMode: sourceAcc.type === 'BANK' ? 'BANK' : 'CASH',
+          type: 'DEBIT', // Money OUT of firm
+          amount: amount,
+          accountId: sourceAccountId,
+          category: 'GENERAL',
+          referenceId: partnership.vehicleId,
+          description: `Auto-Entry: ${descPrefix} to ${partnership.partnerAccount.name} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+        }
+      });
+
+      await syncVehicleState(tx, partnership.vehicleId);
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/rojmel');
+    revalidatePath('/expenses');
+    revalidatePath('/accounts');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to pay partner profit:', error);
+    return { success: false, error: error.message || 'Failed to pay partner profit.' };
+  }
+}
+
+export async function updateVehicleDocuments(vehicleId, receivedDocsArray) {
+  try {
+    await prisma.vehicle.update({
+      where: { id: vehicleId },
+      data: {
+        receivedDocs: receivedDocsArray
+      }
+    });
+    revalidatePath('/inventory');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to update documents:', error);
+    return { success: false, error: 'Failed to update documents.' };
+  }
+}
+
+
+
+
+export async function editVehicleAdvanced(formData) {
+  try {
+    const session = await getSession();
+    if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
+
+    const vehicleId = formData.get('vehicleId');
+    const make = formData.get('make');
+    const model = formData.get('model');
+    const yearRaw = formData.get('year');
+    const parsedYear = yearRaw !== null && yearRaw !== undefined && yearRaw !== '' ? parseInt(yearRaw.toString(), 10) : null;
+    const year = !isNaN(parsedYear) && parsedYear > 0 ? parsedYear : null;
+    const registration = formData.get('registration') ? formData.get('registration').toString().trim().toUpperCase() : null;
+    
+    // Parse financials
+    const purchasePriceRaw = formData.get('purchasePrice');
+    const legacyExpensesRaw = formData.get('legacyExpenses');
+    const purchasePrice = purchasePriceRaw !== null && purchasePriceRaw !== '' ? Number(purchasePriceRaw.replace(/,/g, '')) : undefined;
+    const legacyExpenses = legacyExpensesRaw !== null && legacyExpensesRaw !== '' ? Number(legacyExpensesRaw.replace(/,/g, '')) : undefined;
+
+    if (purchasePrice !== undefined && (!Number.isFinite(purchasePrice) || purchasePrice <= 0)) {
+      return { success: false, error: 'Purchase price must be a valid positive number' };
+    }
+    if (legacyExpenses !== undefined && (!Number.isFinite(legacyExpenses) || legacyExpenses < 0)) {
+      return { success: false, error: 'Legacy expenses must be zero or positive' };
+    }
+    
+    // Parse Date
+    const purchaseDateRaw = formData.get('purchaseDate');
+    const purchaseDate = purchaseDateRaw ? new Date(purchaseDateRaw) : undefined;
+    if (purchaseDate && Number.isNaN(purchaseDate.getTime())) {
+      return { success: false, error: 'Invalid purchase date' };
+    }
+
+    if (!vehicleId || !make || !model) {
+      return { success: false, error: 'Make and Model are required' };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const existing = await tx.vehicle.findUnique({ 
+        where: { id: vehicleId }
+      });
+      
+      if (!existing) throw new Error('Vehicle not found');
+
+      let dataToUpdate = { make, model, registration, year };
+
+        if (existing.isLegacy) {
+          if (purchasePrice !== undefined) dataToUpdate.purchasePrice = purchasePrice;
+          if (legacyExpenses !== undefined) dataToUpdate.legacyExpenses = legacyExpenses;
+
+          const purchasePendingBalanceRaw = formData.get('purchasePendingBalance');
+          const purchasePendingBalance = purchasePendingBalanceRaw !== null ? Number(purchasePendingBalanceRaw.replace(/,/g, '')) : undefined;
+          const payableAccountId = formData.get('payableAccountId') || null;
+
+          if (purchasePendingBalance !== undefined) {
+             const finalPrice = purchasePrice !== undefined ? purchasePrice : Number(existing.purchasePrice);
+             if (purchasePendingBalance < 0) {
+                 throw new Error("Pending balance cannot be less than zero.");
+             }
+             if (purchasePendingBalance > finalPrice) {
+                 throw new Error(`Critical Error: Pending balance (₹${purchasePendingBalance}) cannot be greater than the total Purchase Price (₹${finalPrice}).`);
+             }
+
+             dataToUpdate.purchasePendingBalance = purchasePendingBalance;
+           dataToUpdate.payableAccountId = payableAccountId;
+
+           const delta = purchasePendingBalance - Number(existing.purchasePendingBalance || 0);
+
+           if (delta !== 0) {
+              const udhariTx = await tx.transaction.findFirst({
+                where: {
+                  referenceId: vehicleId,
+                  category: 'VEHICLE_PURCHASE',
+                  type: 'CREDIT',
+                  transactionMode: 'CASH',
+                  account: {
+                    type: { notIn: ['BANK', 'CASH'] }
+                  }
+                }
+              });
+
+              if (udhariTx) {
+                 const newTxAmount = Number(udhariTx.amount) + delta;
+                 if (newTxAmount > 0) {
+                   await tx.transaction.update({
+                     where: { id: udhariTx.id },
+                     data: { amount: newTxAmount, accountId: payableAccountId || udhariTx.accountId }
+                   });
+                 } else {
+                   await tx.transaction.delete({ where: { id: udhariTx.id } });
+                 }
+              } else if (purchasePendingBalance > 0 && payableAccountId) {
+                 const payAcc = await tx.account.findUnique({ where: { id: payableAccountId } });
+                 if (payAcc && payAcc.type !== 'BANK' && payAcc.type !== 'CASH') {
+                   await tx.transaction.create({
+                     data: {
+                       date: existing.purchaseDate || existing.createdAt,
+                       transactionMode: 'CASH',
+                       type: 'CREDIT',
+                       amount: purchasePendingBalance,
+                       accountId: payableAccountId,
+                       category: 'VEHICLE_PURCHASE',
+                       referenceId: vehicleId,
+                       description: `Auto-Entry: Legacy Pending Udhari for ${make} ${model} (${registration || 'Unregistered'})`
+                     }
+                   });
+                 }
+              }
+           } else if (payableAccountId !== existing.payableAccountId && payableAccountId) {
+              const payAcc = await tx.account.findUnique({ where: { id: payableAccountId } });
+              if (payAcc && payAcc.type !== 'BANK' && payAcc.type !== 'CASH') {
+                const udhariTx = await tx.transaction.findFirst({
+                  where: {
+                    referenceId: vehicleId,
+                    category: 'VEHICLE_PURCHASE',
+                    type: 'CREDIT',
+                    transactionMode: 'CASH',
+                    account: {
+                      type: { notIn: ['BANK', 'CASH'] }
+                    }
+                  }
+                });
+                if (udhariTx) {
+                   await tx.transaction.update({
+                     where: { id: udhariTx.id },
+                     data: { accountId: payableAccountId }
+                   });
+                }
+              }
+           }
+        }
+      } else {
+        // NON-LEGACY: Handle Date and Price adjustments perfectly!
+        if (purchaseDate && purchaseDate.getTime() !== existing.purchaseDate.getTime()) {
+          dataToUpdate.purchaseDate = purchaseDate;
+          // Sync ONLY purchase transactions (never overwrite VEHICLE_SALE Payment 1/2 dates!)
+          await tx.transaction.updateMany({
+            where: { 
+              referenceId: vehicleId,
+              category: 'VEHICLE_PURCHASE'
+            },
+            data: { date: purchaseDate }
+          });
+        }
+
+        if (purchasePrice !== undefined && purchasePrice !== Number(existing.purchasePrice)) {
+          const delta = purchasePrice - Number(existing.purchasePrice);
+          const newPending = Number(existing.purchasePendingBalance) + delta;
+          
+          if (newPending < 0) {
+            throw new Error('New price is too low, it conflicts with already paid amounts.');
+          }
+          
+          dataToUpdate.purchasePrice = purchasePrice;
+          dataToUpdate.purchasePendingBalance = newPending;
+
+          // Find the authentic Udhari transaction (must NEVER be a BANK or CASH account)
+          const udhariTx = await tx.transaction.findFirst({
+            where: {
+              referenceId: vehicleId,
+              category: 'VEHICLE_PURCHASE',
+              type: 'CREDIT',
+              transactionMode: 'CASH',
+              account: {
+                type: { notIn: ['BANK', 'CASH'] }
+              }
+            }
+          });
+
+          if (udhariTx) {
+            const newTxAmount = Number(udhariTx.amount) + delta;
+            if (newTxAmount > 0) {
+              await tx.transaction.update({
+                where: { id: udhariTx.id },
+                data: { amount: newTxAmount }
+              });
+            } else {
+              // If new pending is 0, delete the udhari transaction
+              await tx.transaction.delete({ where: { id: udhariTx.id } });
+            }
+          } else if (delta > 0 && existing.payableAccountId) {
+            // Only create an Udhari transaction if there is a valid non-Bank, non-Cash payable account
+            const payAcc = await tx.account.findUnique({ where: { id: existing.payableAccountId } });
+            if (payAcc && payAcc.type !== 'BANK' && payAcc.type !== 'CASH') {
+              await tx.transaction.create({
+                data: {
+                  date: purchaseDate || existing.purchaseDate,
+                  transactionMode: 'CASH',
+                  type: 'CREDIT',
+                  amount: delta,
+                  accountId: existing.payableAccountId,
+                  category: 'VEHICLE_PURCHASE',
+                  referenceId: vehicleId,
+                  description: `Auto-Entry: Pending Udhari for ${make} ${model} (${registration || 'Unregistered'})`
+                }
+              });
+            }
+          }
+          // If there is no authentic seller account, pending balance is tracked directly on the vehicle record (dataToUpdate.purchasePendingBalance).
+          // We NEVER attach pending udhari to bank or cash accounts!
+        }
+      }
+
+      // Handle Partnership Edits
+      const partnershipCount = Number(formData.get('partnershipCount') || 0);
+      for (let i = 0; i < partnershipCount; i++) {
+        const pId = formData.get(`partnerId_${i}`);
+        if (!pId) continue;
+        
+        const pAccountId = formData.get(`partnerAccountId_${i}`);
+        const pInvestment = Number((formData.get(`partnerInvestment_${i}`) || '0').replace(/,/g, ''));
+        const pProfit = Number((formData.get(`partnerProfitShare_${i}`) || '0').replace(/,/g, ''));
+
+        if (existing.isLegacy) {
+          await tx.partnership.update({
+            where: { id: pId },
+            data: {
+              partnerAccountId: pAccountId,
+              investmentAmount: pInvestment,
+              paidAmount: pInvestment,
+              profitSharePercentage: pProfit
+            }
+          });
+        } else {
+          // Non-Legacy Partnership Edit
+          const oldP = await tx.partnership.findUnique({ where: { id: pId }, include: { partnerAccount: true } });
+          if (!oldP) continue;
+          
+          let updatedData = {
+            partnerAccountId: pAccountId,
+            profitSharePercentage: pProfit
+          };
+          
+          if (pInvestment !== Number(oldP.investmentAmount)) {
+            const diff = pInvestment - Number(oldP.investmentAmount);
+            updatedData.investmentAmount = pInvestment;
+            updatedData.paidAmount = Math.max(0, Number(oldP.paidAmount) + diff);
+            updatedData.isInvestmentPaid = updatedData.paidAmount >= pInvestment;
+
+            const pTx = await tx.transaction.findFirst({
+              where: {
+                referenceId: vehicleId,
+                accountId: oldP.partnerAccountId,
+                category: 'GENERAL',
+                description: { contains: 'Partnership Capital Investment' }
+              }
+            });
+            if (pTx) {
+              await tx.transaction.update({
+                where: { id: pTx.id },
+                data: { 
+                  amount: Math.max(0, Number(pTx.amount) + diff),
+                  accountId: pAccountId
+                }
+              });
+            }
+            
+            const firmTx = await tx.transaction.findFirst({
+              where: {
+                referenceId: vehicleId,
+                category: 'GENERAL',
+                AND: [
+                  { description: { contains: 'Income: Received from' } },
+                  ...(oldP.partnerAccount?.name ? [{ description: { contains: oldP.partnerAccount.name } }] : [])
+                ]
+              }
+            });
+            if (firmTx) {
+              await tx.transaction.update({
+                where: { id: firmTx.id },
+                data: { amount: Math.max(0, Number(firmTx.amount) + diff) }
+              });
+            }
+          } else if (pAccountId !== oldP.partnerAccountId) {
+            const pTx = await tx.transaction.findFirst({
+              where: {
+                referenceId: vehicleId,
+                accountId: oldP.partnerAccountId,
+                category: 'GENERAL',
+                description: { contains: 'Partnership Capital Investment' }
+              }
+            });
+            if (pTx) {
+              await tx.transaction.update({
+                where: { id: pTx.id },
+                data: { accountId: pAccountId }
+              });
+            }
+          }
+          
+          await tx.partnership.update({
+            where: { id: pId },
+            data: updatedData
+          });
+        }
+      }
+
+      // Handle NEW Partnerships added during Edit
+      const newPartnershipCount = Number(formData.get('newPartnershipCount') || 0);
+      for (let j = 0; j < newPartnershipCount; j++) {
+          const pAccountId = formData.get(`newPartnerAccountId_${j}`);
+          const pInvestment = Number((formData.get(`newPartnerInvestment_${j}`) || '0').replace(/,/g, ''));
+          const pProfit = Number((formData.get(`newPartnerProfitShare_${j}`) || '0').replace(/,/g, ''));
+
+          if (!pAccountId || pInvestment <= 0) continue;
+          
+          await tx.partnership.create({
+              data: {
+                  vehicleId,
+                  partnerAccountId: pAccountId,
+                  investmentAmount: pInvestment,
+                  profitSharePercentage: pProfit,
+                  investmentMode: 'PENDING',
+                  isInvestmentPaid: existing.isLegacy ? true : false,
+                  paidAmount: existing.isLegacy ? pInvestment : 0
+              }
+          });
+      }
+
+      await tx.vehicle.update({
+        where: { id: vehicleId },
+        data: dataToUpdate
+      });
+
+      await syncVehicleState(tx, vehicleId);
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/history');
+    revalidatePath('/profit');
+    revalidatePath('/accounts');
+    revalidatePath('/dashboard');
+    revalidatePath('/rojmel');
+    return { success: true };
+  } catch (err) {
+    console.error('editVehicleAdvanced error:', err);
+    if (err.code === 'P2002') return { success: false, error: 'Registration number already exists' };
+    return { success: false, error: err.message || 'Failed to edit vehicle' };
+  }
+}
+
+
+export async function deleteVehicleAction(input) {
+  try {
+    const session = await getSession();
+    if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
+
+    const vehicleId = typeof input === 'string'
+      ? input
+      : (typeof input?.get === 'function' ? input.get('vehicleId') : input?.vehicleId);
+
+    if (!vehicleId) return { success: false, error: 'Vehicle ID is required' };
+
+    await prisma.$transaction(async (tx) => {
+      const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
+
+      // Find all linked expenses to delete their specific transactions
+      const expenses = await tx.expense.findMany({
+        where: { vehicleId }
+      });
+      const expenseIds = expenses.map(e => e.id);
+
+      // Find all linked tokens to delete their specific transactions
+      const tokens = await tx.vehicleToken.findMany({
+        where: { vehicleId }
+      });
+      const tokenIds = tokens.map(t => t.id);
+
+      // Delete all linked transactions (purchase, sale, tokens, partnerships, AND expenses)
+      const refIds = [vehicleId, ...expenseIds, ...tokenIds];
+      await tx.transaction.deleteMany({
+        where: { 
+          referenceId: { in: refIds }
+        }
+      });
+
+      // Clean up orphan share transactions that missed referenceId (scoped by registration when available)
+      if (vehicle) {
+        await tx.transaction.deleteMany({
+          where: {
+            referenceId: null,
+            AND: [
+              { OR: [{ description: { startsWith: 'Auto-Entry: Profit Share' } }, { description: { startsWith: 'Auto-Entry: Loss Share' } }] },
+              { description: { contains: `for ${vehicle.make} ${vehicle.model}` } },
+              ...(vehicle.registration ? [{ description: { contains: vehicle.registration } }] : [])
+            ]
+          }
+        });
+      }
+
+      // Delete all linked tokens
+      await tx.vehicleToken.deleteMany({
+        where: { vehicleId }
+      });
+
+      // Delete all linked expenses
+      await tx.expense.deleteMany({
+        where: { vehicleId }
+      });
+
+      // Delete all linked partnerships
+      await tx.partnership.deleteMany({
+        where: { vehicleId }
+      });
+
+      // Delete the vehicle itself
+      await tx.vehicle.delete({
+        where: { id: vehicleId }
+      });
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/history');
+    revalidatePath('/profit');
+    revalidatePath('/rojmel');
+    revalidatePath('/accounts');
+    revalidatePath('/dashboard');
+    revalidatePath('/expenses');
+    return { success: true };
+  } catch (err) {
+    console.error('deleteVehicleAction error:', err);
+    return { success: false, error: err.message || 'Failed to delete vehicle' };
+  }
+}
+
+export async function markPartnershipFullySettled(formData) {
+  try {
+    await requireAdmin();
+    const partnershipId = typeof formData === 'string' ? formData : formData.get('partnershipId');
+    if (!partnershipId) throw new Error('Partnership ID required');
+
+    await prisma.$transaction(async (tx) => {
+      const partnership = await tx.partnership.findUnique({
+        where: { id: partnershipId },
+        include: { vehicle: true, partnerAccount: true }
+      });
+      if (!partnership) throw new Error('Partnership not found');
+
+      const existingPayouts = await tx.transaction.findMany({
+        where: {
+          referenceId: partnership.vehicleId,
+          category: 'GENERAL',
+          type: 'DEBIT',
+          OR: [
+            { description: { contains: 'Paid Settlement' } },
+            { description: { contains: 'Paid Full Settlement' } },
+            { description: { contains: 'Settlement' } }
+          ]
+        },
+        orderBy: { date: 'asc' }
+      });
+
+      const partnerPayouts = existingPayouts.filter(t => 
+        partnership.partnerAccount?.name ? t.description.includes(partnership.partnerAccount.name) : true
+      );
+
+      if (partnerPayouts.length > 0) {
+        const lastTx = partnerPayouts[partnerPayouts.length - 1];
+        if (!lastTx.description.includes('Paid Full Settlement')) {
+          await tx.transaction.update({
+            where: { id: lastTx.id },
+            data: {
+              description: lastTx.description.replace('Paid Settlement', 'Paid Full Settlement')
+            }
+          });
+        }
+      } else {
+        await tx.transaction.create({
+          data: {
+            date: new Date(),
+            transactionMode: 'CASH',
+            type: 'DEBIT',
+            amount: 0,
+            accountId: partnership.partnerAccountId,
+            category: 'GENERAL',
+            referenceId: partnership.vehicleId,
+            description: `Auto-Entry: Paid Full Settlement to ${partnership.partnerAccount.name} for ${partnership.vehicle.make} ${partnership.vehicle.model}`
+          }
+        });
+      }
+
+      await syncVehicleState(tx, partnership.vehicleId);
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/profit');
+    revalidatePath('/rojmel');
+    revalidatePath('/accounts');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to mark partnership settled:', error);
+    return { success: false, error: error.message || 'Failed to mark settled' };
+  }
+}

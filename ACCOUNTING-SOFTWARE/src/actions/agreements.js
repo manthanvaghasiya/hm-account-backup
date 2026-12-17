@@ -254,6 +254,11 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
       return { success: false, error: 'Invalid agreement or uploaded file key.' };
     }
 
+    const existingBefore = await prisma.vehicleAgreement.findUnique({
+      where: { id: agreementId },
+      select: { status: true },
+    });
+
     const updated = await prisma.vehicleAgreement.update({
       where: { id: agreementId },
       data: {
@@ -262,7 +267,46 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
         status: 'OFFLINE_SIGNED',
         signedAt: new Date(),
       },
+      include: { vehicle: true, token: true },
     });
+
+    if (
+      updated.signerMobile &&
+      updated.vehicle &&
+      existingBefore &&
+      !['COMPLETED', 'OFFLINE_SIGNED'].includes(existingBefore.status)
+    ) {
+      const vehicleLabel = `${updated.vehicle.make} ${updated.vehicle.model}${
+        updated.vehicle.registration ? ` (${updated.vehicle.registration})` : ''
+      }`;
+      const msg =
+        updated.agreementType === 'BOOKING_TOKEN'
+          ? buildBookingTokenMessage({
+              customerName: updated.signerName,
+              vehicleLabel,
+              tokenAmount: updated.token?.amount || updated.dealAmount,
+              agreedSalePrice: updated.token?.agreedSalePrice,
+            })
+          : updated.agreementType === 'PURCHASE'
+          ? buildPurchaseMessage({
+              sellerName: updated.signerName,
+              vehicleLabel,
+              purchasePrice: updated.dealAmount,
+            })
+          : buildSaleMessage({
+              customerName: updated.signerName,
+              vehicleLabel,
+              salePrice: updated.dealAmount,
+              pendingBalance: updated.vehicle.salePendingBalance,
+            });
+      await sendDealNotification({
+        channel: 'SMS',
+        eventType: updated.agreementType,
+        mobile: updated.signerMobile,
+        message: msg,
+        referenceId: updated.id,
+      }).catch(() => {});
+    }
 
     revalidatePath('/inventory');
     return {

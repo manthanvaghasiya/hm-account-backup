@@ -9,6 +9,7 @@ import { requireAdmin, requireAuth } from '@/lib/authGuard';
 import { ZodError } from 'zod';
 import { AddVehicleSchema, SellVehicleSchema } from '@/lib/validations';
 import { toDecimal, math } from '@/lib/math';
+import { sendDealNotification, buildPurchaseMessage, buildSaleMessage } from '@/lib/messaging';
 
 function safeParseJsonArray(raw) {
   if (!raw) return [];
@@ -592,6 +593,18 @@ export async function addVehicle(formData) {
     revalidatePath('/inventory');
     revalidatePath('/rojmel');
 
+    // Non-blocking SMS confirmation for Dealer/Legacy purchases (Customer deals trigger after e-Sign to avoid duplicates)
+    if (sellerMobile && (purchasePartyType === 'DEALER' || isLegacy)) {
+      const vehicleLabel = `${make} ${model}${registration ? ` (${registration})` : ''}`;
+      sendDealNotification({
+        channel: 'SMS',
+        eventType: 'PURCHASE',
+        mobile: sellerMobile,
+        message: buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice }),
+        referenceId: createdVehicleId,
+      }).catch(() => {});
+    }
+
     return {
       success: true,
       vehicle: {
@@ -942,11 +955,30 @@ export async function sellVehicle(formData) {
       await syncVehicleState(tx, vehicleId);
     });
     revalidatePath('/inventory');
-    revalidatePath('/insurance');
     revalidatePath('/history');
     revalidatePath('/dashboard');
     revalidatePath('/rojmel');
     revalidatePath('/accounts');
+
+    // Non-blocking SMS confirmation for Dealer sales (Customer deals trigger after e-Sign to avoid duplicates)
+    if (customerMobile && salePartyType === 'DEALER') {
+      const vehicleLabel = `${soldVehicleSummary.make} ${soldVehicleSummary.model}${
+        soldVehicleSummary.registration ? ` (${soldVehicleSummary.registration})` : ''
+      }`;
+      sendDealNotification({
+        channel: 'SMS',
+        eventType: 'SALE',
+        mobile: customerMobile,
+        message: buildSaleMessage({
+          customerName,
+          vehicleLabel,
+          salePrice,
+          pendingBalance: pendingReceivable,
+        }),
+        referenceId: vehicleId,
+      }).catch(() => {});
+    }
+
     return { 
       success: true,
       vehicleInfo: soldVehicleSummary,

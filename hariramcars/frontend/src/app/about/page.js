@@ -58,35 +58,20 @@ export default function AboutPage() {
 
   return (
     <div className="bg-[#f4f4f8] dark:bg-transparent min-h-screen pb-0 relative transition-colors duration-500 w-full flex flex-col" style={{ paddingTop: 0 }}>
-      {/* Light Mode: Massive Unified Verified Background */}
+      {/* Light Mode: Verified Background (Simplified on Mobile) */}
       <div className="fixed inset-0 dark:hidden pointer-events-none z-0">
-        <div className="absolute inset-0 bg-gradient-to-b from-[#f4f4f8] via-white to-[#f4f4f8] opacity-80"></div>
-        <div className="absolute inset-0 opacity-[0.03] blueprint-grid"></div>
-        
-        {/* Sweeping Showroom Lights */}
-        <div className="absolute top-[10%] -left-[20%] w-[140%] h-[400px] bg-gradient-to-r from-transparent via-white/80 to-transparent rotate-[35deg] transform-gpu blur-[20px] shadow-[0_0_120px_rgba(255,255,255,0.8)] opacity-90"></div>
-        <div className="absolute top-[60%] -right-[30%] w-[160%] h-[300px] bg-gradient-to-r from-transparent via-white/60 to-transparent -rotate-[15deg] transform-gpu blur-[30px] opacity-70"></div>
-
-        {/* Majestic Glow Orbs */}
-        <div className="absolute top-[5%] right-[10%] w-[600px] h-[600px] bg-purple-200/30 rounded-full blur-[140px] mix-blend-multiply animate-pulse-ring"></div>
-        <div className="absolute bottom-[20%] left-[10%] w-[800px] h-[800px] bg-pink-100/40 rounded-full blur-[150px] mix-blend-multiply animate-float-card"></div>
+        <div className="absolute inset-0 bg-gradient-to-b from-[#f4f4f8] via-white to-[#f4f4f8] opacity-90"></div>
+        <div className="hidden md:block absolute inset-0 opacity-[0.03] blueprint-grid"></div>
+        <div className="hidden md:block absolute top-[10%] -left-[20%] w-[140%] h-[400px] bg-gradient-to-r from-transparent via-white/80 to-transparent rotate-[35deg] transform-gpu blur-[20px] opacity-90"></div>
+        <div className="hidden md:block absolute top-[5%] right-[10%] w-[500px] h-[500px] bg-purple-200/30 rounded-full blur-[120px] mix-blend-multiply"></div>
+        <div className="hidden md:block absolute bottom-[20%] left-[10%] w-[600px] h-[600px] bg-pink-100/40 rounded-full blur-[130px] mix-blend-multiply"></div>
       </div>
 
-      {/* Dark Mode: Massive Unified Verified Background */}
-      <div className="hidden dark:block fixed inset-0 pointer-events-none z-0">
-        {/* Deep Space Base */}
-        <div className="absolute inset-0 bg-[#0a0a12]"></div>
-        
-        {/* Neon Blueprint Grid */}
-        <div className="absolute inset-0 opacity-[0.05] blueprint-grid"></div>
-        
-        {/* Sweeping Showroom Lights (Dark) */}
-        <div className="absolute top-[10%] -left-[20%] w-[140%] h-[400px] bg-gradient-to-r from-transparent via-purple-600/10 to-transparent rotate-[35deg] transform-gpu blur-[30px] shadow-[0_0_120px_rgba(168,85,247,0.15)] z-0"></div>
-        <div className="absolute top-[60%] -right-[30%] w-[160%] h-[300px] bg-gradient-to-r from-transparent via-blue-600/10 to-transparent -rotate-[15deg] transform-gpu blur-[40px] z-0"></div>
-
-        {/* Majestic Glow Orbs */}
-        <div className="absolute top-[5%] right-[10%] w-[600px] h-[600px] bg-purple-600/10 rounded-full blur-[140px] mix-blend-screen animate-pulse-ring"></div>
-        <div className="absolute bottom-[20%] left-[10%] w-[800px] h-[800px] bg-blue-600/10 rounded-full blur-[150px] mix-blend-screen animate-float-card"></div>
+      {/* Dark Mode: Verified Background (Simplified on Mobile) */}
+      <div className="hidden dark:block fixed inset-0 pointer-events-none z-0 bg-[#0a0a12]">
+        <div className="hidden md:block absolute inset-0 opacity-[0.05] blueprint-grid"></div>
+        <div className="hidden md:block absolute top-[5%] right-[10%] w-[500px] h-[500px] bg-purple-600/10 rounded-full blur-[120px] mix-blend-screen"></div>
+        <div className="hidden md:block absolute bottom-[20%] left-[10%] w-[600px] h-[600px] bg-blue-600/10 rounded-full blur-[130px] mix-blend-screen"></div>
       </div>
 
       {/* ═══ THE WALL OF TRUST — HERO ═══ */}
@@ -99,8 +84,8 @@ export default function AboutPage() {
 
       {/* OUR STORY — VERIFIED EDITORIAL REDESIGN */}
       <section className="relative pt-28 pb-12 overflow-hidden transition-colors duration-500 z-10 dark:bg-[#0a0a12]">
-        {/* Decorative background */}
-        <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+        {/* Decorative background (Desktop only) */}
+        <div className="hidden md:block absolute inset-0 pointer-events-none" aria-hidden="true">
           <div className="absolute top-20 right-0 w-[500px] h-[500px] bg-purple-600/[0.03] dark:bg-purple-600/[0.05] rounded-full blur-[120px]" />
           <div className="absolute bottom-20 left-0 w-[400px] h-[400px] bg-purple-600/[0.02] dark:bg-purple-600/[0.03] rounded-full blur-[100px]" />
         </div>
@@ -224,8 +209,8 @@ export default function AboutPage() {
 
       {/* MISSION & VISION — VERIFIED REDESIGN */}
       <section className="relative pt-12 pb-28 overflow-hidden transition-colors duration-500 z-10 dark:bg-[#0a0a12]">
-        {/* Decorative background */}
-        <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+        {/* Decorative background (Desktop only) */}
+        <div className="hidden md:block absolute inset-0 pointer-events-none" aria-hidden="true">
           {/* Large faint "01 02" watermark numbers */}
           <div className="absolute top-1/2 left-0 -translate-y-1/2 font-['Outfit'] font-black text-[280px] leading-none text-gray-100 dark:text-white/[0.02] select-none tracking-tighter" style={{ transform: 'translateY(-50%) translateX(-15%)' }}>01</div>
           <div className="absolute top-1/2 right-0 -translate-y-1/2 font-['Outfit'] font-black text-[280px] leading-none text-gray-100 dark:text-white/[0.02] select-none tracking-tighter" style={{ transform: 'translateY(-50%) translateX(15%)' }}>02</div>
@@ -243,8 +228,8 @@ export default function AboutPage() {
             <h2 className="font-['Outfit'] font-bold text-[42px] text-black dark:text-white leading-tight transition-colors">
               Built on Two <span className="bg-gradient-to-r from-purple-600 to-pink-500 dark:from-purple-400 dark:to-pink-400 bg-clip-text text-transparent">Promises</span>
             </h2>
-            <p className="font-['Inter'] text-gray-500 dark:text-[#6b6b80] text-[15px] mt-4 max-w-lg mx-auto transition-colors">
-              Every decision we make comes back to these two commitments — they&apos;re not just words on a wall, they&apos;re how we operate.
+            <p className="font-['Inter'] text-gray-500 dark:text-[#6b6b80] text-[15px] mt-3 max-w-lg mx-auto transition-colors">
+              Two clear commitments guiding every car deal in Surat.
             </p>
           </div>
 
@@ -563,8 +548,8 @@ export default function AboutPage() {
                 Why Customers <span className="bg-gradient-to-r from-purple-600 to-pink-500 dark:from-purple-400 dark:to-pink-400 bg-clip-text text-transparent">Keep Coming Back</span>
               </h2>
             </div>
-            <p className="font-['Inter'] text-gray-500 dark:text-[#6b6b80] text-[15px] max-w-sm leading-7 transition-colors">
-              Three pillars that define every transaction at Hariram Motors. No compromises, no exceptions.
+            <p className="font-['Inter'] text-gray-500 dark:text-[#6b6b80] text-[15px] max-w-sm leading-6 transition-colors">
+              Three core pillars on every transaction—zero compromises.
             </p>
           </div>
 
@@ -597,8 +582,8 @@ export default function AboutPage() {
                     Verified Stock Only
                   </h3>
                   <div className="w-10 h-[2px] bg-gradient-to-r from-purple-500 to-transparent mb-4" />
-                  <p className="font-['Inter'] text-[14px] text-gray-600 dark:text-[#a0a0b8] leading-7 transition-colors">
-                    Every car is rigorously inspected on mechanical and cosmetic parameters before listing. Non-accidental guarantee on every vehicle we sell.
+                  <p className="font-['Inter'] text-[14px] text-gray-600 dark:text-[#a0a0b8] leading-6 transition-colors">
+                    150-point mechanical &amp; structural check with a 100% non-accidental guarantee.
                   </p>
 
                   {/* Bottom decorative tag */}
@@ -629,8 +614,8 @@ export default function AboutPage() {
                     Honest Pricing
                   </h3>
                   <div className="w-10 h-[2px] bg-gradient-to-r from-purple-500 to-transparent mb-4" />
-                  <p className="font-['Inter'] text-[14px] text-gray-600 dark:text-[#a0a0b8] leading-7 transition-colors">
-                    No hidden charges, no last-minute surprises. The price you see is the price you pay. Complete transparency is our standard, not an exception.
+                  <p className="font-['Inter'] text-[14px] text-gray-600 dark:text-[#a0a0b8] leading-6 transition-colors">
+                    Clear upfront quotes with zero hidden charges or surprise brokerage fees.
                   </p>
 
                   <div className="mt-6 pt-5 border-t border-gray-100 dark:border-white/[0.06] transition-colors">
@@ -660,8 +645,8 @@ export default function AboutPage() {
                     Full Paperwork
                   </h3>
                   <div className="w-10 h-[2px] bg-gradient-to-r from-purple-500 to-transparent mb-4" />
-                  <p className="font-['Inter'] text-[14px] text-gray-600 dark:text-[#a0a0b8] leading-7 transition-colors">
-                    We handle the RC transfer, NOC, insurance, and every bit of documentation so you can focus on what matters — driving your new car.
+                  <p className="font-['Inter'] text-[14px] text-gray-600 dark:text-[#a0a0b8] leading-6 transition-colors">
+                    In-house RC transfer, NOC, loan closure &amp; motor insurance under one roof.
                   </p>
 
                   <div className="mt-6 pt-5 border-t border-gray-100 dark:border-white/[0.06] transition-colors">
@@ -756,8 +741,8 @@ export default function AboutPage() {
             <h2 className="font-['Outfit'] font-bold text-[42px] text-black dark:text-white leading-tight">
               Frequently Asked <span className="bg-gradient-to-r from-purple-600 to-pink-500 dark:from-purple-400 dark:to-pink-400 bg-clip-text text-transparent">Questions</span>
             </h2>
-            <p className="text-gray-500 dark:text-[#a0a0b8] mt-5 font-['Inter'] text-[16px] max-w-xl mx-auto">
-              Everything you need to know about buying, selling, or financing a pre-owned car with Hariram Motors.
+            <p className="text-gray-500 dark:text-[#a0a0b8] mt-3 font-['Inter'] text-[15px] max-w-xl mx-auto">
+              Quick answers on buying, selling, and loans at Hariram Motors.
             </p>
           </div>
           

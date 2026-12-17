@@ -1,71 +1,12 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# env files (can opt-in for committing if needed)
-.env*
-
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
-
-/src/generated/prisma
-
-# Custom IDE and debug scripts
-.agents/
-.claude/
-.windsurf/
-skills-lock.json
+# Root safety ignores for monorepo backup
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+dist/
+out/
+coverage/
 *.log
-*.md
-!README.md
-!AGENTS.md
-!SKILL.md
-check_db.js
-delete-pg.js
-link-users.js
-link-rahul.js
-read-tx.js
-read-user.js
-test_add.js
-debug_add.js
-delete-rahul-cjs.js
-delete-rahul-upad.js
-fix-partner-tx.js
-/backups/
-backup_db.mjs
-restore_db.mjs
-inspect_db.mjs
-execute_clean_slate.mjs
-/scratch/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,131 @@
+import { NextResponse } from 'next/server';
+import { getSession } from '@/lib/session';
+import {
+  buildVehicleDocKey,
+  uploadFileToR2,
+  deleteFileFromR2,
+  isSafeDocumentKey,
+} from '@/lib/r2Storage';
+
+const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
+
+const ALLOWED_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'application/pdf',
+]);
+
+export async function POST(request) {
+  try {
+    const session = await getSession();
+    if (!session || session.role !== 'ADMIN') {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Admin access required.' },
+        { status: 401 }
+      );
+    }
+
+    const formData = await request.formData();
+    const file = formData.get('file');
+    const vehicleId = formData.get('vehicleId')?.toString().trim() || '';
+    const docType = formData.get('docType')?.toString().trim() || 'Document';
+
+    if (!file || typeof file === 'string') {
+      return NextResponse.json(
+        { success: false, error: 'No file provided.' },
+        { status: 400 }
+      );
+    }
+
+    if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
+      return NextResponse.json(
+        { success: false, error: 'File size must be between 1 byte and 15 MB.' },
+        { status: 400 }
+      );
+    }
+
+    const mimeType = (file.type || '').toLowerCase();
+    if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Unsupported file type. Upload JPG, PNG, WebP, HEIC, or PDF.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    const key = buildVehicleDocKey({
+      vehicleId: vehicleId || null,
+      docType,
+      originalName: file.name,
+      mimeType,
+    });
+
+    await uploadFileToR2({
+      buffer,
+      key,
+      contentType: mimeType,
+      metadata: {
+        doctype: docType.replace(/[^\w\s-]/g, ''),
+        uploadedby: session.username || session.userId || 'admin',
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      document: {
+        docType,
+        fileKey: key,
+        fileName: file.name || 'document',
+        mimeType,
+        size: file.size,
+        uploadedAt: new Date().toISOString(),
+        viewUrl: `/api/uploads/file?key=${encodeURIComponent(key)}`,
+      },
+    });
+  } catch (error) {
+    console.error('Upload error:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to upload document.' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request) {
+  try {
+    const session = await getSession();
+    if (!session || session.role !== 'ADMIN') {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Admin access required.' },
+        { status: 401 }
+      );
+    }
+
+    const { searchParams } = new URL(request.url);
+    const key = searchParams.get('key');
+
+    if (!key || !isSafeDocumentKey(key)) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid document key.' },
+        { status: 400 }
+      );
+    }
+
+    await deleteFileFromR2(key);
+    return NextResponse.json({ success: true, key });
+  } catch (error) {
+    console.error('Delete upload error:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to delete document.' },
+      { status: 500 }
+    );
+  }
+}

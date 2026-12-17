@@ -1,0 +1,42 @@
+{
+  "name": "hariram-motors-api",
+  "version": "1.0.0",
+  "description": "Backend API for Hariram Motors dealership platform",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "seed": "node seed.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1139.0",
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "axios": "^1.19.0",
+    "bcryptjs": "^3.0.2",
+    "compression": "^1.7.5",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-mongo-sanitize": "^2.2.0",
+    "express-rate-limit": "^7.5.0",
+    "express-validator": "^7.3.2",
+    "fluent-ffmpeg": "^2.1.3",
+    "form-data": "^4.0.6",
+    "heic-convert": "^2.1.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "memory-cache": "^0.2.0",
+    "mongoose": "^8.9.5",
+    "morgan": "^1.11.0",
+    "multer": "^1.4.5-lts.1",
+    "sharp": "^0.35.3",
+    "slugify": "^1.6.6",
+    "web-push": "^3.6.7",
+    "xss": "^1.0.15"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}

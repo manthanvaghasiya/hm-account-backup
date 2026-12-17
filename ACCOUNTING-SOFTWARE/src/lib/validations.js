@@ -56,30 +56,23 @@ export const AddVehicleSchema = z.object({
   }, ZDecimal),
 });
 
-const ZRequiredPhone = z.preprocess((val) => {
-  if (typeof val === 'string') {
-    return val.replace(/\s+/g, '');
-  }
-  return val || '';
-}, z.string().regex(/^[6-9]\d{9}$/, { message: "Valid 10-digit Indian mobile number is required" }));
-
-const ZRequiredDate = z.preprocess((val) => {
-  if (!val) return undefined;
-  return new Date(val);
-}, z.date({ required_error: "Insurance expiry date is required", invalid_type_error: "Invalid insurance expiry date" }));
-
 export const SellVehicleSchema = z.object({
   vehicleId: ZId,
   salePrice: ZDecimal.refine(v => v > 0, "Sale price must be greater than zero"),
   saleDate: ZDate.default(() => new Date()),
   salePartyType: PartyTypeSchema,
   customerName: z.string().min(1, "Customer Name is required"),
-  customerMobile: ZRequiredPhone,
-  insuranceExpiryDate: ZRequiredDate,
-  insuranceInsurer: z.preprocess((val) => (typeof val === 'string' && val.trim() ? val.trim() : null), z.string().optional().nullable()),
-  insurancePolicyType: z.preprocess((val) => (typeof val === 'string' && val.trim() ? val.trim() : null), z.string().optional().nullable()),
+  customerMobile: ZOptionalPhone,
   receivableAccountId: ZOptionalId.nullable(),
   appliedTokenId: ZOptionalId.nullable(),
+}).superRefine((data, ctx) => {
+  if (data.salePartyType === 'CUSTOMER' && !data.customerMobile) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['customerMobile'],
+      message: 'Valid 10-digit Indian mobile number is required for customer sales',
+    });
+  }
 });
 
 export const AddExpenseSchema = z.object({

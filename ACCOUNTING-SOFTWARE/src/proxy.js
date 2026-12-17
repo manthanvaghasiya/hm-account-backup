@@ -12,7 +12,7 @@ const ADMIN_ROUTES = [
   '/profit',
   '/accounts',
   '/inventory',
-  '/insurance',
+  '/esign',
   '/history',
   '/users',
   '/export',
@@ -28,10 +28,6 @@ export async function proxy(request) {
     pathname.startsWith('/store') ||
     pathname.startsWith('/api/ping') ||
     pathname.startsWith('/api/esign/webhook') ||
-    pathname.startsWith('/api/esign/mock') ||
-    pathname.startsWith('/api/cron/insurance-reminders') ||
-    pathname.startsWith('/api/insurance/leads-sync') ||
-    pathname.startsWith('/esign/mock') ||
     pathname === '/favicon.ico' ||
     pathname === '/manifest.webmanifest' ||
     pathname === '/sw.js' ||

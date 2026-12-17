@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Car, MessageSquare, HandCoins, Users, TrendingUp, ArrowRight, ExternalLink, Trash2, Home, Edit, Eye, Activity, HardDrive, Database, AlertTriangle, Download, Cloud, ShieldCheck, Zap, Globe, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { Car, MessageSquare, HandCoins, Users, TrendingUp, ArrowRight, ExternalLink, Trash2, Home, Edit, Eye, Activity, HardDrive, Database, AlertTriangle, Download, Cloud, ShieldCheck, Zap, Globe, Sparkles, PhoneCall, MessageCircle } from 'lucide-react';
 
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import toast from 'react-hot-toast';
@@ -16,6 +17,7 @@ export default function AdminDashboard() {
   const [storageStats, setStorageStats] = useState(null);
   const [featuredCars, setFeaturedCars] = useState([]);
   const [featuredTotal, setFeaturedTotal] = useState(0);
+  const [urgentPolicies, setUrgentPolicies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [greeting, setGreeting] = useState('');
   const [mounted, setMounted] = useState(false);
@@ -33,7 +35,7 @@ export default function AdminDashboard() {
 
     const fetch = async () => {
       try {
-        const [carsRes, msgRes, sellRes, custRes, featuredRes, analyticsRes, storageRes, appInstallsRes] = await Promise.allSettled([
+        const [carsRes, msgRes, sellRes, custRes, featuredRes, analyticsRes, storageRes, appInstallsRes, urgentInsRes] = await Promise.allSettled([
           api.get('/cars?limit=1'), // Just for total count
           api.get('/messages?limit=1'),
           api.get('/sell-requests?limit=1'),
@@ -41,7 +43,8 @@ export default function AdminDashboard() {
           api.get('/cars?limit=5&featured=true'),
           api.get('/analytics/summary'),
           api.get('/analytics/storage'),
-          api.get('/analytics/app-installs/total')
+          api.get('/analytics/app-installs/total'),
+          api.get('/insurance-policies/urgent')
         ]);
 
         setStats({
@@ -61,6 +64,9 @@ export default function AdminDashboard() {
         }
         if (storageRes.status === 'fulfilled') {
           setStorageStats(storageRes.value.data);
+        }
+        if (urgentInsRes.status === 'fulfilled') {
+          setUrgentPolicies(urgentInsRes.value.data?.urgent || []);
         }
       } catch { }
       setLoading(false);
@@ -138,6 +144,89 @@ export default function AdminDashboard() {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Insurance Expiring in 7 Days — Call Now Widget */}
+      <div className="bg-[#12121a] border border-amber-500/25 rounded-2xl overflow-hidden shadow-xl">
+        <div className="px-4 sm:px-5 py-3.5 bg-amber-500/10 border-b border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400">
+              <AlertTriangle size={17} />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-white m-0">
+                Insurance Expiring in 7 Days — Call Now
+              </h2>
+              <p className="text-[11px] text-amber-200/70 m-0">
+                {urgentPolicies.length} urgent renewal{urgentPolicies.length === 1 ? '' : 's'} due within ±7 days
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/admin/insurance?tab=policies&filter=expiring_7"
+            className="inline-flex items-center gap-1 text-xs font-bold text-amber-300 hover:text-amber-200"
+          >
+            <span>Open Insurance Hub</span>
+            <ArrowRight size={13} />
+          </Link>
+        </div>
+
+        {urgentPolicies.length === 0 ? (
+          <div className="px-5 py-4 text-xs text-gray-400">
+            No policies expiring within the next 7 days.
+          </div>
+        ) : (
+          <div className="divide-y divide-white/5">
+            {urgentPolicies.slice(0, 6).map((pol) => {
+              const ten = String(pol.customerMobile || '').replace(/[^\d]/g, '').slice(-10);
+              const days = pol.daysRemaining;
+              const expStr = pol.expiryDate
+                ? new Date(pol.expiryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                : 'Soon';
+              const waMsg = `Namaste ${pol.customerName}, reminder from Hariram Motors Surat: Car insurance for ${[pol.carBrand, pol.carModel].filter(Boolean).join(' ') || 'your car'}${pol.registrationNumber ? ` (${pol.registrationNumber})` : ''} expires on ${expStr}. Call +91 9898558222 to renew today!`;
+              return (
+                <div key={pol._id} className="px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-white/[0.02]">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm text-white">{pol.customerName}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        typeof days === 'number' && days < 0
+                          ? 'bg-red-500/15 text-red-300 border-red-500/30'
+                          : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                      }`}>
+                        {typeof days === 'number' && days < 0 ? `Expired ${Math.abs(days)}d ago` : `Due ${expStr}`}
+                      </span>
+                    </div>
+                    <div className="text-xs text-gray-400 mt-0.5">
+                      {[pol.carBrand, pol.carModel].filter(Boolean).join(' ') || 'Vehicle'}
+                      {pol.registrationNumber ? ` · ${pol.registrationNumber}` : ''} · {pol.customerMobile}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {ten.length === 10 && (
+                      <>
+                        <a
+                          href={`tel:+91${ten}`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 text-blue-300 text-xs font-bold border border-blue-500/30"
+                        >
+                          <PhoneCall size={13} /> Call
+                        </a>
+                        <a
+                          href={`https://wa.me/91${ten}?text=${encodeURIComponent(waMsg)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 text-xs font-bold border border-emerald-500/30"
+                        >
+                          <MessageCircle size={13} /> WhatsApp
+                        </a>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Traffic Graph Section */}

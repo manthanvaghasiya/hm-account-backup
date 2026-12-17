@@ -11,7 +11,7 @@ const adminNav = [
   { href: '/admin/inventory', label: 'Inventory', icon: Car },
   { href: '/admin/brands', label: 'Brands & Models', icon: Tags },
   { href: '/admin/sell-requests', label: 'Sell Requests', icon: HandCoins },
-  { href: '/admin/insurance-leads', label: 'Insurance Leads', icon: ShieldCheck },
+  { href: '/admin/insurance', label: 'Insurance Hub', icon: ShieldCheck },
   { href: '/admin/messages', label: 'Messages', icon: MessageSquare },
   { href: '/admin/happy-customers', label: 'Testimonials', icon: Users },
   { href: '/admin/banners', label: 'Banners', icon: Image },

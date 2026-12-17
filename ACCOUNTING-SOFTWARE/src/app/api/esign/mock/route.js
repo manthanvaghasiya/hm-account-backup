@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { getSession } from '@/lib/session';
 import {
   verifyMockSigningToken,
   applyAadhaarVerificationStamp,
@@ -18,6 +19,14 @@ import {
 
 export async function GET(request) {
   try {
+    if (process.env.ESIGN_PROVIDER !== 'MOCK') {
+      return NextResponse.json({ error: 'Mock e-Sign endpoint disabled.' }, { status: 403 });
+    }
+    const session = await getSession();
+    if (!session || session.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Unauthorized: Admin session required.' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const agreementId = searchParams.get('agreementId');
     const token = searchParams.get('token');
@@ -60,6 +69,14 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    if (process.env.ESIGN_PROVIDER !== 'MOCK') {
+      return NextResponse.json({ error: 'Mock e-Sign endpoint disabled.' }, { status: 403 });
+    }
+    const session = await getSession();
+    if (!session || session.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Unauthorized: Admin session required.' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { agreementId, token, aadhaarLast4, otp } = body || {};
 

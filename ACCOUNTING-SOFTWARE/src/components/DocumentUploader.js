@@ -7,10 +7,12 @@ import {
   Image as ImageIcon,
   Trash2,
   Eye,
+  Share2,
   Loader2,
   Camera,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { shareDocumentWithFallback } from '@/lib/shareHelper';
 
 const DEFAULT_DOC_TYPES = [
   'RC Book',
@@ -208,6 +210,23 @@ export default function DocumentUploader({
                   >
                     <Eye size={14} />
                   </a>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      shareDocumentWithFallback({
+                        fileUrl: viewUrl,
+                        fileName: doc.fileName || `${doc.docType || 'doc'}.pdf`,
+                        mimeType: doc.mimeType || 'application/pdf',
+                        title: `Hariram Motors - ${doc.docType || 'Document'}`,
+                        text: `Hariram Motors Document: ${doc.docType || doc.fileName}`,
+                        onCopiedFallback: () => toast.success('Document link copied'),
+                      })
+                    }
+                    title="1-Tap Share Document"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                  >
+                    <Share2 size={14} />
+                  </button>
                   <button
                     type="button"
                     disabled={deletingKey === doc.fileKey}

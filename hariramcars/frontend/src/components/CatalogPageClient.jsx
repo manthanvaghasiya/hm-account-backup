@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { IconSearch, IconFilter, IconChevronDown, IconX, IconRefresh } from '@tabler/icons-react';
+import { IconSearch, IconFilter, IconChevronDown, IconX, IconRefresh, IconBolt } from '@tabler/icons-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CarCard from '@/components/CarCard';
 import api from '@/lib/api';
@@ -702,13 +703,20 @@ function CatalogContent() {
 
           {/* Results Header */}
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end mb-6 gap-4">
-            <div className="w-full flex items-center justify-between lg:w-auto lg:block">
+            <div className="w-full flex items-center justify-between gap-3 flex-wrap lg:w-auto lg:block">
               <div>
                 <h1 className="text-3xl md:text-4xl font-bold text-black dark:text-white leading-tight transition-colors" style={{ fontFamily: 'var(--font-outfit)' }}>Verified Inventory</h1>
                 <p className="text-purple-400 mt-2 font-medium">
                   Showing {cars.length > 0 ? Math.min(cars.length, total) : 0} of {total} available vehicles
                 </p>
               </div>
+              <Link
+                href="/sell-your-car"
+                className="lg:mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white text-xs sm:text-sm font-bold shadow-md shadow-amber-500/25 transition-all hover:scale-[1.02]"
+              >
+                <IconBolt size={15} />
+                <span>Sell Your Car Now</span>
+              </Link>
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-4 w-full lg:w-auto">
@@ -793,12 +801,18 @@ function CatalogContent() {
                   </p>
                 </div>
               ) : total > 0 ? (
-                <div className="flex flex-col items-center justify-center pt-2 pb-6">
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 pb-6">
                   <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10">
                     <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">
                       Showing all {total} available cars
                     </span>
                   </div>
+                  <Link
+                    href="/sell-your-car"
+                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white text-xs font-bold shadow-md shadow-amber-500/20 transition-all"
+                  >
+                    <IconBolt size={14} /> Have a car to trade or sell? Sell Your Car Now →
+                  </Link>
                 </div>
               ) : null}
             </div>
@@ -823,19 +837,27 @@ function CatalogContent() {
                   <IconSearch size={48} className="text-gray-400 dark:text-gray-500 mb-4 transition-colors" />
                   <h3 className="text-xl font-bold text-black dark:text-white mb-2 transition-colors">No vehicles found</h3>
                   <p className="text-gray-600 dark:text-gray-400 text-center max-w-md transition-colors">Try adjusting your filters or search criteria to find what you&apos;re looking for.</p>
-                  <button
-                    onClick={() => {
-                      setSelectedMakes([]);
-                      setSelectedFuels([]);
-                      setSelectedBodyTypes([]);
-                      setMinPrice('');
-                      setMaxPrice('');
-                      setSearchQuery('');
-                    }}
-                    className="mt-6 px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-full font-bold transition-colors"
-                  >
-                    Clear All Filters
-                  </button>
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      onClick={() => {
+                        setSelectedMakes([]);
+                        setSelectedFuels([]);
+                        setSelectedBodyTypes([]);
+                        setMinPrice('');
+                        setMaxPrice('');
+                        setSearchQuery('');
+                      }}
+                      className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-full font-bold transition-colors"
+                    >
+                      Clear All Filters
+                    </button>
+                    <Link
+                      href="/sell-your-car"
+                      className="inline-flex items-center gap-1.5 px-6 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white rounded-full font-bold transition-all shadow-md shadow-amber-500/20"
+                    >
+                      <IconBolt size={15} /> Sell Your Car Now
+                    </Link>
+                  </div>
                 </>
               )}
             </div>

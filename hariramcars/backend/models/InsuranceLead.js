@@ -28,11 +28,9 @@ const insuranceLeadSchema = new mongoose.Schema(
     notes: { type: String, trim: true },
     status: {
       type: String,
-      enum: ['new', 'contacted', 'renewed', 'closed'],
+      enum: ['new', 'contacted', 'quoted', 'converted', 'closed'],
       default: 'new',
     },
-    syncedToAccounting: { type: Boolean, default: false },
-    accountingPolicyId: { type: String, trim: true },
   },
   { timestamps: true }
 );

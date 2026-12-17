@@ -3,6 +3,7 @@ import SellRequest from '../models/SellRequest.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import { upload, uploadToImgBB, deleteFromImgBB } from '../config/imgbb.js';
 import { validateSellRequest } from '../middleware/validate.js';
+import { notifyAdminPush } from '../services/pushHelper.js';
 
 const router = express.Router();
 
@@ -21,6 +22,11 @@ router.post('/', upload.array('photos', 10), validateSellRequest, async (req, re
     }
 
     const sellRequest = await SellRequest.create(data);
+    await notifyAdminPush({
+      title: 'New Car Sell Request!',
+      body: `${data.brand || ''} ${data.model || ''} submitted by ${data.sellerName || data.name || 'Seller'}.`.trim(),
+      url: '/admin/sell-requests',
+    });
     res.status(201).json({ message: 'Your request has been submitted successfully!', sellRequest });
   } catch (error) {
     res.status(500).json({ error: error.message });

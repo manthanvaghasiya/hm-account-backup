@@ -48,17 +48,6 @@ export function buildEsignLinkMessage({ signerName, vehicleLabel, agreementType,
   return `Namaste ${signerName || 'Customer'}, please complete Aadhaar OTP e-Sign for your Hariram Motors ${label} (${vehicleLabel}) using this link (No email needed): ${signingUrl}`;
 }
 
-export function buildInsuranceReminderMessage({ customerName, vehicleLabel, registration, expiryDate }) {
-  const dateStr = expiryDate
-    ? new Date(expiryDate).toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      })
-    : 'soon';
-  return `Reminder from Hariram Motors: Car insurance for ${vehicleLabel || 'your vehicle'}${registration ? ` (${registration})` : ''} expires on ${dateStr}. Renew now for cashless cover & zero-dep benefits. Call +91 9898558222.`;
-}
-
 async function dispatchSmsApi({ mobile10, message, templateId, templateParams }) {
   const webhookUrl = process.env.SMS_WEBHOOK_URL;
   const msg91Key = process.env.MSG91_AUTH_KEY;

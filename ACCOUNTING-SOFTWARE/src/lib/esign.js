@@ -19,7 +19,8 @@ export function getConfiguredEsignProvider() {
   if (forced === 'SIGNZY' && process.env.SIGNZY_API_KEY) return 'SIGNZY';
   if (process.env.LEEGALITY_AUTH_TOKEN && !forced) return 'LEEGALITY';
   if (process.env.SIGNZY_API_KEY && !forced) return 'SIGNZY';
-  return 'MOCK';
+  if (forced === 'MOCK') return 'MOCK';
+  return null;
 }
 
 export function generateMockSigningToken(agreementId) {
@@ -149,7 +150,13 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
     };
   }
 
-  // Default MOCK / Sandbox In-App Embedded Flow (runs end-to-end without live KYB keys)
+  if (!provider) {
+    throw new Error(
+      'e-Sign provider is not configured. Set LEEGALITY_AUTH_TOKEN, SIGNZY_API_KEY, or ESIGN_PROVIDER=MOCK.'
+    );
+  }
+
+  // Explicitly enabled MOCK / Sandbox In-App Embedded Flow (when ESIGN_PROVIDER=MOCK)
   const token = generateMockSigningToken(agreement.id);
   return {
     provider: 'MOCK',
@@ -275,21 +282,104 @@ export async function applyAadhaarVerificationStamp(
 }
 
 /**
- * Verifies inbound webhook authentication for Leegality, Signzy, or internal Mock callbacks.
+ * Fetches the completed signed PDF bytes via the provider's Document Details / Status API
+ * when the webhook payload only contains a status notification without inline file bytes.
  */
-export function verifyEsignWebhookSecret(request) {
+export async function fetchSignedPdfFromProvider({ provider, transactionId }) {
+  if (!provider || !transactionId) return null;
+
+  if (provider === 'LEEGALITY' && process.env.LEEGALITY_AUTH_TOKEN) {
+    const base = process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0';
+    const res = await fetch(
+      `${base}/sign/request/status?documentId=${encodeURIComponent(transactionId)}`,
+      {
+        method: 'GET',
+        headers: { 'X-Auth-Token': process.env.LEEGALITY_AUTH_TOKEN },
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || `Leegality details API returned ${res.status}`);
+    }
+    const base64 = data?.data?.file || data?.data?.signedFile;
+    if (base64 && typeof base64 === 'string') {
+      return Buffer.from(base64.replace(/^data:application\/pdf;base64,/, ''), 'base64');
+    }
+    const fileUrl = data?.data?.fileUrl || data?.data?.signedFileUrl;
+    if (fileUrl && typeof fileUrl === 'string' && fileUrl.startsWith('https://')) {
+      const pdfRes = await fetch(fileUrl);
+      if (!pdfRes.ok) throw new Error(`Leegality file download failed (${pdfRes.status})`);
+      return Buffer.from(await pdfRes.arrayBuffer());
+    }
+    return null;
+  }
+
+  if (provider === 'SIGNZY' && process.env.SIGNZY_API_KEY) {
+    const base = process.env.SIGNZY_BASE_URL || 'https://api-preproduction.signzy.app';
+    const res = await fetch(
+      `${base}/api/v3/aadhaar-esign/details?transactionId=${encodeURIComponent(transactionId)}`,
+      {
+        method: 'GET',
+        headers: { Authorization: process.env.SIGNZY_API_KEY },
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || `Signzy details API returned ${res.status}`);
+    }
+    const result = data?.result || data?.data || data;
+    const base64 = result?.signedPdfBase64 || result?.file;
+    if (base64 && typeof base64 === 'string') {
+      return Buffer.from(base64.replace(/^data:application\/pdf;base64,/, ''), 'base64');
+    }
+    const fileUrl = result?.signedPdfUrl || result?.signedUrl || result?.documentUrl;
+    if (fileUrl && typeof fileUrl === 'string' && fileUrl.startsWith('https://')) {
+      const pdfRes = await fetch(fileUrl);
+      if (!pdfRes.ok) throw new Error(`Signzy file download failed (${pdfRes.status})`);
+      return Buffer.from(await pdfRes.arrayBuffer());
+    }
+    return null;
+  }
+
+  return null;
+}
+
+/**
+ * Verifies inbound webhook authentication for Leegality or Signzy callbacks.
+ * Fails closed when ESIGN_WEBHOOK_SECRET is unset; validates shared secret or HMAC-SHA256 body signature.
+ */
+export function verifyEsignWebhookSecret(request, rawBody = '') {
   const configured = process.env.ESIGN_WEBHOOK_SECRET;
   if (!configured) {
-    return true; // Allow sandbox/unconfigured webhooks during initial setup
+    return false;
   }
+
+  const sigHeader =
+    request.headers.get('x-esign-signature') ||
+    request.headers.get('x-webhook-signature') ||
+    request.headers.get('x-hub-signature-256');
+
+  if (sigHeader && rawBody) {
+    const cleanSig = sigHeader.replace(/^sha256=/i, '').trim().toLowerCase();
+    const expectedHmac = crypto
+      .createHmac('sha256', configured)
+      .update(rawBody, 'utf8')
+      .digest('hex')
+      .toLowerCase();
+    const a = Buffer.from(expectedHmac, 'utf8');
+    const b = Buffer.from(cleanSig, 'utf8');
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      return true;
+    }
+  }
+
   const headerToken =
     request.headers.get('x-webhook-secret') ||
     request.headers.get('x-esign-secret') ||
     request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
 
   if (!headerToken) return false;
-  const a = Buffer.from(configured, 'utf8');
-  const b = Buffer.from(headerToken, 'utf8');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  const hashA = crypto.createHash('sha256').update(configured, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(headerToken, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
 }

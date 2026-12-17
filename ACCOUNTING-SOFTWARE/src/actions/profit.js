@@ -215,17 +215,13 @@ export async function getMonthlyProfitData(year, monthIndex) {
     const netCarProfit = totalGrossProfit - totalPartnerDeductions;
     const netProfit = netCarProfit - totalOfficeExpenseAmount - totalCarExpenseAmount - totalAdvanceAmount;
 
-    const rawOperatingIncome = ledgerIncome?.reduce((sum, inc) => {
-      if (inc.rawCategory === 'INSURANCE_INCOME') return sum;
-      return sum + calculateCashBasisIncome(inc, allAccounts);
-    }, 0) || 0;
+    const rawOperatingIncome = ledgerIncome?.reduce((sum, inc) => sum + calculateCashBasisIncome(inc, allAccounts), 0) || 0;
     
     const totalLedgerIncome = rawOperatingIncome + Math.max(0, netCarProfit);
 
     // Pure accrual for Founders Distribution
     const pureOperatingIncome = ledgerIncome?.reduce((sum, inc) => {
       if (inc.rawCategory === 'VEHICLE_SALE') return sum;
-      if (inc.rawCategory === 'INSURANCE_INCOME') return sum;
       if (inc.rawCategory === 'CAPITAL_INJECTION') return sum; // Exclude
       if (inc.description === 'Opening Balance' || inc.description === 'Capital Introduced / Opening Balance') return sum; // Exclude
       if (inc.description?.startsWith('Token Received:') && !inc.isForfeitedToken) return sum;

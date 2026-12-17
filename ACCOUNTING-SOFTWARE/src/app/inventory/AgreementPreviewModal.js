@@ -17,8 +17,10 @@ import {
   Loader2,
   MessageSquare,
   Copy,
+  Share2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { shareDocumentWithFallback } from '@/lib/shareHelper';
 import {
   generateVehicleAgreement,
   initiateInAppEsign,
@@ -400,6 +402,25 @@ export default function AgreementPreviewModal({
               <Download size={14} />
               <span>Download</span>
             </a>
+
+            <button
+              type="button"
+              onClick={() =>
+                shareDocumentWithFallback({
+                  fileUrl: pdfUrl,
+                  fileName: `${agreement.agreementType}-${agreement.id}.pdf`,
+                  mimeType: 'application/pdf',
+                  title: `${label} - Hariram Motors`,
+                  text: `Hariram Motors ${label}${vehicleLabel ? ` (${vehicleLabel})` : ''}`,
+                  recipientMobile: agreement.signerMobile || '',
+                  onCopiedFallback: () => toast.success('PDF share link copied'),
+                })
+              }
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors"
+            >
+              <Share2 size={14} />
+              <span>Share</span>
+            </button>
 
             {agreement.signerMobile && (
               <button

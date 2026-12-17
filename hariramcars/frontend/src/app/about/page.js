@@ -212,7 +212,7 @@ export default function AboutPage() {
                       <div className="h-px flex-grow bg-gradient-to-r from-purple-500/30 to-transparent" />
                     </div>
                     <h4 className="font-['Outfit'] font-bold text-[17px] text-black dark:text-white transition-colors">3,600+ Cars Delivered</h4>
-                    <p className="font-['Inter'] text-[13px] text-gray-500 dark:text-[#6b6b80] leading-6 mt-1 transition-colors">Recognized as Surat's most trusted destination, proudly delivering over 3,600+ cars to happy families.</p>
+                    <p className="font-['Inter'] text-[13px] text-gray-500 dark:text-[#6b6b80] leading-6 mt-1 transition-colors">Recognized as Surat&apos;s most trusted destination, proudly delivering over 3,600+ cars to happy families.</p>
                   </div>
                 </motion.div>
               </motion.div>
@@ -371,7 +371,7 @@ export default function AboutPage() {
               </div>
 
               <p className="font-['Inter'] text-[14px] text-text-muted leading-relaxed mb-4">
-                Drive home a pristine vehicle. Every car undergoes a strict 100-point inspection, ensuring total peace of mind and non-accidental guarantees. We offer the best competitive prices in Surat.
+                Strictly inspected cars with non-accidental guarantee &amp; clear RTO history.
               </p>
 
               <ul className="space-y-2 mb-8 flex-grow">
@@ -433,7 +433,7 @@ export default function AboutPage() {
               </div>
 
               <p className="font-['Inter'] text-[14px] text-text-muted leading-relaxed mb-4">
-                Get the best market value in 24 hours. Enjoy free doorstep evaluation and 100% free RC transfer without the traditional dealership hassle.
+                Instant bank transfer in 29 minutes with zero commission &amp; free RTO transfer.
               </p>
 
               <ul className="space-y-2 mb-8 flex-grow">
@@ -488,7 +488,7 @@ export default function AboutPage() {
               </div>
 
               <p className="font-['Inter'] text-[14px] text-text-muted leading-relaxed mb-4">
-                Upgrade your lifestyle seamlessly by trading in your old vehicle for a new verified ride. We provide the most lucrative exchange offers in the market.
+                Trade in your old car for a certified upgrade with instant value credit.
               </p>
 
               <ul className="space-y-2 mb-8 flex-grow">
@@ -771,15 +771,15 @@ export default function AboutPage() {
             {[
               {
                 question: "Why should I buy a used car from Hariram Motors?",
-                answer: "Hariram Motors offers a verified buying experience with our \"Hariram Certified\" guarantee. Every vehicle undergoes a strict 150-point mechanical and structural inspection to ensure the highest quality standards before it reaches our showroom. We provide a 100% non-accidental history guarantee, verify genuine odometer readings, and ensure clear legal titles without any pending challans or hypothecation issues. Our comprehensive service includes handling all RTO transfers on your behalf and providing on-the-spot finance options through leading banking partners. By prioritizing transparency, competitive pricing, and total customer satisfaction, we make the process of buying a pre-owned car in Surat seamless and completely trustworthy."
+                answer: "Every Hariram Certified car passes a 150-point inspection with non-accidental & genuine-odometer guarantees, verified RTO records, and full spot-finance + transfer support."
               },
               {
                 question: "Does Hariram Motors provide loans on used cars?",
-                answer: "Yes, Hariram Motors has established direct tie-ups with leading private and nationalized banks, as well as verified NBFCs, to provide quick and hassle-free car loans for pre-owned vehicles. Our dedicated in-house finance team works to secure the lowest possible interest rates and highly flexible EMI options tailored precisely to your financial profile. We require minimal documentation and manage the entire loan processing workflow, ensuring that loan approvals are often available within just a few hours. This seamless financing integration means you can finalize your vehicle purchase and drive home the very same day without visiting a bank branch."
+                answer: "Yes—direct tie-ups with major banks & NBFCs deliver fast, low-documentation EMI approvals within hours."
               },
               {
                 question: "Can I sell or exchange my current car at Hariram Motors?",
-                answer: "Absolutely. Hariram Motors offers immediate, transparent, and highly competitive market valuations for your old car through a free doorstep or showroom evaluation process. You have the total flexibility to either sell your car directly to us for instant, secure payment within 24 hours, or you can use its highest market value as an upfront down payment for seamlessly upgrading to another verified vehicle from our extensive inventory. We take complete responsibility for all paperwork, including the 100% free RC transfer process, ensuring you face absolutely zero legal liabilities after handing over your vehicle to our team."
+                answer: "Yes. Get a free Surat valuation and receive instant payment in 29 minutes with 100% free RC transfer—or apply it toward any car in stock."
               }
             ].map((faq, index) => (
               <motion.div variants={fadeInUp} key={index}>

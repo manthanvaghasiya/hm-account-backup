@@ -1,41 +1,9 @@
 import express from 'express';
-import axios from 'axios';
 import InsuranceLead from '../models/InsuranceLead.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { notifyAdminPush } from '../services/pushHelper.js';
 
 const router = express.Router();
-
-// Best-effort sync to ACCOUNTING-SOFTWARE Insurance Hub
-async function syncLeadToAccounting(lead) {
-  const baseUrl = process.env.ACCOUNTING_SYNC_URL;
-  if (!baseUrl) return null;
-
-  const targetUrl = `${baseUrl.replace(/\/$/, '')}/api/insurance/leads-sync`;
-  const res = await axios.post(
-    targetUrl,
-    {
-      externalLeadId: String(lead._id),
-      ownerName: lead.ownerName,
-      phone: lead.phone,
-      registrationNumber: lead.registrationNumber || null,
-      carBrand: lead.carBrand || null,
-      carModel: lead.carModel || null,
-      policyType: lead.policyType || 'Comprehensive',
-      expiryDate: lead.expiryDate ? lead.expiryDate.toISOString() : null,
-      notes: lead.notes || null,
-    },
-    {
-      timeout: 6000,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(process.env.INTERNAL_SYNC_SECRET
-          ? { 'x-sync-secret': process.env.INTERNAL_SYNC_SECRET }
-          : {}),
-      },
-    }
-  );
-  return res.data;
-}
 
 // ── POST /api/insurance-leads — Public quote/renewal form submission ──
 router.post('/', async (req, res) => {
@@ -75,20 +43,15 @@ router.post('/', async (req, res) => {
       notes,
     });
 
-    try {
-      const syncData = await syncLeadToAccounting(lead);
-      if (syncData?.success && syncData?.policyId) {
-        lead.syncedToAccounting = true;
-        lead.accountingPolicyId = syncData.policyId;
-        await lead.save();
-      }
-    } catch (syncErr) {
-      console.warn('Accounting insurance sync skipped/failed:', syncErr.message);
-    }
+    await notifyAdminPush({
+      title: 'New Insurance Quote Lead!',
+      body: `${ownerName} (${rawPhone})${registrationNumber ? ` · ${registrationNumber}` : ''} requested ${policyType} quote.`,
+      url: '/admin/insurance?tab=leads',
+    });
 
     res.status(201).json({
       success: true,
-      message: 'Insurance quote request submitted! Our team will reach out shortly.',
+      message: 'Insurance quote request submitted! Our Surat insurance desk will call you shortly.',
       lead,
     });
   } catch (error) {
@@ -99,9 +62,20 @@ router.post('/', async (req, res) => {
 // ── GET /api/insurance-leads — Admin list ──
 router.get('/', protect, adminOnly, async (req, res) => {
   try {
-    const { status, page = 1, limit = 50 } = req.query;
+    const { status, search = '', page = 1, limit = 100 } = req.query;
     const filter = {};
     if (status && status !== 'all') filter.status = status;
+    if (search && String(search).trim()) {
+      const escaped = String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rx = new RegExp(escaped, 'i');
+      filter.$or = [
+        { ownerName: rx },
+        { phone: rx },
+        { registrationNumber: rx },
+        { carBrand: rx },
+        { carModel: rx },
+      ];
+    }
 
     const skip = (Number(page) - 1) * Number(limit);
     const [leads, total] = await Promise.all([
@@ -123,7 +97,7 @@ router.get('/', protect, adminOnly, async (req, res) => {
 // ── PUT /api/insurance-leads/:id — Admin status update ──
 router.put('/:id', protect, adminOnly, async (req, res) => {
   try {
-    const allowed = ['new', 'contacted', 'renewed', 'closed'];
+    const allowed = ['new', 'contacted', 'quoted', 'converted', 'closed'];
     const status = allowed.includes(req.body?.status) ? req.body.status : undefined;
     if (!status) {
       return res.status(400).json({ error: 'Invalid status value.' });

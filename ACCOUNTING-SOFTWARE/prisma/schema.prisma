@@ -20,7 +20,6 @@ model Account {
   transactions    Transaction[]
   payableVehicles    Vehicle[]         @relation("VehiclePayableAccount")
   vehiclesReceivable Vehicle[]         @relation("VehicleReceivableAccount")
-  insurancePolicies  InsurancePolicy[] @relation("InsurancePaymentAccount")
   user               User?
 }
 
@@ -47,7 +46,6 @@ model Vehicle {
   receivableAccountId    String?
   customerName           String?
   customerMobile         String?
-  insuranceExpiryDate    DateTime?
   profit                 Decimal?
   receivedDocs           Json?
   uploadedDocs           Json?
@@ -57,7 +55,6 @@ model Vehicle {
   partnerships           Partnership[]
   tokens                 VehicleToken[]
   agreements             VehicleAgreement[]
-  insurancePolicies      InsurancePolicy[]
   payableAccount         Account?          @relation("VehiclePayableAccount", fields: [payableAccountId], references: [id])
   receivableAccount      Account?          @relation("VehicleReceivableAccount", fields: [receivableAccountId], references: [id])
 
@@ -66,7 +63,6 @@ model Vehicle {
   @@index([purchaseDate])
   @@index([saleDate])
   @@index([status, saleDate])
-  @@index([insuranceExpiryDate])
 }
 
 model Expense {
@@ -201,7 +197,6 @@ enum TransactionCategory {
   GENERAL
   INTERNAL_TRANSFER
   SALARY
-  INSURANCE_INCOME
 }
 
 model VehicleToken {
@@ -270,21 +265,6 @@ enum EsignProvider {
   OFFLINE
 }
 
-enum InsuranceSource {
-  VEHICLE_SALE
-  WEBSITE_LEAD
-  MANUAL
-}
-
-enum InsuranceStatus {
-  LEAD
-  ACTIVE
-  EXPIRING_SOON
-  EXPIRED
-  RENEWED
-  CANCELLED
-}
-
 model VehicleAgreement {
   id                 String          @id @default(uuid())
   vehicleId          String
@@ -313,38 +293,6 @@ model VehicleAgreement {
   @@index([vehicleId])
   @@index([tokenId])
   @@index([status])
-}
-
-model InsurancePolicy {
-  id               String          @id @default(uuid())
-  source           InsuranceSource @default(VEHICLE_SALE)
-  vehicleId        String?
-  externalLeadId   String?         @unique
-  customerName     String
-  customerMobile   String
-  registration     String?
-  makeModel        String?
-  insurerName      String?
-  policyType       String?
-  policyNumber     String?
-  expiryDate       DateTime?
-  renewedDate      DateTime?
-  premiumAmount    Decimal?
-  commissionAmount Decimal?
-  paymentAccountId String?
-  status           InsuranceStatus @default(ACTIVE)
-  notes            String?
-  reminderLogs     Json?
-  lastRemindedAt   DateTime?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-  vehicle          Vehicle?        @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
-  paymentAccount   Account?        @relation("InsurancePaymentAccount", fields: [paymentAccountId], references: [id], onDelete: SetNull)
-
-  @@index([vehicleId])
-  @@index([status])
-  @@index([expiryDate])
-  @@index([customerMobile])
 }
 
 model MessageLog {

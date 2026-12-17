@@ -7,15 +7,12 @@ import {
   isSafeDocumentKey,
 } from '@/lib/r2Storage';
 
-const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
-  'image/jpg',
   'image/png',
   'image/webp',
-  'image/heic',
-  'image/heif',
   'application/pdf',
 ]);
 
@@ -43,17 +40,18 @@ export async function POST(request) {
 
     if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
       return NextResponse.json(
-        { success: false, error: 'File size must be between 1 byte and 15 MB.' },
+        { success: false, error: 'File size must be between 1 byte and 10 MB.' },
         { status: 400 }
       );
     }
 
-    const mimeType = (file.type || '').toLowerCase();
+    const rawMime = (file.type || '').toLowerCase();
+    const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
     if (!ALLOWED_MIME_TYPES.has(mimeType)) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Unsupported file type. Upload JPG, PNG, WebP, HEIC, or PDF.',
+          error: 'Unsupported file type. Upload JPEG, PNG, WebP, or PDF.',
         },
         { status: 400 }
       );

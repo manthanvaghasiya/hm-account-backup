@@ -28,9 +28,6 @@ export default function SellVehicleModal({ inStock, accounts }) {
   const [customerName, setCustomerName] = useState('');
   const [customerMobile, setCustomerMobile] = useState('');
   const [salePartyType, setSalePartyType] = useState('CUSTOMER');
-  const [insuranceExpiryDate, setInsuranceExpiryDate] = useState('');
-  const [insuranceInsurer, setInsuranceInsurer] = useState('');
-  const [insurancePolicyType, setInsurancePolicyType] = useState('Comprehensive');
   const [uploadedDocs, setUploadedDocs] = useState([]);
   const [salePrice, setSalePrice] = useState('');
   const [receiptData, setReceiptData] = useState(null);
@@ -173,9 +170,6 @@ export default function SellVehicleModal({ inStock, accounts }) {
         setSalePrice('');
         setAppliedTokenId('');
         setSalePartyType('CUSTOMER');
-        setInsuranceExpiryDate('');
-        setInsuranceInsurer('');
-        setInsurancePolicyType('Comprehensive');
         setUploadedDocs([]);
         e.target.reset();
 
@@ -266,9 +260,6 @@ export default function SellVehicleModal({ inStock, accounts }) {
                   setCustomerName('');
                   setCustomerMobile('');
                   setSalePartyType('CUSTOMER');
-                  setInsuranceExpiryDate('');
-                  setInsuranceInsurer('');
-                  setInsurancePolicyType('Comprehensive');
                   setUploadedDocs([]);
                   setSalePrice('');
                   setAppliedTokenId('');
@@ -425,57 +416,11 @@ export default function SellVehicleModal({ inStock, accounts }) {
                       <input type="text" name="customerName" required value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Enter Customer Name" className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
                     </div>
                     <div className="flex-1">
-                      <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">Customer Mobile Number <span className="text-red-500">*</span></label>
-                      <input type="text" name="customerMobile" required value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} pattern="[0-9]{10}" title="Please enter a valid 10-digit mobile number" placeholder="Enter Mobile Number" maxLength={10} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
-                    </div>
-                  </div>
-
-                  {/* Mandatory Insurance Expiry Sync Fields */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4 p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/80">
-                    <div>
-                      <label className="text-[10px] uppercase font-bold text-blue-800 mb-1.5 block tracking-wider">
-                        Insurance Expiry Date <span className="text-red-500">*</span>
+                      <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">
+                        {salePartyType === 'DEALER' ? 'Dealer Mobile (Optional)' : <>Customer Mobile Number <span className="text-red-500">*</span></>}
                       </label>
-                      <input
-                        type="date"
-                        name="insuranceExpiryDate"
-                        required
-                        value={insuranceExpiryDate}
-                        onChange={(e) => setInsuranceExpiryDate(e.target.value)}
-                        className="w-full p-3 rounded-xl border border-blue-200 bg-white text-sm font-semibold outline-none focus:border-blue-500 focus:ring-3 focus:ring-blue-500/15 text-slate-700"
-                      />
+                      <input type="text" name="customerMobile" required={salePartyType !== 'DEALER'} value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} pattern="[0-9]{10}" title="Please enter a valid 10-digit mobile number" placeholder="Enter Mobile Number" maxLength={10} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
                     </div>
-                    <div>
-                      <label className="text-[10px] uppercase font-bold text-blue-800 mb-1.5 block tracking-wider">
-                        Policy Type
-                      </label>
-                      <select
-                        name="insurancePolicyType"
-                        value={insurancePolicyType}
-                        onChange={(e) => setInsurancePolicyType(e.target.value)}
-                        className="w-full p-3 rounded-xl border border-blue-200 bg-white text-sm font-semibold outline-none focus:border-blue-500 focus:ring-3 focus:ring-blue-500/15 text-slate-700"
-                      >
-                        <option value="Comprehensive">Comprehensive</option>
-                        <option value="Zero Dep">Zero Depreciation</option>
-                        <option value="Third-Party">Third-Party</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10px] uppercase font-bold text-blue-800 mb-1.5 block tracking-wider">
-                        Insurer (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        name="insuranceInsurer"
-                        value={insuranceInsurer}
-                        onChange={(e) => setInsuranceInsurer(e.target.value)}
-                        placeholder="e.g. HDFC ERGO / Tata AIG"
-                        className="w-full p-3 rounded-xl border border-blue-200 bg-white text-sm font-semibold outline-none focus:border-blue-500 focus:ring-3 focus:ring-blue-500/15 text-slate-700"
-                      />
-                    </div>
-                    <p className="md:col-span-3 text-[10px] text-blue-700 font-semibold m-0">
-                      Auto-synced to Insurance Hub for expiry alerts &amp; renewal tracking.
-                    </p>
                   </div>
 
                 </div>

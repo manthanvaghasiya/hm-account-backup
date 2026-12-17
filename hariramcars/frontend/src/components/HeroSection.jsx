@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Car, Settings2, Wallet, Search, MapPin, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { Car, Settings2, Wallet, Search, MapPin, ChevronDown, ChevronRight, X, BadgeIndianRupee } from 'lucide-react';
 import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
 import Image from 'next/image';
 import api from '@/lib/api';
@@ -239,15 +240,23 @@ export default function HeroSection() {
               <span className="text-slate-200 text-[10px] uppercase tracking-wider font-semibold mt-0.5">Google Reviews</span>
             </div>
 
-            {/* Mobile Location Badge */}
-            <button
-              onClick={() => router.push('/contact')}
-              className="flex items-center gap-1.5 bg-white/10 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 active:bg-white/20 transition-colors shadow-lg"
-            >
-              <MapPin className="w-4 h-4 text-purple-400" />
-              <span className="text-white font-medium text-sm tracking-wide">Varachha, Surat</span>
-              <ChevronRight className="w-4 h-4 text-white/60" />
-            </button>
+            {/* Mobile Location Badge + Sell Your Car Now CTA */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => router.push('/contact')}
+                className="flex items-center gap-1.5 bg-white/10 backdrop-blur-md px-3.5 py-2 rounded-full border border-white/10 active:bg-white/20 transition-colors shadow-lg"
+              >
+                <MapPin className="w-4 h-4 text-purple-400" />
+                <span className="text-white font-medium text-xs tracking-wide">Varachha, Surat</span>
+              </button>
+              <Link
+                href="/sell-your-car"
+                className="flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold text-xs px-3.5 py-2 rounded-full shadow-lg shadow-amber-500/30 active:scale-95 transition-transform"
+              >
+                <BadgeIndianRupee className="w-4 h-4" />
+                <span>Sell Your Car Now</span>
+              </Link>
+            </div>
           </motion.div>
         </div>
 
@@ -451,6 +460,15 @@ export default function HeroSection() {
               <span className="text-white font-semibold text-sm tracking-wide transition-colors">Varachha, Surat</span>
               <ChevronRight className="w-4 h-4 text-white/50 group-hover:text-white group-hover:translate-x-1 transition-all duration-300" />
             </motion.button>
+
+            <Link
+              href="/sell-your-car"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold text-sm tracking-wide shadow-xl shadow-amber-500/30 hover:scale-[1.03] transition-all duration-300"
+            >
+              <BadgeIndianRupee className="w-4 h-4" />
+              <span>Sell Your Car Now (29 Min)</span>
+              <ChevronRight className="w-4 h-4" />
+            </Link>
           </motion.div>
         </div>
       </motion.div>

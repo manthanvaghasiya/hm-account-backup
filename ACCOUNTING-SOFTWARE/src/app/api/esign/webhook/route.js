@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { verifyEsignWebhookSecret } from '@/lib/esign';
+import { verifyEsignWebhookSecret, fetchSignedPdfFromProvider } from '@/lib/esign';
 import { buildAgreementPdfKey, uploadFileToR2 } from '@/lib/r2Storage';
 import {
   sendDealNotification,
@@ -9,7 +9,7 @@ import {
   buildSaleMessage,
 } from '@/lib/messaging';
 
-async function resolveSignedPdfBuffer(payload) {
+async function resolveSignedPdfBuffer(payload, agreement, transactionId) {
   const base64 =
     payload?.signedPdfBase64 ||
     payload?.file ||
@@ -27,7 +27,7 @@ async function resolveSignedPdfBuffer(payload) {
     payload?.data?.fileUrl ||
     payload?.result?.signedUrl;
 
-  if (fileUrl && typeof fileUrl === 'string') {
+  if (fileUrl && typeof fileUrl === 'string' && fileUrl.startsWith('https://')) {
     const res = await fetch(fileUrl);
     if (!res.ok) {
       throw new Error(`Failed to fetch signed PDF from provider (${res.status})`);
@@ -36,16 +36,21 @@ async function resolveSignedPdfBuffer(payload) {
     return Buffer.from(arr);
   }
 
-  return null;
+  // Webhook sent status JSON without inline PDF — fetch via provider Document Details API
+  return await fetchSignedPdfFromProvider({
+    provider: agreement?.esignProvider,
+    transactionId: transactionId || agreement?.esignTransactionId,
+  });
 }
 
 export async function POST(request) {
   try {
-    if (!verifyEsignWebhookSecret(request)) {
-      return NextResponse.json({ error: 'Invalid webhook secret.' }, { status: 401 });
+    const rawBody = await request.text();
+    if (!verifyEsignWebhookSecret(request, rawBody)) {
+      return NextResponse.json({ error: 'Invalid or unconfigured webhook secret.' }, { status: 401 });
     }
 
-    const payload = await request.json();
+    const payload = JSON.parse(rawBody || '{}');
     const transactionId =
       payload?.transactionId ||
       payload?.documentId ||
@@ -97,10 +102,10 @@ export async function POST(request) {
       return NextResponse.json({ success: true, status: nextStatus });
     }
 
-    const signedBuffer = await resolveSignedPdfBuffer(payload);
+    const signedBuffer = await resolveSignedPdfBuffer(payload, agreement, transactionId);
     if (!signedBuffer) {
       return NextResponse.json(
-        { error: 'Signed PDF payload or URL missing in webhook.' },
+        { error: 'Signed PDF payload or URL could not be retrieved from webhook or provider API.' },
         { status: 400 }
       );
     }

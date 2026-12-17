@@ -58,11 +58,13 @@ export function getDocsBucketName() {
 
 /**
  * Guards against path traversal or reading non-document objects (like DB backups).
+ * Strictly enforces the `vehicles/` object key prefix.
  */
 export function isSafeDocumentKey(key) {
   if (typeof key !== 'string' || !key.trim()) return false;
-  if (key.includes('..') || key.startsWith('/')) return false;
-  return /^(vehicles|pending-docs)\/[a-zA-Z0-9/_.-]+$/.test(key);
+  if (key.includes('..') || key.includes('\\') || key.startsWith('/')) return false;
+  if (key.includes('//')) return false;
+  return /^vehicles\/[a-zA-Z0-9/_.-]+$/.test(key);
 }
 
 function sanitizeSegment(value, fallback = 'file') {
@@ -89,7 +91,7 @@ const MIME_TO_EXT = {
  * Builds a deterministic, collision-free R2 object key for vehicle KYC/RC uploads.
  */
 export function buildVehicleDocKey({ vehicleId, docType, originalName, mimeType }) {
-  const scope = vehicleId ? `vehicles/${sanitizeSegment(vehicleId)}` : 'pending-docs';
+  const scope = vehicleId ? `vehicles/${sanitizeSegment(vehicleId)}` : 'vehicles/pending';
   const safeDoc = sanitizeSegment(docType, 'document');
   const extMatch = (originalName || '').toLowerCase().match(/\.([a-z0-9]{2,5})$/);
   const ext = extMatch ? extMatch[1] : (MIME_TO_EXT[(mimeType || '').toLowerCase()] || 'bin');

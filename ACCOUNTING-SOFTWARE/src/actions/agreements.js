@@ -298,6 +298,9 @@ export async function initiateInAppEsign({ agreementId }) {
     if (!agreement) {
       return { success: false, error: 'Agreement not found.' };
     }
+    if (agreement.partyType === 'DEALER') {
+      return { success: false, error: 'Dealer agreements skip Aadhaar OTP e-Sign.' };
+    }
     if (['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status)) {
       return { success: true, agreement: serializeAgreement(agreement), signingUrl: agreement.signingUrl };
     }
@@ -367,6 +370,9 @@ export async function sendEsignLinkToCustomer({ agreementId, channel = 'WHATSAPP
     });
     if (!agreement) {
       return { success: false, error: 'Agreement not found.' };
+    }
+    if (agreement.partyType === 'DEALER') {
+      return { success: false, error: 'Dealer agreements skip Aadhaar OTP e-Sign.' };
     }
 
     let signingUrl = agreement.signingUrl;
@@ -458,6 +464,34 @@ export async function sendDealConfirmationNotification({ agreementId, channel = 
     });
   } catch (error) {
     console.error('Failed to send deal confirmation:', error);
+    return { success: false, error: error.message || 'Failed to send notification.' };
+  }
+}
+
+/**
+ * Automated SMS/WhatsApp dispatch for TransactionReceiptModal (server-side provider with free link fallback).
+ */
+export async function sendTransactionReceiptNotification({
+  mobile,
+  message,
+  channel = 'WHATSAPP',
+  eventType = 'TRANSACTION_RECEIPT',
+  referenceId = null,
+}) {
+  try {
+    await requireAdmin();
+    if (!mobile || !message) {
+      return { success: false, error: 'Mobile number and receipt text are required.' };
+    }
+    return await sendDealNotification({
+      channel,
+      eventType,
+      mobile,
+      message,
+      referenceId,
+    });
+  } catch (error) {
+    console.error('Failed to dispatch receipt notification:', error);
     return { success: false, error: error.message || 'Failed to send notification.' };
   }
 }

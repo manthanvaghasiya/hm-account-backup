@@ -703,9 +703,6 @@ export async function sellVehicle(formData) {
       salePartyType: formData.get('salePartyType') || 'CUSTOMER',
       customerName: formData.get('customerName'),
       customerMobile: formData.get('customerMobile'),
-      insuranceExpiryDate: formData.get('insuranceExpiryDate'),
-      insuranceInsurer: formData.get('insuranceInsurer'),
-      insurancePolicyType: formData.get('insurancePolicyType'),
       receivableAccountId: formData.get('receivableAccountId') || null,
       appliedTokenId: formData.get('appliedTokenId') || null,
     };
@@ -727,9 +724,6 @@ export async function sellVehicle(formData) {
       salePartyType,
       customerName,
       customerMobile,
-      insuranceExpiryDate,
-      insuranceInsurer,
-      insurancePolicyType,
       receivableAccountId,
       appliedTokenId,
     } = parsed;
@@ -848,34 +842,11 @@ export async function sellVehicle(formData) {
           profit,
           customerName,
           customerMobile,
-          insuranceExpiryDate,
           uploadedDocs: mergedUploadedDocs,
           receivedDocs: mergedReceivedDocs,
           salePendingBalance: pendingReceivable,
           receivableAccountId: (finalReceivableAccountId && pendingReceivable !== 0) ? finalReceivableAccountId : null
         }
-      });
-
-      // Mandatory Insurance Sync: create/update InsurancePolicy for every vehicle sale
-      const nowMs = Date.now();
-      const expiryMs = insuranceExpiryDate.getTime();
-      const daysUntilExpiry = Math.ceil((expiryMs - nowMs) / (1000 * 60 * 60 * 24));
-      const initialInsStatus =
-        daysUntilExpiry < 0 ? 'EXPIRED' : daysUntilExpiry <= 30 ? 'EXPIRING_SOON' : 'ACTIVE';
-
-      await tx.insurancePolicy.create({
-        data: {
-          source: 'VEHICLE_SALE',
-          vehicleId,
-          customerName,
-          customerMobile,
-          registration: vehicle.registration || null,
-          makeModel: `${vehicle.make} ${vehicle.model}${vehicle.year ? ` (${vehicle.year})` : ''}`,
-          insurerName: insuranceInsurer || null,
-          policyType: insurancePolicyType || 'Comprehensive',
-          expiryDate: insuranceExpiryDate,
-          status: initialInsStatus,
-        },
       });
 
       // Handle Dynamic Payments

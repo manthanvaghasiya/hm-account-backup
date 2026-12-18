@@ -219,21 +219,9 @@ export async function getMonthlyProfitData(year, monthIndex) {
     
     const totalLedgerIncome = rawOperatingIncome + Math.max(0, netCarProfit);
 
-    // Pure accrual for Founders Distribution
-    const pureOperatingIncome = ledgerIncome?.reduce((sum, inc) => {
-      if (inc.rawCategory === 'VEHICLE_SALE') return sum;
-      if (inc.rawCategory === 'CAPITAL_INJECTION') return sum; // Exclude
-      if (inc.description === 'Opening Balance' || inc.description === 'Capital Introduced / Opening Balance') return sum; // Exclude
-      if (inc.description?.startsWith('Token Received:') && !inc.isForfeitedToken) return sum;
-      if (inc.description?.startsWith('Income: Received from')) return sum;
-      if (inc.description?.startsWith('Auto-Entry: Received Pending Capital')) return sum;
-      if (inc.description?.startsWith('Auto-Entry: Paid Pending Udhari')) return sum;
-      if (inc.description?.startsWith('Auto-Entry: Partnership Capital Investment')) return sum;
-      return sum + (!inc.isTransfer ? Number(inc.amount) : 0);
-    }, 0) || 0;
-    
-    const pureTotalLedgerIncome = pureOperatingIncome + Math.max(0, netCarProfit);
-    const founderNetProfit = pureTotalLedgerIncome - totalLedgerExpenses;
+    // Founders distribution uses the exact same cash-basis operating income (excluding UPAD_WITHDRAWAL,
+    // UPAD_REPAYMENT, SALARY, CAPITAL_INJECTION, transfers, tokens, and internal auto-entries) plus firm net car profit minus expenses.
+    const founderNetProfit = rawOperatingIncome + netCarProfit - totalLedgerExpenses;
 
     return {
       success: true,

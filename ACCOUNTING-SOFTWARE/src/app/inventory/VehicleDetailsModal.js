@@ -120,7 +120,7 @@ export default function VehicleDetailsModal({
                   setNewPartnershipCount={setNewPartnershipCount}
                   handlePartnerCalc={handlePartnerCalc}
                   handleEditSubmit={handleEditSubmit}
-                  onCancel={() => setIsEditMode(false)}
+                  setIsEditMode={setIsEditMode}
                 />
               ) : (
                 <>

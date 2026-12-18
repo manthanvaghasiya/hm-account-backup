@@ -62,6 +62,7 @@ export default function AgreementPreviewModal({
   const [isSendingLink, setIsSendingLink] = useState(false);
   const [isUploadingOffline, setIsUploadingOffline] = useState(false);
   const [isSendingConfirm, setIsSendingConfirm] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
   const [cacheBust, setCacheBust] = useState(0);
 
   const agreementId = agreement?.id;
@@ -87,10 +88,12 @@ export default function AgreementPreviewModal({
     return () => window.removeEventListener('message', handleMessage);
   }, [isOpen, agreementId, onAgreementUpdated]);
 
-  // Poll agreement status while awaiting customer Aadhaar OTP (walk-in or remote phone deal)
+  // Poll agreement status while awaiting customer Aadhaar OTP (and re-poll immediately when tab regains visibility/focus)
   useEffect(() => {
     if (!isOpen || !agreementId || agreementStatus !== 'PENDING_SIGN') return;
-    const interval = setInterval(async () => {
+    let active = true;
+    const pollStatus = async () => {
+      if (!active) return;
       try {
         const res = await getAgreementStatus(agreementId);
         if (res?.success && res.agreement && res.agreement.status !== 'PENDING_SIGN') {
@@ -104,8 +107,19 @@ export default function AgreementPreviewModal({
       } catch {
         // Ignore transient poll errors
       }
-    }, 3000);
-    return () => clearInterval(interval);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') pollStatus();
+    };
+    const interval = setInterval(pollStatus, 3000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', pollStatus);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', pollStatus);
+    };
   }, [isOpen, agreementId, agreementStatus, onAgreementUpdated]);
 
   if (!isOpen || !agreement || typeof document === 'undefined') return null;
@@ -115,25 +129,63 @@ export default function AgreementPreviewModal({
   const badgeClass = STATUS_BADGES[agreement.status] || STATUS_BADGES.DRAFT;
   const isCustomerDeal = agreement.partyType !== 'DEALER';
 
-  const handlePrint = () => {
-    if (viewMode !== 'PDF') {
-      setViewMode('PDF');
-      setTimeout(() => {
-        window.open(pdfUrl, '_blank', 'noopener,noreferrer');
-      }, 150);
-      return;
-    }
+  const handlePrint = async () => {
+    setIsPrinting(true);
     try {
-      const win = iframeRef.current?.contentWindow;
-      if (win && typeof win.print === 'function') {
-        win.focus();
-        win.print();
-        return;
-      }
+      // Fetch via same-origin API stream as a local Blob so printing works cleanly without cross-origin R2 issues
+      const res = await fetch(pdfUrl, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`Failed to fetch PDF (${res.status})`);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+
+      const printFrame = document.createElement('iframe');
+      printFrame.style.position = 'fixed';
+      printFrame.style.right = '0';
+      printFrame.style.bottom = '0';
+      printFrame.style.width = '0';
+      printFrame.style.height = '0';
+      printFrame.style.border = '0';
+      printFrame.src = blobUrl;
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        setTimeout(() => {
+          try {
+            printFrame.remove();
+          } catch {}
+          URL.revokeObjectURL(blobUrl);
+        }, 60_000);
+      };
+
+      printFrame.onload = () => {
+        try {
+          const win = printFrame.contentWindow;
+          if (win && typeof win.print === 'function') {
+            win.focus();
+            win.print();
+            cleanup();
+            return;
+          }
+        } catch {
+          // Fall through to same-origin blob tab for strict mobile browsers
+        }
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        cleanup();
+      };
+
+      printFrame.onerror = () => {
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        cleanup();
+      };
+
+      document.body.appendChild(printFrame);
     } catch {
-      // Fallback for mobile browsers
+      window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      setIsPrinting(false);
     }
-    window.open(pdfUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleRefreshPdf = async () => {
@@ -312,6 +364,24 @@ export default function AgreementPreviewModal({
           </button>
         </div>
 
+        {/* Outdated Draft Banner */}
+        {!isSigned && agreement.auditTrail?.outdated && (
+          <div className="px-4 sm:px-6 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 flex-wrap shrink-0">
+            <span className="text-xs font-bold text-amber-800">
+              Outdated Draft: {agreement.auditTrail?.outdatedReason || 'Deal details or checklist changed since this PDF was created.'}
+            </span>
+            <button
+              type="button"
+              disabled={isRegenerating}
+              onClick={handleRefreshPdf}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors disabled:opacity-60"
+            >
+              <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
+              <span>Regenerate Agreement PDF</span>
+            </button>
+          </div>
+        )}
+
         {/* e-Sign & Action Toolbar */}
         <div className="px-4 sm:px-6 py-2.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -342,6 +412,19 @@ export default function AgreementPreviewModal({
                   <Send size={13} />
                   <span>Phone Deal: WhatsApp</span>
                 </button>
+
+                {agreement.signingUrl && (
+                  <a
+                    href={agreement.signingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition-colors"
+                    title="Open e-Sign in Fullscreen / New Tab (Recommended if mobile browser blocks iframe)"
+                  >
+                    <ExternalLink size={13} />
+                    <span>Open Fullscreen</span>
+                  </a>
+                )}
 
                 <button
                   type="button"
@@ -378,11 +461,12 @@ export default function AgreementPreviewModal({
 
             <button
               type="button"
+              disabled={isPrinting}
               onClick={handlePrint}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60"
             >
-              <Printer size={14} />
-              <span>1-Click Print</span>
+              {isPrinting ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />}
+              <span>{isPrinting ? 'Preparing...' : '1-Click Print'}</span>
             </button>
 
             <a

@@ -5,6 +5,7 @@ import { requireAdmin } from '@/lib/authGuard';
 import { revalidatePath } from 'next/cache';
 import { syncVehicleState } from './syncVehicle';
 import { sendDealNotification, buildBookingTokenMessage } from '@/lib/messaging';
+import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
 
 /**
  * Record a new Advance Booking Token
@@ -198,7 +199,8 @@ export async function addToken(formData) {
     revalidatePath('/rojmel');
     revalidatePath('/dashboard');
 
-    if (customerMobile) {
+    // Non-blocking SMS confirmation for Dealer tokens (Customer deals trigger after e-Sign / wet-sign to avoid duplicates)
+    if (customerMobile && partyType === 'DEALER') {
       const vehicleLabel = `${vehicle.make} ${vehicle.model}${
         vehicle.registration ? ` (${vehicle.registration})` : ''
       }`;
@@ -406,6 +408,13 @@ export async function editToken(formData) {
       if (existingToken.vehicleId && existingToken.vehicleId !== vehicleId) {
         await syncVehicleState(tx, existingToken.vehicleId);
       }
+
+      await markDraftAgreementsOutdated(tx, {
+        vehicleId,
+        agreementType: 'BOOKING_TOKEN',
+        tokenId,
+        reason: 'Token details edited',
+      });
     });
 
     revalidatePath('/inventory');

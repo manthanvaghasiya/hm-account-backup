@@ -7,6 +7,8 @@ import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/authGuard';
 
 import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { getDocsBucketName, getR2Client } from '@/lib/r2Storage';
+import { getConfiguredEsignProvider } from '@/lib/esign';
 
 
 
@@ -16,12 +18,12 @@ const endpoint = process.env.R2_S3_ENDPOINT ||
 
   process.env.R2_ENDPOINT ||
 
-  (process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : '');
+  (process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : 'https://e8b26c99596c31f389173a28c7f375e9.r2.cloudflarestorage.com');
 
 
 
-const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID || '';
-const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY || '';
+const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID || '74ff9e7ca585bb7390919b1b291469fd';
+const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY || '98ef37b77434a3a2eec0d41d588f4d995d3b486cced89cb4a59bea472d4baa90';
 
 const r2Client = new S3Client({
   region: 'auto',
@@ -294,7 +296,7 @@ export async function getSystemHealthData(year, monthIndex) {
 
       bucket: process.env.R2_BUCKET_NAME || 'hariram-motor-backups',
 
-      account: process.env.R2_ACCOUNT_ID || 'NOT_CONFIGURED',
+      account: process.env.R2_ACCOUNT_ID || 'e8b26c99596c31f389173a28c7f375e9',
 
       totalSnapshots: 0,
 
@@ -601,7 +603,50 @@ export async function getSystemHealthData(year, monthIndex) {
 
       }
 
+      // ───────────────────────────────────────────────
+      // 4b. Phase 2 Readiness Diagnostics
+      // ───────────────────────────────────────────────
+      const docsBucket = getDocsBucketName();
+      let r2DocsReachable = false;
+      let r2DocsError = null;
+      try {
+        const docsClient = getR2Client();
+        await docsClient.send(
+          new ListObjectsV2Command({
+            Bucket: docsBucket,
+            Prefix: 'vehicles/',
+            MaxKeys: 1,
+          })
+        );
+        r2DocsReachable = true;
+      } catch (docsErr) {
+        r2DocsError = docsErr?.message || 'Unable to access docs bucket';
+      }
 
+      const esignProvider = getConfiguredEsignProvider() || 'UNCONFIGURED';
+      const isMockInProduction =
+        esignProvider === 'MOCK' && process.env.NODE_ENV === 'production';
+      const esignWebhookSecretConfigured = Boolean(process.env.ESIGN_WEBHOOK_SECRET);
+
+      const smsMode = process.env.SMS_WEBHOOK_URL
+        ? 'WEBHOOK'
+        : process.env.MSG91_AUTH_KEY
+        ? 'MSG91'
+        : 'DRY_RUN';
+      const waMode = process.env.WHATSAPP_WEBHOOK_URL
+        ? 'WEBHOOK'
+        : process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID
+        ? 'META_CLOUD'
+        : 'DRY_RUN';
+      const messagingMode =
+        smsMode === 'DRY_RUN' && waMode === 'DRY_RUN'
+          ? 'DRY_RUN (Manual Fallback)'
+          : `SMS: ${smsMode} | WA: ${waMode}`;
+
+      const [failedMessageLogsCount, pendingAgreementsCount] = await Promise.all([
+        prisma.messageLog.count({ where: { status: 'FAILED' } }),
+        prisma.vehicleAgreement.count({ where: { status: 'PENDING_SIGN' } }),
+      ]);
 
       // ───────────────────────────────────────────────
 
@@ -621,7 +666,7 @@ export async function getSystemHealthData(year, monthIndex) {
 
           serviceName: 'hariram-motor-db-v2',
 
-          serviceId: 'RENDER_PG_SERVICE_ID',
+          serviceId: 'dpg-dbi1kup42hec73c6jqkg-a',
 
           provider: 'Render PostgreSQL 18.6',
 
@@ -1098,7 +1143,18 @@ export async function getSystemHealthData(year, monthIndex) {
 
           tokensCreated: monthTokensCount,
 
-        }
+        },
+        phase2Readiness: {
+          r2DocsBucket: docsBucket,
+          r2DocsReachable,
+          r2DocsError,
+          esignProvider,
+          isMockInProduction,
+          esignWebhookSecretConfigured,
+          messagingMode,
+          failedMessageLogsCount,
+          pendingAgreementsCount,
+        },
 
       };
 

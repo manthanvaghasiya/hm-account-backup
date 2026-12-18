@@ -225,7 +225,7 @@ export async function generateAgreementPdfBuffer({
   const colGap = 14;
   const colW = (A4_WIDTH - MARGIN * 2 - colGap) / 2;
 
-  // Left box: Party
+  // Left box: Party (wrap long names safely inside box)
   page.drawRectangle({
     x: MARGIN,
     y: cursorY - boxHeight,
@@ -237,41 +237,46 @@ export async function generateAgreementPdfBuffer({
   });
   page.drawText(sanitizeWinAnsi(cfg.partyRoleLabel).toUpperCase(), {
     x: MARGIN + 12,
-    y: cursorY - 18,
+    y: cursorY - 16,
     size: 8.5,
     font: fontBold,
     color: teal,
   });
-  page.drawText(`Name: ${sanitizeWinAnsi(partyName || 'N/A')}`, {
-    x: MARGIN + 12,
-    y: cursorY - 38,
-    size: 10,
-    font: fontBold,
-    color: slateDark,
-  });
+  const partyNameLines = wrapText(`Name: ${sanitizeWinAnsi(partyName || 'N/A')}`, fontBold, 9.5, colW - 24).slice(0, 2);
+  let leftTextY = cursorY - 32;
+  for (const line of partyNameLines) {
+    page.drawText(line, {
+      x: MARGIN + 12,
+      y: leftTextY,
+      size: 9.5,
+      font: fontBold,
+      color: slateDark,
+    });
+    leftTextY -= 12;
+  }
   page.drawText(`Mobile: ${sanitizeWinAnsi(partyMobile || 'Not Provided')}`, {
     x: MARGIN + 12,
-    y: cursorY - 56,
-    size: 9.5,
+    y: Math.min(leftTextY - 2, cursorY - 56),
+    size: 9,
     font: fontRegular,
     color: slateDark,
   });
   page.drawText(`Party Type: ${partyType === 'DEALER' ? 'Dealer / Broker' : 'Individual Customer'}`, {
     x: MARGIN + 12,
-    y: cursorY - 74,
-    size: 9,
+    y: cursorY - 76,
+    size: 8.5,
     font: fontRegular,
     color: slateMuted,
   });
   page.drawText(`Deal Date: ${formatDate(dealDate)}`, {
     x: MARGIN + 12,
-    y: cursorY - 90,
-    size: 9,
+    y: cursorY - 91,
+    size: 8.5,
     font: fontRegular,
     color: slateMuted,
   });
 
-  // Right box: Vehicle
+  // Right box: Vehicle (wrap long make/model safely inside box)
   const rightBoxX = MARGIN + colW + colGap;
   page.drawRectangle({
     x: rightBoxX,
@@ -284,26 +289,33 @@ export async function generateAgreementPdfBuffer({
   });
   page.drawText('VEHICLE DETAILS', {
     x: rightBoxX + 12,
-    y: cursorY - 18,
+    y: cursorY - 16,
     size: 8.5,
     font: fontBold,
     color: teal,
   });
-  page.drawText(
+  const vehicleTitleLines = wrapText(
     sanitizeWinAnsi(`${vehicle.make || ''} ${vehicle.model || ''}`.trim() || 'Vehicle'),
-    {
+    fontBold,
+    10,
+    colW - 24
+  ).slice(0, 2);
+  let rightTextY = cursorY - 32;
+  for (const line of vehicleTitleLines) {
+    page.drawText(line, {
       x: rightBoxX + 12,
-      y: cursorY - 38,
-      size: 10.5,
+      y: rightTextY,
+      size: 10,
       font: fontBold,
       color: slateDark,
-    }
-  );
+    });
+    rightTextY -= 12;
+  }
   page.drawText(
     `Reg. No: ${sanitizeWinAnsi((vehicle.registration || 'UNREGISTERED').toUpperCase())}`,
     {
       x: rightBoxX + 12,
-      y: cursorY - 56,
+      y: Math.min(rightTextY - 2, cursorY - 56),
       size: 9.5,
       font: fontBold,
       color: navy,
@@ -311,14 +323,14 @@ export async function generateAgreementPdfBuffer({
   );
   page.drawText(`Model Year: ${vehicle.year ? String(vehicle.year) : 'N/A'}`, {
     x: rightBoxX + 12,
-    y: cursorY - 74,
-    size: 9,
+    y: cursorY - 76,
+    size: 8.5,
     font: fontRegular,
     color: slateMuted,
   });
   page.drawText(`Ref ID: ${sanitizeWinAnsi(vehicle.id || '').slice(0, 18)}`, {
     x: rightBoxX + 12,
-    y: cursorY - 90,
+    y: cursorY - 91,
     size: 8.5,
     font: fontRegular,
     color: slateMuted,
@@ -435,9 +447,14 @@ export async function generateAgreementPdfBuffer({
   });
   cursorY -= 14;
 
+  const pBox = SIGNATURE_COORDINATES.party;
+  const dBox = SIGNATURE_COORDINATES.dealer;
+  const minClauseY = pBox.y + pBox.height + 32;
+
   for (const clause of cfg.clauses) {
     const lines = wrapText(clause, fontRegular, 8.7, A4_WIDTH - MARGIN * 2);
     for (const line of lines) {
+      if (cursorY < minClauseY) break;
       page.drawText(line, {
         x: MARGIN,
         y: cursorY,
@@ -447,12 +464,11 @@ export async function generateAgreementPdfBuffer({
       });
       cursorY -= 12.5;
     }
+    if (cursorY < minClauseY) break;
     cursorY -= 3;
   }
 
   // Section 5: Reserved Signature Boxes (Fixed Bottom Coordinates)
-  const pBox = SIGNATURE_COORDINATES.party;
-  const dBox = SIGNATURE_COORDINATES.dealer;
 
   page.drawText('SIGNATURES & DIGITAL VERIFICATION', {
     x: MARGIN,
@@ -479,7 +495,10 @@ export async function generateAgreementPdfBuffer({
     font: fontBold,
     color: slateMuted,
   });
-  page.drawText(`Name: ${sanitizeWinAnsi(partyName || 'Customer')}`, {
+  const clampedPartySignName =
+    wrapText(`Name: ${sanitizeWinAnsi(partyName || 'Customer')}`, fontRegular, 8, pBox.width - 16)[0] ||
+    'Name: Customer';
+  page.drawText(clampedPartySignName, {
     x: pBox.x + 8,
     y: pBox.y + 8,
     size: 8,

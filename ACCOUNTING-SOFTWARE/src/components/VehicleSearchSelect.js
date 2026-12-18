@@ -33,15 +33,25 @@ export default function VehicleSearchSelect({
 
   const selectedVehicle = vehicles.find(v => v.id === currentValue);
 
-  // Filter vehicles based on search
-  const filteredVehicles = vehicles.filter(v => {
-    const searchTerm = search.toLowerCase();
-    const make = (v.make || '').toLowerCase();
-    const model = (v.model || '').toLowerCase();
-    const reg = (v.registration || '').toLowerCase();
-    const year = (v.year ? v.year.toString() : '');
-    return make.includes(searchTerm) || model.includes(searchTerm) || reg.includes(searchTerm) || year.includes(searchTerm);
-  });
+  // Filter and prioritize active IN_STOCK vehicles first (prevents repeat buy-back mix-ups)
+  const filteredVehicles = vehicles
+    .filter(v => {
+      const searchTerm = search.toLowerCase();
+      const make = (v.make || '').toLowerCase();
+      const model = (v.model || '').toLowerCase();
+      const reg = (v.registration || '').toLowerCase();
+      const year = (v.year ? v.year.toString() : '');
+      return make.includes(searchTerm) || model.includes(searchTerm) || reg.includes(searchTerm) || year.includes(searchTerm);
+    })
+    .sort((a, b) => {
+      if (a.status !== b.status) {
+        if (a.status === 'IN_STOCK') return -1;
+        if (b.status === 'IN_STOCK') return 1;
+      }
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return dateB - dateA;
+    });
 
   return (
     <div className="relative w-full" ref={wrapperRef}>
@@ -112,7 +122,11 @@ export default function VehicleSearchSelect({
                     <span className="flex flex-col">
                       <span>
                         {v.make} {v.model}{v.year ? ` (${v.year})` : ''} <span className={`text-xs uppercase ${isSelected ? 'text-indigo-500' : 'text-slate-400'}`}>({(v.registration || 'UNREGISTERED').toUpperCase()})</span>
-                        {v.status === 'SOLD' && <span className="ml-2 text-[10px] bg-red-100 text-red-600 px-1 py-0.5 rounded font-bold">SOLD</span>}
+                        {v.status === 'SOLD' ? (
+                          <span className="ml-2 text-[10px] bg-red-100 text-red-600 px-1 py-0.5 rounded font-bold">SOLD{v.saleDate ? ` · ${new Date(v.saleDate).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' })}` : ''}</span>
+                        ) : (
+                          <span className="ml-2 text-[10px] bg-emerald-100 text-emerald-700 px-1 py-0.5 rounded font-bold">IN STOCK</span>
+                        )}
                       </span>
                       {showCost && v.totalCost && (
                         <span className="text-[10px] text-emerald-600 mt-0.5 font-bold uppercase tracking-wider">Total Cost: ₹{v.totalCost.toLocaleString('en-IN')}</span>

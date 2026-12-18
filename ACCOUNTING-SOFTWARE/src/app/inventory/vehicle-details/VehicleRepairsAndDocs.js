@@ -203,6 +203,11 @@ export default function VehicleRepairsAndDocs({
                     }`}>
                       {agr.status?.replace('_', ' ')}
                     </span>
+                    {!['COMPLETED', 'OFFLINE_SIGNED'].includes(agr.status) && agr.auditTrail?.outdated && (
+                      <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                        Outdated Draft
+                      </span>
+                    )}
                     {agr.maskedAadhaar && (
                       <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                         {agr.maskedAadhaar}

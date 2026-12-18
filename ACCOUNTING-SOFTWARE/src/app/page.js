@@ -19,6 +19,8 @@ export default async function Home() {
     carExpensesAgg,
     soldVehiclesWithPartners,
     recentSoldVehicles,
+    pendingEsignCount,
+    pendingEsignList,
   ] = await Promise.all([
     prisma.vehicle.aggregate({
       where: { status: 'SOLD' },
@@ -72,6 +74,23 @@ export default async function Home() {
         },
       },
     }),
+    prisma.vehicleAgreement.count({
+      where: { status: 'PENDING_SIGN' },
+    }),
+    prisma.vehicleAgreement.findMany({
+      where: { status: 'PENDING_SIGN' },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: {
+        id: true,
+        agreementType: true,
+        signerName: true,
+        signerMobile: true,
+        vehicle: {
+          select: { make: true, model: true, registration: true },
+        },
+      },
+    }),
   ]);
 
   // Aggregate calculations computed at database level
@@ -114,6 +133,37 @@ export default async function Home() {
           </div>
         </div>
       </div>
+
+      {/* Pending e-Sign Follow-up Alert (hidden when 0) */}
+      {pendingEsignCount > 0 && (
+        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+              <span className="text-xs font-black uppercase tracking-wider text-amber-900 dark:text-amber-200">
+                {pendingEsignCount} Agreement{pendingEsignCount === 1 ? '' : 's'} Pending Aadhaar e-Sign
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 mt-2">
+              {pendingEsignList.map((agr) => (
+                <Link
+                  key={agr.id}
+                  href="/inventory"
+                  className="text-xs font-semibold bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800 px-2.5 py-1 rounded-lg hover:bg-amber-100/70 transition-colors"
+                >
+                  {agr.vehicle?.make} {agr.vehicle?.model} ({agr.vehicle?.registration || 'UNREG'}) · {agr.signerName} · {agr.agreementType}
+                </Link>
+              ))}
+            </div>
+          </div>
+          <Link
+            href="/inventory"
+            className="shrink-0 text-xs font-bold px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white transition-colors self-start sm:self-center"
+          >
+            Open Vehicle Khata →
+          </Link>
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">

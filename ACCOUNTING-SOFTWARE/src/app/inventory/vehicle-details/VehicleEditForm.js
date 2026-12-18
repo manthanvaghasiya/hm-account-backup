@@ -4,7 +4,9 @@
  * Path: src/app/inventory/vehicle-details/VehicleEditForm.js
  */
 
+import { useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
+import PartyTypeToggle from '@/components/PartyTypeToggle';
 
 export default function VehicleEditForm({
   car,
@@ -17,6 +19,10 @@ export default function VehicleEditForm({
   handlePartnerCalc,
   setIsEditMode
 }) {
+  const [purchasePartyType, setPurchasePartyType] = useState(
+    car?.purchasePartyType === 'DEALER' ? 'DEALER' : 'CUSTOMER'
+  );
+
   return (
     <form onSubmit={handleEditSubmit} className="flex flex-col gap-4">
       {editError && (
@@ -24,6 +30,13 @@ export default function VehicleEditForm({
           {editError}
         </div>
       )}
+
+      <PartyTypeToggle
+        value={purchasePartyType}
+        onChange={setPurchasePartyType}
+        name="purchasePartyType"
+        label="Purchase Party Type"
+      />
       
       <div className="flex flex-col gap-2">
         <label className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Make (Brand)</label>

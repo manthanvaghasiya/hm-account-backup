@@ -24,6 +24,73 @@ const DEFAULT_DOC_TYPES = [
   'Other',
 ];
 
+const MAX_IMAGE_DIM = 1600;
+const COMPRESSION_QUALITY = 0.8;
+const COMPRESSION_THRESHOLD_BYTES = 350 * 1024;
+
+/**
+ * Compresses mobile camera captures client-side (~1600px max dimension, WebP with JPEG fallback)
+ * so 4-8 MB photos upload in 1-2s on 4G without hurting OCR/RC readability.
+ */
+async function compressImageForUpload(file) {
+  if (
+    typeof window === 'undefined' ||
+    !file?.type?.startsWith('image/') ||
+    file.size <= COMPRESSION_THRESHOLD_BYTES
+  ) {
+    return file;
+  }
+
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    const img = await new Promise((resolve, reject) => {
+      const el = new window.Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = objectUrl;
+    }).finally(() => {
+      URL.revokeObjectURL(objectUrl);
+    });
+
+    const { naturalWidth: origW, naturalHeight: origH } = img;
+    if (!origW || !origH) return file;
+
+    const scale = Math.min(1, MAX_IMAGE_DIM / Math.max(origW, origH));
+    const targetW = Math.max(1, Math.round(origW * scale));
+    const targetH = Math.max(1, Math.round(origH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const encode = (mime) =>
+      new Promise((resolve) => canvas.toBlob(resolve, mime, COMPRESSION_QUALITY));
+
+    let outBlob = await encode('image/webp');
+    let outMime = 'image/webp';
+    if (!outBlob || outBlob.type !== 'image/webp') {
+      outBlob = await encode('image/jpeg');
+      outMime = 'image/jpeg';
+    }
+
+    if (!outBlob || outBlob.size >= file.size) {
+      return file;
+    }
+
+    const baseName = (file.name || 'capture').replace(/\.[^.]+$/, '');
+    const ext = outMime === 'image/webp' ? 'webp' : 'jpg';
+    return new File([outBlob], `${baseName}.${ext}`, {
+      type: outMime,
+      lastModified: Date.now(),
+    });
+  } catch {
+    return file;
+  }
+}
+
 /**
  * Reusable Cloudflare R2 document uploader with camera/file support and inline preview.
  */
@@ -49,7 +116,8 @@ export default function DocumentUploader({
     const uploadedBatch = [];
 
     try {
-      for (const file of files) {
+      for (const rawFile of files) {
+        const file = await compressImageForUpload(rawFile);
         const body = new FormData();
         body.append('file', file);
         body.append('docType', selectedDocType);

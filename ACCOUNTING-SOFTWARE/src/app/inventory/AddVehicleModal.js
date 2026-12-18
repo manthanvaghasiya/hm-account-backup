@@ -272,6 +272,17 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     }
   };
 
+  const handleDiscardClose = () => {
+    const pendingKeys = (uploadedDocs || [])
+      .map((d) => d?.fileKey)
+      .filter((k) => typeof k === 'string' && k.startsWith('vehicles/pending/'));
+    pendingKeys.forEach((key) => {
+      fetch(`/api/uploads?key=${encodeURIComponent(key)}`, { method: 'DELETE' }).catch(() => {});
+    });
+    setUploadedDocs([]);
+    setIsOpen(false);
+  };
+
   return (
     <>
       <button
@@ -284,7 +295,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
 
       {mounted && isOpen && createPortal(
         <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center bg-slate-900/60 backdrop-blur-md p-0 md:p-4 transition-all">
-          <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
+          <div className="absolute inset-0" onClick={handleDiscardClose}></div>
           <div className="bg-white rounded-t-[1.75rem] md:rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90vh] md:max-w-2xl overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-8 duration-500 ease-out border border-slate-100">
             {/* Mobile Drag Indicator */}
             <div className="md:hidden flex justify-center pt-3 pb-1 bg-white shrink-0">
@@ -300,7 +311,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
               </div>
               <button 
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={handleDiscardClose}
                 className="text-slate-400 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border-none cursor-pointer p-2 rounded-full transition-colors"
               >
                 <X size={20} strokeWidth={2.5} />

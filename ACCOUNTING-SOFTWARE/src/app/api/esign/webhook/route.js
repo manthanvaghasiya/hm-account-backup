@@ -9,6 +9,13 @@ import {
   buildSaleMessage,
 } from '@/lib/messaging';
 
+function noStoreJson(data, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 async function resolveSignedPdfBuffer(payload, agreement, transactionId) {
   const base64 =
     payload?.signedPdfBase64 ||
@@ -47,7 +54,7 @@ export async function POST(request) {
   try {
     const rawBody = await request.text();
     if (!verifyEsignWebhookSecret(request, rawBody)) {
-      return NextResponse.json({ error: 'Invalid or unconfigured webhook secret.' }, { status: 401 });
+      return noStoreJson({ error: 'Invalid or unconfigured webhook secret.' }, 401);
     }
 
     const payload = JSON.parse(rawBody || '{}');
@@ -65,10 +72,7 @@ export async function POST(request) {
       null;
 
     if (!transactionId && !agreementId) {
-      return NextResponse.json(
-        { error: 'Missing transactionId or agreementId.' },
-        { status: 400 }
-      );
+      return noStoreJson({ error: 'Missing transactionId or agreementId.' }, 400);
     }
 
     const agreement = await prisma.vehicleAgreement.findFirst({
@@ -82,7 +86,18 @@ export async function POST(request) {
     });
 
     if (!agreement) {
-      return NextResponse.json({ error: 'Agreement record not found.' }, { status: 404 });
+      return noStoreJson({ error: 'Agreement record not found.' }, 404);
+    }
+
+    // Idempotency guard: ignore duplicate callback retries once already finalized
+    if (agreement.status === 'COMPLETED' && agreement.signedPdfKey) {
+      return noStoreJson({
+        success: true,
+        alreadyCompleted: true,
+        agreementId: agreement.id,
+        status: agreement.status,
+        signedPdfKey: agreement.signedPdfKey,
+      });
     }
 
     const rawStatus = String(
@@ -99,14 +114,14 @@ export async function POST(request) {
           auditTrail: payload?.auditTrail || payload,
         },
       });
-      return NextResponse.json({ success: true, status: nextStatus });
+      return noStoreJson({ success: true, status: nextStatus });
     }
 
     const signedBuffer = await resolveSignedPdfBuffer(payload, agreement, transactionId);
     if (!signedBuffer) {
-      return NextResponse.json(
+      return noStoreJson(
         { error: 'Signed PDF payload or URL could not be retrieved from webhook or provider API.' },
-        { status: 400 }
+        400
       );
     }
 
@@ -186,7 +201,7 @@ export async function POST(request) {
       });
     }
 
-    return NextResponse.json({
+    return noStoreJson({
       success: true,
       agreementId: updated.id,
       status: updated.status,
@@ -194,9 +209,6 @@ export async function POST(request) {
     });
   } catch (error) {
     console.error('e-Sign webhook error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Webhook processing failed.' },
-      { status: 500 }
-    );
+    return noStoreJson({ error: error.message || 'Webhook processing failed.' }, 500);
   }
 }

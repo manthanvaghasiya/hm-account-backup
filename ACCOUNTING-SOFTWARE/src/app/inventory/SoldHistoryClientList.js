@@ -7,19 +7,56 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
 import VehicleDetailsModal from './VehicleDetailsModal';
 import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
+import AgreementPreviewModal from './AgreementPreviewModal';
 import SoldVehicleMobileCard from './sold-history/SoldVehicleMobileCard';
 import SoldVehicleTableRow from './sold-history/SoldVehicleTableRow';
+import { generateVehicleAgreement } from '@/actions/agreements';
 
 export default function SoldHistoryClientList({ sold, accounts = [] }) {
+  const router = useRouter();
   const [selectedCar, setSelectedCar] = useState(null);
   const [page, setPage] = useState(1);
   const [receiptData, setReceiptData] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [settleCar, setSettleCar] = useState(null);
+  const [previewAgreement, setPreviewAgreement] = useState(null);
+  const [previewVehicleLabel, setPreviewVehicleLabel] = useState('');
+  const [loadingAgreementCarId, setLoadingAgreementCarId] = useState(null);
   const ITEMS_PER_PAGE = 50;
+
+  const handleOpenAgreement = async (car) => {
+    const existingSaleAgr = Array.isArray(car?.agreements)
+      ? car.agreements.find((a) => a.agreementType === 'SALE') || car.agreements[0]
+      : null;
+    const vLabel = `${car.make} ${car.model} (${car.registration || 'UNREG'})`;
+    if (existingSaleAgr) {
+      setPreviewVehicleLabel(vLabel);
+      setPreviewAgreement(existingSaleAgr);
+      return;
+    }
+    setLoadingAgreementCarId(car.id);
+    try {
+      const res = await generateVehicleAgreement({
+        vehicleId: car.id,
+        agreementType: 'SALE',
+        checklistDocs: Array.isArray(car.receivedDocs) ? car.receivedDocs : [],
+      });
+      if (res?.success && res.agreement) {
+        setPreviewVehicleLabel(vLabel);
+        setPreviewAgreement(res.agreement);
+        router.refresh();
+      } else {
+        toast.error(res?.error || 'Could not generate Sale Agreement');
+      }
+    } finally {
+      setLoadingAgreementCarId(null);
+    }
+  };
 
   const handleOpenReceipt = (car) => {
     const isLoanAgent = car.receivableAccount && ['FINANCIER', 'DSA_AGENT'].includes(car.receivableAccount.type);
@@ -62,6 +99,8 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
             onSelectCar={setSelectedCar}
             onOpenReceipt={handleOpenReceipt}
             onSettleCar={setSettleCar}
+            onOpenAgreement={handleOpenAgreement}
+            isLoadingAgreement={loadingAgreementCarId === car.id}
           />
         ))}
         {sold?.length === 0 && (
@@ -88,6 +127,8 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
                 onSelectCar={setSelectedCar}
                 onOpenReceipt={handleOpenReceipt}
                 onSettleCar={setSettleCar}
+                onOpenAgreement={handleOpenAgreement}
+                isLoadingAgreement={loadingAgreementCarId === car.id}
               />
             ))}
             {sold?.length === 0 && (
@@ -133,6 +174,17 @@ export default function SoldHistoryClientList({ sold, accounts = [] }) {
           }}
         />
       )}
+
+      <AgreementPreviewModal
+        isOpen={Boolean(previewAgreement)}
+        onClose={() => setPreviewAgreement(null)}
+        agreement={previewAgreement}
+        vehicleLabel={previewVehicleLabel}
+        onAgreementUpdated={(updated) => {
+          setPreviewAgreement(updated);
+          router.refresh();
+        }}
+      />
     
       <div className="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 mt-4 shadow-sm w-full">
         <button 

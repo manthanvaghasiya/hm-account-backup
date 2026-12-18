@@ -4,10 +4,14 @@
  * Path: src/app/inventory/vehicle-details/VehicleTokensTracker.js
  */
 
-import { FileText, Pencil, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { FileText, Pencil, Trash2, Printer, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
 import { forfeitToken } from '@/actions/tokens';
+import { generateVehicleAgreement } from '@/actions/agreements';
 import VehicleEditTokenForm from './VehicleEditTokenForm';
+import AgreementPreviewModal from '../AgreementPreviewModal';
 
 export default function VehicleTokensTracker({
   car,
@@ -17,6 +21,8 @@ export default function VehicleTokensTracker({
   onClose
 }) {
   const router = useRouter();
+  const [previewAgreement, setPreviewAgreement] = useState(null);
+  const [loadingTokenId, setLoadingTokenId] = useState(null);
   const {
     editingToken,
     setEditingToken,
@@ -33,6 +39,31 @@ export default function VehicleTokensTracker({
 
   if (!car.tokens || car.tokens.length === 0) return null;
 
+  const agreements = Array.isArray(car.agreements) ? car.agreements : [];
+
+  const handleOpenTokenAgreement = async (token, existingAgr) => {
+    if (existingAgr) {
+      setPreviewAgreement(existingAgr);
+      return;
+    }
+    setLoadingTokenId(token.id);
+    try {
+      const res = await generateVehicleAgreement({
+        vehicleId: car.id,
+        tokenId: token.id,
+        agreementType: 'BOOKING_TOKEN',
+      });
+      if (res?.success && res.agreement) {
+        setPreviewAgreement(res.agreement);
+        router.refresh();
+      } else {
+        toast.error(res?.error || 'Could not generate Token Agreement');
+      }
+    } finally {
+      setLoadingTokenId(null);
+    }
+  };
+
   return (
     <div className="mb-6">
       <h3 className="text-xs font-bold text-blue-500 uppercase tracking-wider mb-3 flex items-center gap-2">
@@ -41,6 +72,12 @@ export default function VehicleTokensTracker({
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
         {car.tokens.map(token => {
           const isEditingThis = editingToken?.id === token.id;
+          const tokenAgr =
+            agreements.find((a) => a.tokenId === token.id) ||
+            agreements.find((a) => a.agreementType === 'BOOKING_TOKEN') ||
+            null;
+          const isSignedAgr = tokenAgr && ['COMPLETED', 'OFFLINE_SIGNED'].includes(tokenAgr.status);
+          const isDealerToken = token.partyType === 'DEALER';
 
           return (
             <div key={token.id} className="transition-all">
@@ -78,6 +115,14 @@ export default function VehicleTokensTracker({
                               {token.paymentMode === 'SPLIT' ? '⚡ Split Payment' : token.paymentMode === 'CASH' ? '💵 Cash' : '🏦 Bank'}
                             </span>
                           )}
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider border ${isDealerToken ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-indigo-50 text-indigo-700 border-indigo-200'}`}>
+                            {isDealerToken ? 'Dealer' : 'Customer'}
+                          </span>
+                          {!isDealerToken && (
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider border ${isSignedAgr ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                              {isSignedAgr ? 'Signed' : tokenAgr ? tokenAgr.status.replace('_', ' ') : 'Pending e-Sign'}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -95,8 +140,20 @@ export default function VehicleTokensTracker({
                   </div>
 
                   {/* Action Buttons Row */}
+                  <div className="flex items-center gap-2 pt-2.5 border-t border-slate-200/80 flex-wrap">
+                    <button
+                      type="button"
+                      disabled={loadingTokenId === token.id}
+                      onClick={() => handleOpenTokenAgreement(token, tokenAgr)}
+                      className="py-1.5 px-2.5 text-white bg-slate-900 hover:bg-slate-800 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60"
+                      title="View Receipt PDF or Resume Aadhaar e-Sign"
+                    >
+                      {loadingTokenId === token.id ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />}
+                      <span>{!isDealerToken && !isSignedAgr ? 'PDF / Resume e-Sign' : 'View / Print PDF'}</span>
+                    </button>
+
                   {token.status !== 'APPLIED' && (
-                    <div className="flex items-center gap-2 pt-2.5 border-t border-slate-200/80">
+                    <>
                       <button
                         type="button"
                         onClick={() => startEditingToken(token)}
@@ -148,14 +205,26 @@ export default function VehicleTokensTracker({
                           Re-Activate
                         </button>
                       )}
-                    </div>
+                    </>
                   )}
+                  </div>
                 </div>
               )}
             </div>
           );
         })}
       </div>
+
+      <AgreementPreviewModal
+        isOpen={Boolean(previewAgreement)}
+        onClose={() => setPreviewAgreement(null)}
+        agreement={previewAgreement}
+        vehicleLabel={`${car.make} ${car.model} (${car.registration || 'UNREG'})`}
+        onAgreementUpdated={(updated) => {
+          setPreviewAgreement(updated);
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

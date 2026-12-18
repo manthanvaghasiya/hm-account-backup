@@ -4,18 +4,25 @@
  * Path: src/app/inventory/sold-history/SoldVehicleTableRow.js
  */
 
-import { CheckCircle2, HandCoins } from 'lucide-react';
+import { CheckCircle2, HandCoins, Printer, Loader2 } from 'lucide-react';
 
 export default function SoldVehicleTableRow({
   car,
   onSelectCar,
   onOpenReceipt,
-  onSettleCar
+  onSettleCar,
+  onOpenAgreement,
+  isLoadingAgreement = false
 }) {
   const displayProfit = (car.firmNetProfit !== undefined && car.firmNetProfit !== null) 
     ? car.firmNetProfit 
     : ((Number(car.salePrice || 0) - Number(car.purchasePrice || 0)) - (car.partnerProfitShare || 0));
   const hasPartner = car.partnerships && car.partnerships.length > 0;
+  const isDealerSale = car.salePartyType === 'DEALER';
+  const saleAgr = Array.isArray(car.agreements)
+    ? car.agreements.find((a) => a.agreementType === 'SALE') || null
+    : null;
+  const isSaleSigned = saleAgr && ['COMPLETED', 'OFFLINE_SIGNED'].includes(saleAgr.status);
 
   return (
     <tr 
@@ -36,6 +43,14 @@ export default function SoldVehicleTableRow({
           {hasPartner && (
             <span className="text-[9px] uppercase tracking-wider bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400 px-1.5 py-0.5 rounded font-bold border border-purple-200 dark:border-purple-800">
               Partnered
+            </span>
+          )}
+          <span className={`text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-bold border ${isDealerSale ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800' : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'}`}>
+            {isDealerSale ? 'Dealer' : 'Customer'}
+          </span>
+          {!isDealerSale && (
+            <span className={`text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-bold border ${isSaleSigned ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}>
+              {isSaleSigned ? 'Signed' : saleAgr ? saleAgr.status.replace('_', ' ') : 'Draft PDF'}
             </span>
           )}
         </h4>
@@ -85,6 +100,21 @@ export default function SoldVehicleTableRow({
               Pending Pay: ₹{car.purchasePendingBalance.toLocaleString('en-IN')}
               {car.payableAccount && ` (${car.payableAccount.name})`}
             </div>
+          )}
+          {onOpenAgreement && (
+            <button
+              type="button"
+              disabled={isLoadingAgreement}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenAgreement(car);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+              title="View or Print Sale Agreement PDF"
+            >
+              {isLoadingAgreement ? <Loader2 size={10} className="animate-spin" /> : <Printer size={10} />}
+              <span>View / Print Agreement</span>
+            </button>
           )}
         </div>
       </td>

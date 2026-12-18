@@ -146,6 +146,12 @@ export async function generateVehicleAgreement({
     // Create or reuse an unsigned DRAFT record first to obtain agreementId
     let agreementRecord;
     if (existingMatching && ['DRAFT', 'FAILED', 'EXPIRED'].includes(existingMatching.status)) {
+      const prevTrail =
+        existingMatching.auditTrail &&
+        typeof existingMatching.auditTrail === 'object' &&
+        !Array.isArray(existingMatching.auditTrail)
+          ? existingMatching.auditTrail
+          : {};
       agreementRecord = await prisma.vehicleAgreement.update({
         where: { id: existingMatching.id },
         data: {
@@ -156,6 +162,11 @@ export async function generateVehicleAgreement({
           checklistDocs: docsSnapshot,
           status: 'DRAFT',
           failureReason: null,
+          auditTrail: {
+            ...prevTrail,
+            outdated: false,
+            regeneratedAt: new Date().toISOString(),
+          },
         },
       });
     } else {

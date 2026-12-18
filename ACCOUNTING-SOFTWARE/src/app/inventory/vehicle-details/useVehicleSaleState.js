@@ -33,6 +33,7 @@ export function useVehicleSaleState({ car, accounts = [] }) {
   const [editSaleDate, setEditSaleDate] = useState('');
   const [editCustomerName, setEditCustomerName] = useState('');
   const [editCustomerMobile, setEditCustomerMobile] = useState('');
+  const [editSalePartyType, setEditSalePartyType] = useState('CUSTOMER');
   const [isSubmittingSaleEdit, setIsSubmittingSaleEdit] = useState(false);
   const [saleEditError, setSaleEditError] = useState(null);
 
@@ -49,6 +50,7 @@ export function useVehicleSaleState({ car, accounts = [] }) {
       }
       setEditCustomerName(car.customerName || '');
       setEditCustomerMobile(car.customerMobile || '');
+      setEditSalePartyType(car.salePartyType === 'DEALER' ? 'DEALER' : 'CUSTOMER');
     }
   }, [car]);
 
@@ -162,6 +164,7 @@ export function useVehicleSaleState({ car, accounts = [] }) {
     formData.append('saleDate', editSaleDate);
     formData.append('customerName', editCustomerName);
     formData.append('customerMobile', editCustomerMobile);
+    formData.append('salePartyType', editSalePartyType);
     try {
       const res = await updateVehicleSaleAction(formData);
       if (res && res.success) {
@@ -183,6 +186,7 @@ export function useVehicleSaleState({ car, accounts = [] }) {
     settleDate, setSettleDate, settleNote, setSettleNote, isSubmittingSettle, settleError, settleSuccess,
     handleOpenInlineSettle, handleSettleModeChange, handleInlineSettleSubmit, handleOpenReceipt,
     isEditingSale, setIsEditingSale, editSaleDate, setEditSaleDate, editCustomerName, setEditCustomerName,
-    editCustomerMobile, setEditCustomerMobile, isSubmittingSaleEdit, saleEditError, handleSaleEditSubmit
+    editCustomerMobile, setEditCustomerMobile, editSalePartyType, setEditSalePartyType,
+    isSubmittingSaleEdit, saleEditError, handleSaleEditSubmit
   };
 }

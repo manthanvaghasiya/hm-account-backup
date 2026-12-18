@@ -4,10 +4,15 @@
  * Path: src/app/inventory/vehicle-details/VehicleSaleInfoCard.js
  */
 
-import { IndianRupee, Calendar, Pencil, HandCoins } from 'lucide-react';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { IndianRupee, Calendar, Pencil, HandCoins, Printer, Loader2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import VehicleEditSaleForm from './VehicleEditSaleForm';
 import VehicleInlineSettleForm from './VehicleInlineSettleForm';
 import VehiclePartnerDistribution from './VehiclePartnerDistribution';
+import AgreementPreviewModal from '../AgreementPreviewModal';
+import { generateVehicleAgreement } from '@/actions/agreements';
 
 export default function VehicleSaleInfoCard({
   car,
@@ -16,6 +21,10 @@ export default function VehicleSaleInfoCard({
   saleState,
   partnerState
 }) {
+  const router = useRouter();
+  const [previewAgreement, setPreviewAgreement] = useState(null);
+  const [isLoadingAgreement, setIsLoadingAgreement] = useState(false);
+
   const {
     isEditingSale,
     setIsEditingSale,
@@ -25,6 +34,8 @@ export default function VehicleSaleInfoCard({
     setEditCustomerName,
     editCustomerMobile,
     setEditCustomerMobile,
+    editSalePartyType,
+    setEditSalePartyType,
     isSubmittingSaleEdit,
     saleEditError,
     handleSaleEditSubmit,
@@ -60,15 +71,54 @@ export default function VehicleSaleInfoCard({
 
   if (car.status !== 'SOLD') return null;
 
+  const isDealerSale = car.salePartyType === 'DEALER';
+  const saleAgr = Array.isArray(car.agreements)
+    ? car.agreements.find((a) => a.agreementType === 'SALE') || null
+    : null;
+  const isSaleSigned = saleAgr && ['COMPLETED', 'OFFLINE_SIGNED'].includes(saleAgr.status);
+
+  const handleOpenSaleAgreement = async () => {
+    if (saleAgr) {
+      setPreviewAgreement(saleAgr);
+      return;
+    }
+    setIsLoadingAgreement(true);
+    try {
+      const res = await generateVehicleAgreement({
+        vehicleId: car.id,
+        agreementType: 'SALE',
+        checklistDocs: Array.isArray(car.receivedDocs) ? car.receivedDocs : [],
+      });
+      if (res?.success && res.agreement) {
+        setPreviewAgreement(res.agreement);
+        router.refresh();
+      } else {
+        toast.error(res?.error || 'Could not generate Sale Agreement');
+      }
+    } finally {
+      setIsLoadingAgreement(false);
+    }
+  };
+
   return (
     <div className="bg-indigo-900 rounded-xl border border-indigo-800 shadow-lg overflow-hidden">
-      <div className="p-4 border-b border-indigo-800 flex items-center justify-between gap-3">
+      <div className="p-4 border-b border-indigo-800 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-indigo-800 text-indigo-300 rounded-lg">
             <IndianRupee size={20} />
           </div>
           <div>
-            <div className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">Vehicle Sold For</div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">Vehicle Sold For</span>
+              <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${isDealerSale ? 'bg-amber-500/20 text-amber-200 border-amber-400/40' : 'bg-indigo-800 text-indigo-100 border-indigo-600'}`}>
+                {isDealerSale ? 'Dealer' : 'Customer'}
+              </span>
+              {!isDealerSale && (
+                <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${isSaleSigned ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-amber-500/20 text-amber-200 border-amber-400/40'}`}>
+                  {isSaleSigned ? 'Signed' : saleAgr ? saleAgr.status.replace('_', ' ') : 'Pending PDF'}
+                </span>
+              )}
+            </div>
             <div className="text-2xl font-black text-white">₹{Number(car.salePrice).toLocaleString('en-IN')}</div>
             {car.saleDate && (
               <div className="text-xs text-indigo-200 mt-0.5 flex items-center gap-1.5">
@@ -79,7 +129,7 @@ export default function VehicleSaleInfoCard({
           </div>
         </div>
         
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
           {(car.customerName || car.customerMobile) && (
             <div className="text-right">
               <div className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">Sold To</div>
@@ -87,6 +137,16 @@ export default function VehicleSaleInfoCard({
               {car.customerMobile && <div className="text-xs text-indigo-200">{car.customerMobile}</div>}
             </div>
           )}
+          <button
+            type="button"
+            disabled={isLoadingAgreement}
+            onClick={handleOpenSaleAgreement}
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold transition-colors border border-emerald-500/50 shrink-0 shadow-sm cursor-pointer disabled:opacity-60"
+            title="View or Print Sale Agreement"
+          >
+            {isLoadingAgreement ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />}
+            <span>View / Print Agreement</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -109,6 +169,8 @@ export default function VehicleSaleInfoCard({
           setEditCustomerName={setEditCustomerName}
           editCustomerMobile={editCustomerMobile}
           setEditCustomerMobile={setEditCustomerMobile}
+          editSalePartyType={editSalePartyType}
+          setEditSalePartyType={setEditSalePartyType}
           isSubmittingSaleEdit={isSubmittingSaleEdit}
           saleEditError={saleEditError}
           handleSaleEditSubmit={handleSaleEditSubmit}
@@ -261,6 +323,17 @@ export default function VehicleSaleInfoCard({
           partnerState={partnerState}
         />
       </div>
+
+      <AgreementPreviewModal
+        isOpen={Boolean(previewAgreement)}
+        onClose={() => setPreviewAgreement(null)}
+        agreement={previewAgreement}
+        vehicleLabel={`${car.make} ${car.model} (${car.registration || 'UNREG'})`}
+        onAgreementUpdated={(updated) => {
+          setPreviewAgreement(updated);
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

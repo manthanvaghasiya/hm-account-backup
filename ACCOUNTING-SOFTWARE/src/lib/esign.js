@@ -59,6 +59,9 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
         name: `${agreement.agreementType}-${agreement.id}.pdf`,
         file: pdfBuffer.toString('base64'),
       },
+      // Customer-only invitee (single Aadhaar OTP, zero email sent); Dealer signature box
+      // uses Authorised Stamp auto-imprinting in MOCK or static stamp overlay configured in workflow.
+      // To switch Dealer to dual-OTP later, add a 2nd invitee against SIGNATURE_COORDINATES.dealer.
       invitees: [
         {
           name: agreement.signerName,
@@ -346,7 +349,11 @@ export async function fetchSignedPdfFromProvider({ provider, transactionId }) {
 
 /**
  * Verifies inbound webhook authentication for Leegality or Signzy callbacks.
- * Fails closed when ESIGN_WEBHOOK_SECRET is unset; validates shared secret or HMAC-SHA256 body signature.
+ * Fails closed when ESIGN_WEBHOOK_SECRET is unset.
+ * Supports:
+ * - HMAC-SHA256 body signature via `x-esign-signature`, `x-webhook-signature`, or `x-hub-signature-256`
+ * - Static shared secret via `x-webhook-secret`, `x-esign-secret`, or `Authorization: Bearer <secret>`
+ * Note: For Leegality, configure Webhook Profile custom header (`x-webhook-secret`) or HMAC in Leegality Dashboard.
  */
 export function verifyEsignWebhookSecret(request, rawBody = '') {
   const configured = process.env.ESIGN_WEBHOOK_SECRET;

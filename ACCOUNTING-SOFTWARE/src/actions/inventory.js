@@ -10,6 +10,7 @@ import { ZodError } from 'zod';
 import { AddVehicleSchema, SellVehicleSchema } from '@/lib/validations';
 import { toDecimal, math } from '@/lib/math';
 import { sendDealNotification, buildPurchaseMessage, buildSaleMessage } from '@/lib/messaging';
+import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
 
 function safeParseJsonArray(raw) {
   if (!raw) return [];
@@ -208,6 +209,13 @@ export async function getInventory(year, month) {
           ...t,
           amount: Number(t.amount),
           agreedSalePrice: t.agreedSalePrice ? Number(t.agreedSalePrice) : null
+        })) : [],
+        agreements: v.agreements ? v.agreements.map(a => ({
+          ...a,
+          dealAmount: Number(a.dealAmount || 0),
+          signedAt: a.signedAt ? a.signedAt.toISOString() : null,
+          createdAt: a.createdAt ? a.createdAt.toISOString() : null,
+          updatedAt: a.updatedAt ? a.updatedAt.toISOString() : null
         })) : []
       };
     };
@@ -1006,6 +1014,8 @@ export async function updateVehicleSaleAction(formData) {
     const newSaleDateStr = formData.get('saleDate');
     const customerName = formData.get('customerName');
     const customerMobile = formData.get('customerMobile');
+    const rawSalePartyType = formData.get('salePartyType')?.toString().trim().toUpperCase();
+    const salePartyType = rawSalePartyType === 'DEALER' || rawSalePartyType === 'CUSTOMER' ? rawSalePartyType : null;
 
     if (!vehicleId || !newSaleDateStr) {
       return { success: false, error: 'Vehicle ID and Sale Date are required' };
@@ -1025,7 +1035,8 @@ export async function updateVehicleSaleAction(formData) {
         data: {
           saleDate: newSaleDate,
           ...(customerName !== undefined ? { customerName } : {}),
-          ...(customerMobile !== undefined ? { customerMobile } : {})
+          ...(customerMobile !== undefined ? { customerMobile } : {}),
+          ...(salePartyType ? { salePartyType } : {})
         }
       });
 
@@ -1052,10 +1063,14 @@ export async function updateVehicleSaleAction(formData) {
       });
 
       await syncVehicleState(tx, vehicleId);
+      await markDraftAgreementsOutdated(tx, {
+        vehicleId,
+        agreementType: 'SALE',
+        reason: 'Sale date or customer details edited',
+      });
     });
 
     revalidatePath('/inventory');
-    revalidatePath('/insurance');
     revalidatePath('/history');
     revalidatePath('/profit');
     revalidatePath('/expenses');
@@ -1315,6 +1330,11 @@ export async function updateVehicleDocuments(vehicleId, receivedDocsArray) {
         receivedDocs: receivedDocsArray
       }
     });
+    await markDraftAgreementsOutdated(prisma, {
+      vehicleId,
+      agreementType: 'PURCHASE',
+      reason: 'Document handover checklist updated',
+    });
     revalidatePath('/inventory');
     return { success: true };
   } catch (error) {
@@ -1355,6 +1375,8 @@ export async function editVehicleAdvanced(formData) {
     const parsedYear = yearRaw !== null && yearRaw !== undefined && yearRaw !== '' ? parseInt(yearRaw.toString(), 10) : null;
     const year = !isNaN(parsedYear) && parsedYear > 0 ? parsedYear : null;
     const registration = formData.get('registration') ? formData.get('registration').toString().trim().toUpperCase() : null;
+    const rawPurchasePartyType = formData.get('purchasePartyType')?.toString().trim().toUpperCase();
+    const purchasePartyType = rawPurchasePartyType === 'DEALER' || rawPurchasePartyType === 'CUSTOMER' ? rawPurchasePartyType : null;
     
     // Parse financials
     const purchasePriceRaw = formData.get('purchasePrice');
@@ -1387,7 +1409,30 @@ export async function editVehicleAdvanced(formData) {
       
       if (!existing) throw new Error('Vehicle not found');
 
-      let dataToUpdate = { make, model, registration, year };
+      if (registration && existing.status === 'IN_STOCK') {
+        const duplicateInStock = await tx.vehicle.findFirst({
+          where: {
+            id: { not: vehicleId },
+            status: 'IN_STOCK',
+            registration: {
+              equals: registration,
+              mode: 'insensitive',
+            },
+          },
+          select: { id: true },
+        });
+        if (duplicateInStock) {
+          throw new Error('This registration number is already in stock.');
+        }
+      }
+
+      let dataToUpdate = {
+        make,
+        model,
+        registration,
+        year,
+        ...(purchasePartyType ? { purchasePartyType } : {}),
+      };
 
         if (existing.isLegacy) {
           if (purchasePrice !== undefined) dataToUpdate.purchasePrice = purchasePrice;
@@ -1668,10 +1713,14 @@ export async function editVehicleAdvanced(formData) {
       });
 
       await syncVehicleState(tx, vehicleId);
+      await markDraftAgreementsOutdated(tx, {
+        vehicleId,
+        agreementType: 'PURCHASE',
+        reason: 'Vehicle purchase details edited',
+      });
     });
 
     revalidatePath('/inventory');
-    revalidatePath('/insurance');
     revalidatePath('/history');
     revalidatePath('/profit');
     revalidatePath('/accounts');
@@ -1756,7 +1805,6 @@ export async function deleteVehicleAction(input) {
     });
 
     revalidatePath('/inventory');
-    revalidatePath('/insurance');
     revalidatePath('/history');
     revalidatePath('/profit');
     revalidatePath('/rojmel');

@@ -222,6 +222,12 @@ export async function sendDealNotification({
         ? await dispatchWhatsAppApi({ mobile10, message, templateName, templateParams })
         : await dispatchSmsApi({ mobile10, message, templateId, templateParams });
 
+    if (result.provider === 'MOCK') {
+      console.info(
+        `[MESSAGING DRY_RUN] ${normalizedChannel} ${eventType} queued for ****${mobile10.slice(-4)} (gateway env not configured)`
+      );
+    }
+
     await prisma.messageLog.create({
       data: {
         channel: normalizedChannel,
@@ -240,6 +246,7 @@ export async function sendDealNotification({
       provider: result.provider,
       providerMsgId: result.providerMsgId,
       isMock: result.provider === 'MOCK',
+      isDryRun: result.provider === 'MOCK',
       fallbackUrl,
     };
   } catch (error) {

@@ -1,16 +1,71 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Search, Clock, BadgeCent, ChevronRight, AlertTriangle, CarFront, History } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Search, Clock, BadgeCent, ChevronRight, AlertTriangle, CarFront, History, FileCheck2, Fingerprint, Loader2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import VehicleDetailsModal from './VehicleDetailsModal';
 import ReceiveTokenModal from './ReceiveTokenModal';
 import SoldHistoryClientList from './SoldHistoryClientList';
+import AgreementPreviewModal from './AgreementPreviewModal';
+import { generateVehicleAgreement } from '@/actions/agreements';
+
+function getAgreementStatusSummary(car) {
+  const agreements = Array.isArray(car?.agreements) ? car.agreements : [];
+  const purchaseAgr = agreements.find((a) => a.agreementType === 'PURCHASE') || agreements[0] || null;
+  const isSigned = agreements.some((a) => ['COMPLETED', 'OFFLINE_SIGNED'].includes(a.status));
+  const isCustomer = car?.purchasePartyType !== 'DEALER';
+  const hasPendingAgr = agreements.some(
+    (a) => a.partyType !== 'DEALER' && !['COMPLETED', 'OFFLINE_SIGNED'].includes(a.status)
+  );
+  const needsCustomerEsign = isCustomer && (!purchaseAgr || hasPendingAgr);
+
+  return {
+    purchaseAgr,
+    isSigned,
+    isCustomer,
+    needsCustomerEsign,
+    isDealer: !isCustomer && !needsCustomerEsign,
+  };
+}
 
 export default function InventoryClientList({ inStock, sold, accounts = [] }) {
+  const router = useRouter();
   const [selectedCar, setSelectedCar] = useState(null);
   const [receivingTokenCar, setReceivingTokenCar] = useState(null);
+  const [previewAgreement, setPreviewAgreement] = useState(null);
+  const [previewVehicleLabel, setPreviewVehicleLabel] = useState('');
+  const [openingAgreementCarId, setOpeningAgreementCarId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+
+  const handleOpenVehicleAgreement = async (e, car) => {
+    e.stopPropagation();
+    const { purchaseAgr } = getAgreementStatusSummary(car);
+    const vLabel = `${car.make} ${car.model} (${car.registration || 'UNREG'})`;
+    if (purchaseAgr) {
+      setPreviewVehicleLabel(vLabel);
+      setPreviewAgreement(purchaseAgr);
+      return;
+    }
+    setOpeningAgreementCarId(car.id);
+    try {
+      const res = await generateVehicleAgreement({
+        vehicleId: car.id,
+        agreementType: 'PURCHASE',
+        checklistDocs: Array.isArray(car.receivedDocs) ? car.receivedDocs : [],
+      });
+      if (res?.success && res.agreement) {
+        setPreviewVehicleLabel(vLabel);
+        setPreviewAgreement(res.agreement);
+        router.refresh();
+      } else {
+        toast.error(res?.error || 'Could not open agreement');
+      }
+    } finally {
+      setOpeningAgreementCarId(null);
+    }
+  };
 
   const calculateDaysInStock = (purchaseDate) => {
     if (!purchaseDate) return null;
@@ -26,6 +81,8 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
       filtered = filtered.filter(car => car.tokens?.some(t => t.status === 'ACTIVE'));
     } else if (statusFilter === 'AVAILABLE') {
       filtered = filtered.filter(car => !car.tokens?.some(t => t.status === 'ACTIVE'));
+    } else if (statusFilter === 'PENDING_ESIGN') {
+      filtered = filtered.filter(car => getAgreementStatusSummary(car).needsCustomerEsign);
     }
 
     if (searchQuery.trim()) {
@@ -70,28 +127,34 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                 className="w-full pl-8 md:pl-9 pr-3 py-1.5 md:py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs md:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
               />
             </div>
-            <div className="flex gap-0.5 md:gap-2 bg-slate-50 dark:bg-slate-800/60 p-0.5 md:p-1 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 w-full md:w-auto">
+            <div className="flex gap-0.5 md:gap-1.5 bg-slate-50 dark:bg-slate-800/60 p-0.5 md:p-1 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 w-full md:w-auto overflow-x-auto">
               <button
                 onClick={() => setStatusFilter('ALL')}
-                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'ALL' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'ALL' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
               >
                 All
               </button>
               <button
                 onClick={() => setStatusFilter('AVAILABLE')}
-                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'AVAILABLE' ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'AVAILABLE' ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
               >
                 Available
               </button>
               <button
                 onClick={() => setStatusFilter('BOOKED')}
-                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'BOOKED' ? 'bg-white dark:bg-slate-700 shadow-sm text-blue-700 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'BOOKED' ? 'bg-white dark:bg-slate-700 shadow-sm text-blue-700 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
               >
                 Booked
               </button>
               <button
+                onClick={() => setStatusFilter('PENDING_ESIGN')}
+                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'PENDING_ESIGN' ? 'bg-white dark:bg-slate-700 shadow-sm text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+              >
+                Pending e-Sign
+              </button>
+              <button
                 onClick={() => setStatusFilter('SOLD')}
-                className={`flex-1 md:flex-none px-0 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center ${statusFilter === 'SOLD' ? 'bg-white dark:bg-slate-700 shadow-sm text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'SOLD' ? 'bg-white dark:bg-slate-700 shadow-sm text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
               >
                 Sold
               </button>
@@ -148,6 +211,42 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                               )}
                               {car.isLegacy && <span className="bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-amber-200 dark:border-amber-800">OLD</span>}
                               {isBooked && <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-blue-200 dark:border-blue-800">BOOKED</span>}
+                              {(() => {
+                                const agr = getAgreementStatusSummary(car);
+                                const isBusy = openingAgreementCarId === car.id;
+                                if (agr.isSigned) {
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleOpenVehicleAgreement(e, car)}
+                                      className="inline-flex items-center gap-0.5 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 px-1.5 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-emerald-200 dark:border-emerald-800"
+                                    >
+                                      <FileCheck2 size={9} /> Signed
+                                    </button>
+                                  );
+                                }
+                                if (agr.needsCustomerEsign) {
+                                  return (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={(e) => handleOpenVehicleAgreement(e, car)}
+                                      className="inline-flex items-center gap-0.5 bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-amber-300 dark:border-amber-700"
+                                    >
+                                      {isBusy ? <Loader2 size={9} className="animate-spin" /> : <Fingerprint size={9} />} Pending e-Sign
+                                    </button>
+                                  );
+                                }
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleOpenVehicleAgreement(e, car)}
+                                    className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-slate-200 dark:border-slate-700"
+                                  >
+                                    Dealer
+                                  </button>
+                                );
+                              })()}
                             </h3>
                           </div>
                           <div className="flex items-center gap-1.5 mt-1">
@@ -281,6 +380,45 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
                               {car.isLegacy && <span className="bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-amber-200 dark:border-amber-800">OLD</span>}
                               {isBooked && <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-blue-200 dark:border-blue-800">BOOKED</span>}
                               {car.partnerships && car.partnerships.length > 0 && <span className="text-[9px] uppercase tracking-wider bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400 px-1.5 py-0.5 rounded font-bold border border-purple-200 dark:border-purple-800">Partnered</span>}
+                              {(() => {
+                                const agr = getAgreementStatusSummary(car);
+                                const isBusy = openingAgreementCarId === car.id;
+                                if (agr.isSigned) {
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleOpenVehicleAgreement(e, car)}
+                                      className="inline-flex items-center gap-1 bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
+                                      title="Click to View / Print Signed Agreement"
+                                    >
+                                      <FileCheck2 size={11} /> Signed
+                                    </button>
+                                  );
+                                }
+                                if (agr.needsCustomerEsign) {
+                                  return (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={(e) => handleOpenVehicleAgreement(e, car)}
+                                      className="inline-flex items-center gap-1 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-amber-300 dark:border-amber-700 transition-colors cursor-pointer"
+                                      title="Click to Open e-Sign / Agreement Modal"
+                                    >
+                                      {isBusy ? <Loader2 size={11} className="animate-spin" /> : <Fingerprint size={11} />} Pending e-Sign
+                                    </button>
+                                  );
+                                }
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleOpenVehicleAgreement(e, car)}
+                                    className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                                    title="Dealer Deal (Click for Purchase PDF)"
+                                  >
+                                    Dealer
+                                  </button>
+                                );
+                              })()}
                             </div>
                             <div className="flex items-center gap-2 mt-1">
                               <span className="text-[11px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest shadow-sm">
@@ -391,6 +529,17 @@ export default function InventoryClientList({ inStock, sold, accounts = [] }) {
         onClose={() => setReceivingTokenCar(null)}
         inStock={inStock}
         accounts={accounts}
+      />
+
+      <AgreementPreviewModal
+        isOpen={Boolean(previewAgreement)}
+        onClose={() => setPreviewAgreement(null)}
+        agreement={previewAgreement}
+        vehicleLabel={previewVehicleLabel}
+        onAgreementUpdated={(updated) => {
+          setPreviewAgreement(updated);
+          router.refresh();
+        }}
       />
     </div>
   );

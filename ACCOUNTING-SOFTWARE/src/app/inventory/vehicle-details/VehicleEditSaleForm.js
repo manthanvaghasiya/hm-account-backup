@@ -5,6 +5,7 @@
  */
 
 import { PenSquare, X, AlertCircle } from 'lucide-react';
+import PartyTypeToggle from '@/components/PartyTypeToggle';
 
 export default function VehicleEditSaleForm({
   editSaleDate,
@@ -13,6 +14,8 @@ export default function VehicleEditSaleForm({
   setEditCustomerName,
   editCustomerMobile,
   setEditCustomerMobile,
+  editSalePartyType = 'CUSTOMER',
+  setEditSalePartyType,
   isSubmittingSaleEdit,
   saleEditError,
   handleSaleEditSubmit,
@@ -40,6 +43,16 @@ export default function VehicleEditSaleForm({
         </div>
       )}
       <form onSubmit={handleSaleEditSubmit} className="space-y-3">
+        {setEditSalePartyType && (
+          <div className="bg-white/95 rounded-xl p-2.5">
+            <PartyTypeToggle
+              value={editSalePartyType}
+              onChange={setEditSalePartyType}
+              name="salePartyType"
+              label="Sale Party Type"
+            />
+          </div>
+        )}
         <div>
           <label className="block text-[10px] font-bold text-indigo-300 uppercase tracking-wider mb-1">
             Sale Date *

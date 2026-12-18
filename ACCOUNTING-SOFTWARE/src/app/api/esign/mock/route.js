@@ -17,14 +17,21 @@ import {
   buildSaleMessage,
 } from '@/lib/messaging';
 
+function noStoreJson(data, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 export async function GET(request) {
   try {
     if (process.env.ESIGN_PROVIDER !== 'MOCK') {
-      return NextResponse.json({ error: 'Mock e-Sign endpoint disabled.' }, { status: 403 });
+      return noStoreJson({ error: 'Mock e-Sign endpoint disabled.' }, 403);
     }
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized: Admin session required.' }, { status: 401 });
+      return noStoreJson({ error: 'Unauthorized: Admin session required.' }, 401);
     }
 
     const { searchParams } = new URL(request.url);
@@ -32,7 +39,7 @@ export async function GET(request) {
     const token = searchParams.get('token');
 
     if (!verifyMockSigningToken(agreementId, token)) {
-      return NextResponse.json({ error: 'Invalid or expired signing link.' }, { status: 401 });
+      return noStoreJson({ error: 'Invalid or expired signing link.' }, 401);
     }
 
     const agreement = await prisma.vehicleAgreement.findUnique({
@@ -45,10 +52,10 @@ export async function GET(request) {
     });
 
     if (!agreement) {
-      return NextResponse.json({ error: 'Agreement not found.' }, { status: 404 });
+      return noStoreJson({ error: 'Agreement not found.' }, 404);
     }
 
-    return NextResponse.json({
+    return noStoreJson({
       success: true,
       agreement: {
         id: agreement.id,
@@ -63,41 +70,35 @@ export async function GET(request) {
     });
   } catch (error) {
     console.error('Mock e-Sign fetch error:', error);
-    return NextResponse.json({ error: 'Failed to load agreement.' }, { status: 500 });
+    return noStoreJson({ error: 'Failed to load agreement.' }, 500);
   }
 }
 
 export async function POST(request) {
   try {
     if (process.env.ESIGN_PROVIDER !== 'MOCK') {
-      return NextResponse.json({ error: 'Mock e-Sign endpoint disabled.' }, { status: 403 });
+      return noStoreJson({ error: 'Mock e-Sign endpoint disabled.' }, 403);
     }
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized: Admin session required.' }, { status: 401 });
+      return noStoreJson({ error: 'Unauthorized: Admin session required.' }, 401);
     }
 
     const body = await request.json();
     const { agreementId, token, aadhaarLast4, otp } = body || {};
 
     if (!verifyMockSigningToken(agreementId, token)) {
-      return NextResponse.json({ error: 'Invalid or expired signing token.' }, { status: 401 });
+      return noStoreJson({ error: 'Invalid or expired signing token.' }, 401);
     }
 
     const cleanLast4 = String(aadhaarLast4 || '').replace(/[^\d]/g, '').slice(-4);
     if (cleanLast4.length !== 4) {
-      return NextResponse.json(
-        { error: 'Enter the last 4 digits of Aadhaar number.' },
-        { status: 400 }
-      );
+      return noStoreJson({ error: 'Enter the last 4 digits of Aadhaar number.' }, 400);
     }
 
     const cleanOtp = String(otp || '').replace(/[^\d]/g, '');
     if (cleanOtp.length !== 6) {
-      return NextResponse.json(
-        { error: 'Enter the 6-digit OTP (demo: 123456).' },
-        { status: 400 }
-      );
+      return noStoreJson({ error: 'Enter the 6-digit OTP (demo: 123456).' }, 400);
     }
 
     const agreement = await prisma.vehicleAgreement.findUnique({
@@ -106,11 +107,11 @@ export async function POST(request) {
     });
 
     if (!agreement) {
-      return NextResponse.json({ error: 'Agreement not found.' }, { status: 404 });
+      return noStoreJson({ error: 'Agreement not found.' }, 404);
     }
 
     if (!agreement.unsignedPdfKey) {
-      return NextResponse.json({ error: 'Unsigned PDF draft missing.' }, { status: 400 });
+      return noStoreJson({ error: 'Unsigned PDF draft missing.' }, 400);
     }
 
     const { buffer: unsignedBuffer } = await getFileBufferFromR2(agreement.unsignedPdfKey);
@@ -198,7 +199,7 @@ export async function POST(request) {
       });
     }
 
-    return NextResponse.json({
+    return noStoreJson({
       success: true,
       agreementId: updated.id,
       status: updated.status,
@@ -206,9 +207,9 @@ export async function POST(request) {
     });
   } catch (error) {
     console.error('Mock e-Sign submit error:', error);
-    return NextResponse.json(
+    return noStoreJson(
       { error: error.message || 'Failed to complete sandbox signing.' },
-      { status: 500 }
+      500
     );
   }
 }

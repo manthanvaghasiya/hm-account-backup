@@ -42,14 +42,18 @@ function matchesMagicBytes(buffer, mimeType) {
   return false;
 }
 
+function noStoreJson(data, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 export async function POST(request) {
   try {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized: Admin access required.' },
-        { status: 401 }
-      );
+      return noStoreJson({ success: false, error: 'Unauthorized: Admin access required.' }, 401);
     }
 
     const formData = await request.formData();
@@ -58,40 +62,37 @@ export async function POST(request) {
     const docType = formData.get('docType')?.toString().trim() || 'Document';
 
     if (!file || typeof file === 'string') {
-      return NextResponse.json(
-        { success: false, error: 'No file provided.' },
-        { status: 400 }
-      );
+      return noStoreJson({ success: false, error: 'No file provided.' }, 400);
     }
 
     if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
-      return NextResponse.json(
+      return noStoreJson(
         { success: false, error: 'File size must be between 1 byte and 10 MB.' },
-        { status: 400 }
+        400
       );
     }
 
     const rawMime = (file.type || '').toLowerCase();
     const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
     if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           success: false,
           error: 'Unsupported file type. Upload JPEG, PNG, WebP, or PDF.',
         },
-        { status: 400 }
+        400
       );
     }
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     if (!matchesMagicBytes(buffer, mimeType)) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           success: false,
           error: 'File content does not match declared MIME type.',
         },
-        { status: 400 }
+        400
       );
     }
     const key = buildVehicleDocKey({
@@ -111,7 +112,7 @@ export async function POST(request) {
       },
     });
 
-    return NextResponse.json({
+    return noStoreJson({
       success: true,
       document: {
         docType,
@@ -125,9 +126,9 @@ export async function POST(request) {
     });
   } catch (error) {
     console.error('Upload error:', error);
-    return NextResponse.json(
+    return noStoreJson(
       { success: false, error: error.message || 'Failed to upload document.' },
-      { status: 500 }
+      500
     );
   }
 }
@@ -136,29 +137,23 @@ export async function DELETE(request) {
   try {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized: Admin access required.' },
-        { status: 401 }
-      );
+      return noStoreJson({ success: false, error: 'Unauthorized: Admin access required.' }, 401);
     }
 
     const { searchParams } = new URL(request.url);
     const key = searchParams.get('key');
 
     if (!key || !isSafeDocumentKey(key)) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid document key.' },
-        { status: 400 }
-      );
+      return noStoreJson({ success: false, error: 'Invalid document key.' }, 400);
     }
 
     await deleteFileFromR2(key);
-    return NextResponse.json({ success: true, key });
+    return noStoreJson({ success: true, key });
   } catch (error) {
     console.error('Delete upload error:', error);
-    return NextResponse.json(
+    return noStoreJson(
       { success: false, error: error.message || 'Failed to delete document.' },
-      { status: 500 }
+      500
     );
   }
 }

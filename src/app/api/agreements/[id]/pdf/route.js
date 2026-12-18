@@ -48,6 +48,7 @@ export async function GET(request, context) {
     const headers = {
       'Content-Type': contentType || 'application/pdf',
       'Content-Disposition': `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`,
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-cache, no-store, must-revalidate',
     };
     if (contentLength !== undefined && contentLength !== null) {

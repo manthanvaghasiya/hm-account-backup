@@ -1,11 +1,14 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { PlusCircle, X, AlertCircle, FolderCheck, CheckCircle2 } from 'lucide-react';
+import { PlusCircle, X, AlertCircle, FolderCheck, CheckCircle2, History, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PartyTypeToggle from '@/components/PartyTypeToggle';
 import DocumentUploader from '@/components/DocumentUploader';
+import DealProgressStepper from '@/components/DealProgressStepper';
+import { cleanupPendingUploads } from '@/lib/shareHelper';
 import { generateVehicleAgreement } from '@/actions/agreements';
+import { getVehicleRegistrationHistory, lookupRepeatRegistration } from '@/actions/inventory';
 import AgreementPreviewModal from './AgreementPreviewModal';
 function getLocalDateString() {
   const d = new Date();
@@ -29,6 +32,11 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [selectedMake, setSelectedMake] = useState('');
+  const [selectedModel, setSelectedModel] = useState('');
+  const [registrationInput, setRegistrationInput] = useState('');
+  const [yearInput, setYearInput] = useState('');
+  const [repeatMatches, setRepeatMatches] = useState([]);
+  const [repeatHistoryExpanded, setRepeatHistoryExpanded] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [receivedDocs, setReceivedDocs] = useState([]);
@@ -42,6 +50,41 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setRepeatMatches([]);
+      setRepeatHistoryExpanded(false);
+      return;
+    }
+    const clean = registrationInput.trim().toUpperCase();
+    if (clean.length < 5) {
+      setRepeatMatches([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const [histRes, fallbackRes] = await Promise.all([
+        getVehicleRegistrationHistory(clean),
+        lookupRepeatRegistration(clean),
+      ]);
+      const merged =
+        histRes?.success && histRes.history?.length > 0
+          ? histRes.history
+          : fallbackRes?.success
+          ? fallbackRes.matches || []
+          : [];
+      setRepeatMatches(merged);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [isOpen, registrationInput]);
+
+  const handleAutoFillFromHistory = (match) => {
+    if (!match) return;
+    if (match.make) setSelectedMake(match.make);
+    if (match.model) setSelectedModel(match.model);
+    if (match.year) setYearInput(String(match.year));
+    toast.success(`Auto-filled ${match.make} ${match.model}${match.year ? ` (${match.year})` : ''}`);
+  };
 
   const toggleDocument = (docName) => {
     setReceivedDocs(prev => 
@@ -242,6 +285,11 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         setPartnerPayment2Mode('');
         setIsLegacy(false);
         setPurchasePartyType('CUSTOMER');
+        setSelectedMake('');
+        setSelectedModel('');
+        setRegistrationInput('');
+        setYearInput('');
+        setRepeatMatches([]);
         setSellerName('');
         setSellerMobile('');
         setReceivedDocs([]);
@@ -272,6 +320,12 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     }
   };
 
+  const handleDiscardClose = () => {
+    cleanupPendingUploads(uploadedDocs);
+    setUploadedDocs([]);
+    setIsOpen(false);
+  };
+
   return (
     <>
       <button
@@ -284,7 +338,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
 
       {mounted && isOpen && createPortal(
         <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center bg-slate-900/60 backdrop-blur-md p-0 md:p-4 transition-all">
-          <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
+          <div className="absolute inset-0" onClick={handleDiscardClose}></div>
           <div className="bg-white rounded-t-[1.75rem] md:rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90vh] md:max-w-2xl overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-8 duration-500 ease-out border border-slate-100">
             {/* Mobile Drag Indicator */}
             <div className="md:hidden flex justify-center pt-3 pb-1 bg-white shrink-0">
@@ -300,12 +354,18 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
               </div>
               <button 
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={handleDiscardClose}
                 className="text-slate-400 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border-none cursor-pointer p-2 rounded-full transition-colors"
               >
                 <X size={20} strokeWidth={2.5} />
               </button>
             </div>
+
+            <DealProgressStepper
+              partyType={purchasePartyType}
+              hasDealInfo={Boolean(purchasePrice && selectedMake && registrationInput)}
+              hasDocs={receivedDocs.length > 0 || uploadedDocs.length > 0}
+            />
             
             <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-6" style={{ scrollbarWidth: 'thin' }}>
               {error && (
@@ -378,7 +438,10 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                     name="make" 
                     required 
                     value={selectedMake}
-                    onChange={(e) => setSelectedMake(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedMake(e.target.value);
+                      setSelectedModel('');
+                    }}
                     className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white font-bold transition-all appearance-none cursor-pointer"
                   >
                     <option value="">Select Brand</option>
@@ -392,6 +455,8 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                   <select 
                     name="model" 
                     required 
+                    value={selectedModel}
+                    onChange={(e) => setSelectedModel(e.target.value)}
                     className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white font-bold transition-all appearance-none cursor-pointer"
                   >
                     <option value="">Select Model</option>
@@ -409,8 +474,9 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                     type="text" 
                     name="registration" 
                     required 
+                    value={registrationInput}
                     placeholder="e.g. GJ05DE1234" 
-                    onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }}
+                    onChange={(e) => setRegistrationInput(e.target.value.toUpperCase())}
                     className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white font-black uppercase tracking-wider transition-all" 
                   />
                 </div>
@@ -419,6 +485,8 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                   <input 
                     type="number" 
                     name="year" 
+                    value={yearInput}
+                    onChange={(e) => setYearInput(e.target.value)}
                     placeholder="e.g. 2018" 
                     min="1990" 
                     max="2035" 
@@ -426,6 +494,58 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                   />
                 </div>
               </div>
+
+              {repeatMatches.length > 0 && (
+                <div className="bg-indigo-50/95 border border-indigo-200 rounded-xl p-3.5 flex flex-col gap-2.5 animate-in fade-in duration-200">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-black text-indigo-950">
+                        <History size={14} className="text-indigo-600 shrink-0" />
+                        <span>Welcome Back — Previously Handled at Hariram Motors ({repeatMatches.length})</span>
+                      </div>
+                      <div className="text-[11px] text-indigo-800 mt-1">
+                        <strong>{repeatMatches[0].make} {repeatMatches[0].model}{repeatMatches[0].year ? ` (${repeatMatches[0].year})` : ''}</strong>
+                        {repeatMatches[0].customerName ? ` · Last Buyer: ${repeatMatches[0].customerName}` : ''}
+                        {repeatMatches[0].salePrice ? ` · Prior Sale: ₹${Number(repeatMatches[0].salePrice).toLocaleString('en-IN')}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setRepeatHistoryExpanded((prev) => !prev)}
+                        className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-indigo-100/70 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        {repeatHistoryExpanded ? 'Hide History' : 'View History'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAutoFillFromHistory(repeatMatches[0])}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                      >
+                        <Sparkles size={13} />
+                        <span>1-Tap Auto-Fill</span>
+                      </button>
+                    </div>
+                  </div>
+                  {repeatHistoryExpanded && (
+                    <div className="border-t border-indigo-200/80 pt-2 space-y-1.5 text-[11px] text-indigo-900">
+                      {repeatMatches.map((m) => (
+                        <div key={m.id} className="bg-white/80 border border-indigo-200/70 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            <strong>{m.make} {m.model}{m.year ? ` (${m.year})` : ''}</strong>
+                            {' · '}Buy: {m.purchaseDate ? new Date(m.purchaseDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
+                            {' · '}Sold: {m.saleDate ? new Date(m.saleDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
+                          </span>
+                          <span className="font-bold text-indigo-700">
+                            {m.salePrice ? `₹${Number(m.salePrice).toLocaleString('en-IN')}` : '-'}
+                            {m.customerName ? ` (${m.customerName})` : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div className={`flex flex-col gap-2 ${isLegacy ? '' : ''}`}>

@@ -5,6 +5,7 @@
  */
 
 import { PenSquare, X, AlertCircle } from 'lucide-react';
+import PartyTypeToggle from '@/components/PartyTypeToggle';
 
 export default function VehicleEditSaleForm({
   editSaleDate,
@@ -13,6 +14,9 @@ export default function VehicleEditSaleForm({
   setEditCustomerName,
   editCustomerMobile,
   setEditCustomerMobile,
+  editSalePartyType = 'CUSTOMER',
+  setEditSalePartyType,
+  hasDraftSaleAgreement = false,
   isSubmittingSaleEdit,
   saleEditError,
   handleSaleEditSubmit,
@@ -40,6 +44,16 @@ export default function VehicleEditSaleForm({
         </div>
       )}
       <form onSubmit={handleSaleEditSubmit} className="space-y-3">
+        {setEditSalePartyType && (
+          <div className="bg-white/95 rounded-xl p-2.5">
+            <PartyTypeToggle
+              value={editSalePartyType}
+              onChange={setEditSalePartyType}
+              name="salePartyType"
+              label="Sale Party Type"
+            />
+          </div>
+        )}
         <div>
           <label className="block text-[10px] font-bold text-indigo-300 uppercase tracking-wider mb-1">
             Sale Date *
@@ -81,6 +95,11 @@ export default function VehicleEditSaleForm({
             />
           </div>
         </div>
+        {hasDraftSaleAgreement && (
+          <div className="p-2.5 bg-amber-500/15 border border-amber-400/40 rounded-lg text-[10px] font-medium text-amber-200">
+            Unsigned Sale Agreement draft exists — saving changes flags it as Outdated so you can regenerate the PDF with 1 tap.
+          </div>
+        )}
         <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"

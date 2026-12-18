@@ -4,10 +4,12 @@
  * Path: src/app/inventory/vehicle-details/VehicleModalHeader.js
  */
 
-import { X, PenSquare, Trash2 } from 'lucide-react';
+import { X, PenSquare, Trash2, FileArchive, History } from 'lucide-react';
 
 export default function VehicleModalHeader({
   car,
+  previousCyclesCount = 0,
+  onJumpToCycles,
   isEditMode,
   setIsEditMode,
   isDeleteMode,
@@ -44,6 +46,14 @@ export default function VehicleModalHeader({
             </h2>
             {!isEditMode && !isDeleteMode && (
               <div className="flex items-center gap-1.5">
+                <a
+                  href={`/api/vehicles/${car.id}/dossier?download=1`}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md transition-colors"
+                  title="Download Complete RTO Packet (PDF)"
+                >
+                  <FileArchive size={13} />
+                  <span className="hidden sm:inline">RTO Packet</span>
+                </a>
                 <button
                   type="button"
                   onClick={() => setIsEditMode(true)}
@@ -67,6 +77,17 @@ export default function VehicleModalHeader({
             <span className="text-xs bg-slate-100 border border-slate-200 px-2 py-0.5 rounded font-bold text-slate-500 uppercase tracking-widest">
               {car.registration || 'UNREGISTERED'}
             </span>
+            {previousCyclesCount > 0 && (
+              <button
+                type="button"
+                onClick={onJumpToCycles}
+                className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider bg-indigo-100 hover:bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded font-bold border border-indigo-200 transition-colors cursor-pointer"
+                title="View previous Hariram Motors buy/sell deals for this registration"
+              >
+                <History size={11} />
+                Repeat Car (#{previousCyclesCount + 1})
+              </button>
+            )}
             {car.partnerships && car.partnerships.length > 0 && (
               <span className="text-xs uppercase tracking-widest bg-purple-100 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-200">
                 Partnered

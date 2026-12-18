@@ -10,6 +10,7 @@ import { ZodError } from 'zod';
 import { AddVehicleSchema, SellVehicleSchema } from '@/lib/validations';
 import { toDecimal, math } from '@/lib/math';
 import { sendDealNotification, buildPurchaseMessage, buildSaleMessage } from '@/lib/messaging';
+import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
 
 function safeParseJsonArray(raw) {
   if (!raw) return [];
@@ -71,6 +72,38 @@ export async function getInventory(year, month) {
     });
 
     const allVehicleIds = [...new Set([...vehicles.map(v => v.id), ...rawAllCurrentStock.map(v => v.id)])];
+    const allAgreementIds = [
+      ...new Set(
+        [...vehicles, ...rawAllCurrentStock].flatMap((v) =>
+          (v.agreements || []).map((a) => a.id)
+        )
+      ),
+    ];
+
+    const messageLogsByRef = new Map();
+    if (allAgreementIds.length > 0) {
+      const msgRows = await prisma.messageLog.findMany({
+        where: { referenceId: { in: allAgreementIds } },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          referenceId: true,
+          channel: true,
+          eventType: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+      for (const m of msgRows) {
+        if (!m.referenceId) continue;
+        const arr = messageLogsByRef.get(m.referenceId) || [];
+        arr.push({
+          ...m,
+          createdAt: m.createdAt ? m.createdAt.toISOString() : null,
+        });
+        messageLogsByRef.set(m.referenceId, arr);
+      }
+    }
     const saleTransactions = await prisma.transaction.findMany({
       where: {
         referenceId: { in: allVehicleIds },
@@ -214,7 +247,8 @@ export async function getInventory(year, month) {
           dealAmount: Number(a.dealAmount || 0),
           signedAt: a.signedAt ? a.signedAt.toISOString() : null,
           createdAt: a.createdAt ? a.createdAt.toISOString() : null,
-          updatedAt: a.updatedAt ? a.updatedAt.toISOString() : null
+          updatedAt: a.updatedAt ? a.updatedAt.toISOString() : null,
+          messageLogs: messageLogsByRef.get(a.id) || [],
         })) : []
       };
     };
@@ -627,8 +661,8 @@ export async function addVehicle(formData) {
       },
     };
   } catch (error) {
-    console.error('Failed to add vehicle:', error);
-    return { success: false, error: error.stack || error.message || 'Failed to add vehicle.' };
+    console.warn('Add vehicle rejected:', error?.message || error);
+    return { success: false, error: error?.message || 'Failed to add vehicle.' };
   }
 }
 
@@ -1013,6 +1047,8 @@ export async function updateVehicleSaleAction(formData) {
     const newSaleDateStr = formData.get('saleDate');
     const customerName = formData.get('customerName');
     const customerMobile = formData.get('customerMobile');
+    const rawSalePartyType = formData.get('salePartyType')?.toString().trim().toUpperCase();
+    const salePartyType = rawSalePartyType === 'DEALER' || rawSalePartyType === 'CUSTOMER' ? rawSalePartyType : null;
 
     if (!vehicleId || !newSaleDateStr) {
       return { success: false, error: 'Vehicle ID and Sale Date are required' };
@@ -1032,7 +1068,8 @@ export async function updateVehicleSaleAction(formData) {
         data: {
           saleDate: newSaleDate,
           ...(customerName !== undefined ? { customerName } : {}),
-          ...(customerMobile !== undefined ? { customerMobile } : {})
+          ...(customerMobile !== undefined ? { customerMobile } : {}),
+          ...(salePartyType ? { salePartyType } : {})
         }
       });
 
@@ -1059,6 +1096,11 @@ export async function updateVehicleSaleAction(formData) {
       });
 
       await syncVehicleState(tx, vehicleId);
+      await markDraftAgreementsOutdated(tx, {
+        vehicleId,
+        agreementType: 'SALE',
+        reason: 'Sale date or customer details edited',
+      });
     });
 
     revalidatePath('/inventory');
@@ -1321,6 +1363,11 @@ export async function updateVehicleDocuments(vehicleId, receivedDocsArray) {
         receivedDocs: receivedDocsArray
       }
     });
+    await markDraftAgreementsOutdated(prisma, {
+      vehicleId,
+      agreementType: 'PURCHASE',
+      reason: 'Document handover checklist updated',
+    });
     revalidatePath('/inventory');
     return { success: true };
   } catch (error) {
@@ -1361,6 +1408,8 @@ export async function editVehicleAdvanced(formData) {
     const parsedYear = yearRaw !== null && yearRaw !== undefined && yearRaw !== '' ? parseInt(yearRaw.toString(), 10) : null;
     const year = !isNaN(parsedYear) && parsedYear > 0 ? parsedYear : null;
     const registration = formData.get('registration') ? formData.get('registration').toString().trim().toUpperCase() : null;
+    const rawPurchasePartyType = formData.get('purchasePartyType')?.toString().trim().toUpperCase();
+    const purchasePartyType = rawPurchasePartyType === 'DEALER' || rawPurchasePartyType === 'CUSTOMER' ? rawPurchasePartyType : null;
     
     // Parse financials
     const purchasePriceRaw = formData.get('purchasePrice');
@@ -1410,7 +1459,13 @@ export async function editVehicleAdvanced(formData) {
         }
       }
 
-      let dataToUpdate = { make, model, registration, year };
+      let dataToUpdate = {
+        make,
+        model,
+        registration,
+        year,
+        ...(purchasePartyType ? { purchasePartyType } : {}),
+      };
 
         if (existing.isLegacy) {
           if (purchasePrice !== undefined) dataToUpdate.purchasePrice = purchasePrice;
@@ -1691,6 +1746,11 @@ export async function editVehicleAdvanced(formData) {
       });
 
       await syncVehicleState(tx, vehicleId);
+      await markDraftAgreementsOutdated(tx, {
+        vehicleId,
+        agreementType: 'PURCHASE',
+        reason: 'Vehicle purchase details edited',
+      });
     });
 
     revalidatePath('/inventory');
@@ -1858,5 +1918,216 @@ export async function markPartnershipFullySettled(formData) {
   } catch (error) {
     console.error('Failed to mark partnership settled:', error);
     return { success: false, error: error.message || 'Failed to mark settled' };
+  }
+}
+
+function normalizeRegKey(value) {
+  return String(value || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * Fetches historical SOLD records matching a normalized registration number
+ * so repeat buy-backs surface a "Welcome Back" deal history card.
+ */
+export async function getVehicleRegistrationHistory(registration) {
+  try {
+    await requireAdmin();
+    const rawTrimmed = String(registration || '').trim().toUpperCase();
+    const normalizedTarget = normalizeRegKey(rawTrimmed);
+    if (normalizedTarget.length < 4) {
+      return { success: true, history: [] };
+    }
+
+    const candidates = await prisma.vehicle.findMany({
+      where: {
+        status: 'SOLD',
+        registration: { not: null },
+      },
+      orderBy: [{ saleDate: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        id: true,
+        make: true,
+        model: true,
+        year: true,
+        registration: true,
+        status: true,
+        purchasePrice: true,
+        purchaseDate: true,
+        salePrice: true,
+        saleDate: true,
+        customerName: true,
+        sellerName: true,
+      },
+    });
+
+    const matches = candidates
+      .filter((r) => normalizeRegKey(r.registration) === normalizedTarget)
+      .slice(0, 8)
+      .map((r) => ({
+        ...r,
+        purchasePrice: Number(r.purchasePrice || 0),
+        salePrice: r.salePrice ? Number(r.salePrice) : null,
+        purchaseDate: r.purchaseDate ? r.purchaseDate.toISOString() : null,
+        saleDate: r.saleDate ? r.saleDate.toISOString() : null,
+      }));
+
+    return { success: true, history: matches };
+  } catch (error) {
+    console.error('getVehicleRegistrationHistory error:', error);
+    return { success: false, history: [] };
+  }
+}
+
+/**
+ * Looks up past Vehicle cycles matching a registration number (used for Repeat-Car Auto-Fill).
+ */
+export async function lookupRepeatRegistration(registration) {
+  try {
+    await requireAdmin();
+    const cleanReg = String(registration || '').trim().toUpperCase();
+    if (cleanReg.length < 4) {
+      return { success: true, matches: [] };
+    }
+
+    const rows = await prisma.vehicle.findMany({
+      where: {
+        registration: { equals: cleanReg, mode: 'insensitive' },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: {
+        id: true,
+        make: true,
+        model: true,
+        year: true,
+        registration: true,
+        status: true,
+        purchasePrice: true,
+        purchaseDate: true,
+        salePrice: true,
+        saleDate: true,
+        sellerName: true,
+        customerName: true,
+      },
+    });
+
+    return {
+      success: true,
+      matches: rows.map((r) => ({
+        ...r,
+        purchasePrice: Number(r.purchasePrice || 0),
+        salePrice: r.salePrice ? Number(r.salePrice) : null,
+        purchaseDate: r.purchaseDate ? r.purchaseDate.toISOString() : null,
+        saleDate: r.saleDate ? r.saleDate.toISOString() : null,
+      })),
+    };
+  } catch (error) {
+    console.error('lookupRepeatRegistration error:', error);
+    return { success: false, matches: [] };
+  }
+}
+
+/**
+ * Fetches full read-only ownership cycle records sharing the same registration number.
+ */
+export async function getVehicleCyclesByRegistration(registration, excludeVehicleId = null) {
+  try {
+    await requireAdmin();
+    const cleanReg = String(registration || '').trim().toUpperCase();
+    if (!cleanReg) return { success: true, cycles: [] };
+
+    const rows = await prisma.vehicle.findMany({
+      where: {
+        registration: { equals: cleanReg, mode: 'insensitive' },
+        ...(excludeVehicleId ? { id: { not: excludeVehicleId } } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        expenses: true,
+        partnerships: { include: { partnerAccount: true } },
+        receivableAccount: true,
+        payableAccount: true,
+        tokens: true,
+        agreements: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+
+    return {
+      success: true,
+      cycles: rows.map((v) => {
+        const legacyExp = Number(v.legacyExpenses || 0);
+        const totalExpenses = v.expenses.reduce((s, e) => s + Number(e.amount || 0), 0) + legacyExp;
+        const purchasePrice = Number(v.purchasePrice || 0);
+        return {
+          ...v,
+          legacyExpenses: legacyExp,
+          purchasePrice,
+          purchasePendingBalance: Number(v.purchasePendingBalance || 0),
+          salePrice: v.salePrice ? Number(v.salePrice) : null,
+          salePendingBalance: Number(v.salePendingBalance || 0),
+          profit: v.profit ? Number(v.profit) : null,
+          totalExpenses,
+          totalCost: purchasePrice + totalExpenses,
+          purchaseDate: v.purchaseDate ? v.purchaseDate.toISOString() : null,
+          saleDate: v.saleDate ? v.saleDate.toISOString() : null,
+          createdAt: v.createdAt ? v.createdAt.toISOString() : null,
+          updatedAt: v.updatedAt ? v.updatedAt.toISOString() : null,
+          expenses: v.expenses.map((e) => ({
+            ...e,
+            amount: Number(e.amount || 0),
+            date: e.date ? e.date.toISOString() : null,
+            createdAt: e.createdAt ? e.createdAt.toISOString() : null,
+            updatedAt: e.updatedAt ? e.updatedAt.toISOString() : null,
+          })),
+          partnerships: v.partnerships.map((p) => ({
+            ...p,
+            investmentAmount: Number(p.investmentAmount || 0),
+            profitSharePercentage: Number(p.profitSharePercentage || 0),
+            paidAmount: Number(p.paidAmount || 0),
+            partnerAccount: p.partnerAccount
+              ? {
+                  ...p.partnerAccount,
+                  openingBalance: Number(p.partnerAccount.openingBalance || 0),
+                  profitShare: Number(p.partnerAccount.profitShare || 0),
+                }
+              : null,
+          })),
+          receivableAccount: v.receivableAccount
+            ? {
+                ...v.receivableAccount,
+                openingBalance: Number(v.receivableAccount.openingBalance || 0),
+                profitShare: Number(v.receivableAccount.profitShare || 0),
+              }
+            : null,
+          payableAccount: v.payableAccount
+            ? {
+                ...v.payableAccount,
+                openingBalance: Number(v.payableAccount.openingBalance || 0),
+                profitShare: Number(v.payableAccount.profitShare || 0),
+              }
+            : null,
+          tokens: (v.tokens || []).map((t) => ({
+            ...t,
+            amount: Number(t.amount || 0),
+            agreedSalePrice: t.agreedSalePrice ? Number(t.agreedSalePrice) : null,
+            date: t.date ? t.date.toISOString() : null,
+            createdAt: t.createdAt ? t.createdAt.toISOString() : null,
+            updatedAt: t.updatedAt ? t.updatedAt.toISOString() : null,
+          })),
+          agreements: (v.agreements || []).map((a) => ({
+            ...a,
+            dealAmount: Number(a.dealAmount || 0),
+            signedAt: a.signedAt ? a.signedAt.toISOString() : null,
+            createdAt: a.createdAt ? a.createdAt.toISOString() : null,
+            updatedAt: a.updatedAt ? a.updatedAt.toISOString() : null,
+          })),
+        };
+      }),
+    };
+  } catch (error) {
+    console.error('getVehicleCyclesByRegistration error:', error);
+    return { success: false, cycles: [] };
   }
 }

@@ -5,6 +5,7 @@ import { requireAdmin } from '@/lib/authGuard';
 import { revalidatePath } from 'next/cache';
 import { syncVehicleState } from './syncVehicle';
 import { sendDealNotification, buildBookingTokenMessage } from '@/lib/messaging';
+import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
 
 /**
  * Record a new Advance Booking Token
@@ -407,6 +408,13 @@ export async function editToken(formData) {
       if (existingToken.vehicleId && existingToken.vehicleId !== vehicleId) {
         await syncVehicleState(tx, existingToken.vehicleId);
       }
+
+      await markDraftAgreementsOutdated(tx, {
+        vehicleId,
+        agreementType: 'BOOKING_TOKEN',
+        tokenId,
+        reason: 'Token details edited',
+      });
     });
 
     revalidatePath('/inventory');

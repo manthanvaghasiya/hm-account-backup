@@ -20,13 +20,14 @@ export async function syncVehicleState(tx, vehicleId) {
     include: { account: true }
   });
 
-  // Also fetch orphan Profit Share transactions that missed referenceId
+  // Also fetch orphan Profit Share transactions that missed referenceId (scoped by registration when available)
   const orphanTxs = await tx.transaction.findMany({
     where: {
       referenceId: null,
-      description: {
-        contains: `for ${vehicle.make} ${vehicle.model}`
-      }
+      AND: [
+        { description: { contains: `for ${vehicle.make} ${vehicle.model}` } },
+        ...(vehicle.registration ? [{ description: { contains: vehicle.registration } }] : []),
+      ],
     },
     include: { account: true }
   });

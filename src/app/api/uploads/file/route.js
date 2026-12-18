@@ -3,6 +3,13 @@ import path from 'path';
 import { getSession } from '@/lib/session';
 import { getFileStreamFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
 
+const ALLOWED_SERVE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]);
+
 export async function GET(request) {
   try {
     const session = await getSession();
@@ -14,23 +21,30 @@ export async function GET(request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const key = searchParams.get('key');
+    const rawKey = searchParams.get('key');
     const isDownload = searchParams.get('download') === '1';
 
-    if (!key || !isSafeDocumentKey(key)) {
+    if (!rawKey || !isSafeDocumentKey(rawKey)) {
       return NextResponse.json(
         { error: 'Invalid document key.' },
         { status: 400 }
       );
     }
 
-    const { stream, contentType, contentLength, etag } = await getFileStreamFromR2(key);
-    const filename = path.basename(key).replace(/["\r\n]/g, '');
-    const disposition = isDownload ? 'attachment' : 'inline';
+    const { stream, contentType, contentLength, etag } = await getFileStreamFromR2(rawKey);
+    const filename = path.basename(rawKey).replace(/["\r\n]/g, '');
+    const normalizedType = (contentType || '').toLowerCase().split(';')[0].trim();
+    const safeContentType = ALLOWED_SERVE_MIME_TYPES.has(normalizedType)
+      ? normalizedType
+      : 'application/octet-stream';
+    const disposition = isDownload || safeContentType === 'application/octet-stream'
+      ? 'attachment'
+      : 'inline';
 
     const headers = {
-      'Content-Type': contentType,
+      'Content-Type': safeContentType,
       'Content-Disposition': `${disposition}; filename="${filename}"`,
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-cache, no-store, must-revalidate',
     };
     if (contentLength !== undefined && contentLength !== null) {

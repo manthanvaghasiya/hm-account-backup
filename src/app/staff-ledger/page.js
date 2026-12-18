@@ -91,6 +91,15 @@ export default async function StaffLedgerPage() {
         return {
           ...exp,
           amount: Number(exp.amount),
+          vehicle: exp.vehicle
+            ? {
+                id: exp.vehicle.id,
+                make: exp.vehicle.make,
+                model: exp.vehicle.model,
+                year: exp.vehicle.year,
+                registration: exp.vehicle.registration,
+              }
+            : null,
           _type: 'EXPENSE',
           mode: expMode,
           splits: splits
@@ -260,7 +269,7 @@ export default async function StaffLedgerPage() {
           <div className="text-center py-16 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm">
             <BookOpen size={48} className="mx-auto text-slate-300 dark:text-slate-600 mb-4" />
             <h3 className="text-lg font-semibold text-slate-700 dark:text-slate-200">No Transactions Found</h3>
-            <p className="text-slate-500 dark:text-slate-400 mt-2">You haven't submitted any expenses in {monthName}.</p>
+            <p className="text-slate-500 dark:text-slate-400 mt-2">You haven&apos;t submitted any expenses in {monthName}.</p>
           </div>
         ) : (
           <div className="flex flex-col gap-3">

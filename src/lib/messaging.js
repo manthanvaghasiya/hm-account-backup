@@ -19,26 +19,50 @@ export function buildSmsDeepLink(phone, message) {
   return `sms:+91${ten}?body=${encodeURIComponent(message)}`;
 }
 
-export function buildBookingTokenMessage({ customerName, vehicleLabel, tokenAmount, agreedSalePrice }) {
-  const priceText = agreedSalePrice
-    ? `Agreed Price: Rs.${Number(agreedSalePrice).toLocaleString('en-IN')}. `
-    : '';
-  return `Namaste ${customerName || 'Customer'}, Hariram Motors confirms your Booking Token of Rs.${Number(tokenAmount || 0).toLocaleString('en-IN')} for ${vehicleLabel}. ${priceText}Thank you for choosing Hariram Motors, Surat.`;
+export function buildBookingTokenMessage({ customerName, vehicleLabel, tokenAmount, agreedSalePrice, lang = 'EN' }) {
+  const tokAmt = Number(tokenAmount || 0).toLocaleString('en-IN');
+  const priceAmt = agreedSalePrice ? Number(agreedSalePrice).toLocaleString('en-IN') : null;
+  if (lang === 'GU') {
+    const priceGu = priceAmt ? `નક્કી કરેલ કિંમત: ₹${priceAmt}. ` : '';
+    return `નમસ્તે ${customerName || 'ગ્રાહક'}, હરિરામ મોટર્સ (${vehicleLabel}) માટે તમારું ₹${tokAmt} નું બુકિંગ ટોકન કન્ફર્મ થયેલ છે. ${priceGu}હરિરામ મોટર્સ, સુરત પર વિશ્વાસ મુકવા બદલ આભાર!`;
+  }
+  const priceText = priceAmt ? `Agreed Price: Rs.${priceAmt}. ` : '';
+  return `Namaste ${customerName || 'Customer'}, Hariram Motors confirms your Booking Token of Rs.${tokAmt} for ${vehicleLabel}. ${priceText}Thank you for choosing Hariram Motors, Surat.`;
 }
 
-export function buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice }) {
-  return `Namaste ${sellerName || 'Customer'}, Hariram Motors has recorded purchase of ${vehicleLabel} for Rs.${Number(purchasePrice || 0).toLocaleString('en-IN')}. Thank you for dealing with Hariram Motors, Surat.`;
+export function buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice, lang = 'EN' }) {
+  const amt = Number(purchasePrice || 0).toLocaleString('en-IN');
+  if (lang === 'GU') {
+    return `નમસ્તે ${sellerName || 'ગ્રાહક'}, હરિરામ મોટર્સ દ્વારા તમારી ગાડી ${vehicleLabel} ની ₹${amt} માં ખરીદીની નોંધ થઈ ગઈ છે. હરિરામ મોટર્સ, સુરત સાથે વ્યવહાર કરવા બદલ આભાર!`;
+  }
+  return `Namaste ${sellerName || 'Customer'}, Hariram Motors has recorded purchase of ${vehicleLabel} for Rs.${amt}. Thank you for dealing with Hariram Motors, Surat.`;
 }
 
-export function buildSaleMessage({ customerName, vehicleLabel, salePrice, pendingBalance }) {
-  const pendingText =
-    Number(pendingBalance || 0) > 0
-      ? `Pending/Loan: Rs.${Number(pendingBalance).toLocaleString('en-IN')}. `
-      : 'Full payment settled. ';
-  return `Congratulations ${customerName || 'Customer'}! Your purchase of ${vehicleLabel} (Rs.${Number(salePrice || 0).toLocaleString('en-IN')}) from Hariram Motors is confirmed. ${pendingText}Happy Driving!`;
+export function buildSaleMessage({ customerName, vehicleLabel, salePrice, pendingBalance, lang = 'EN' }) {
+  const amt = Number(salePrice || 0).toLocaleString('en-IN');
+  const pendingNum = Number(pendingBalance || 0);
+  if (lang === 'GU') {
+    const pendingGu = pendingNum > 0
+      ? `બાકી રકમ / લોન: ₹${pendingNum.toLocaleString('en-IN')}. `
+      : 'પૂરું પેમેન્ટ જમા થયેલ છે. ';
+    return `અભિનંદન ${customerName || 'ગ્રાહક'}! હરિરામ મોટર્સમાંથી ${vehicleLabel} (₹${amt}) ની તમારી ખરીદી કન્ફર્મ થયેલ છે. ${pendingGu}શુભ મુસાફરી!`;
+  }
+  const pendingText = pendingNum > 0
+    ? `Pending/Loan: Rs.${pendingNum.toLocaleString('en-IN')}. `
+    : 'Full payment settled. ';
+  return `Congratulations ${customerName || 'Customer'}! Your purchase of ${vehicleLabel} (Rs.${amt}) from Hariram Motors is confirmed. ${pendingText}Happy Driving!`;
 }
 
-export function buildEsignLinkMessage({ signerName, vehicleLabel, agreementType, signingUrl }) {
+export function buildEsignLinkMessage({ signerName, vehicleLabel, agreementType, signingUrl, lang = 'EN' }) {
+  if (lang === 'GU') {
+    const labelGu =
+      agreementType === 'PURCHASE'
+        ? 'ગાડી ખરીદી કરાર (Purchase Agreement)'
+        : agreementType === 'BOOKING_TOKEN'
+          ? 'બુકિંગ ટોકન રસીદ (Booking Token)'
+          : 'ગાડી વેચાણ કરાર (Sale Agreement)';
+    return `નમસ્તે ${signerName || 'ગ્રાહક'}, તમારા હરિરામ મોટર્સના ${labelGu} (${vehicleLabel}) માટે આધાર OTP ઈ-સાઈન પૂર્ણ કરવા આ લિંક પર ક્લિક કરો (ઈમેઈલની જરૂર નથી): ${signingUrl}`;
+  }
   const label =
     agreementType === 'PURCHASE'
       ? 'Purchase Agreement'

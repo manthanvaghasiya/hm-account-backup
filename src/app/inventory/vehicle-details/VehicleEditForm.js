@@ -4,7 +4,9 @@
  * Path: src/app/inventory/vehicle-details/VehicleEditForm.js
  */
 
+import { useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
+import PartyTypeToggle from '@/components/PartyTypeToggle';
 
 export default function VehicleEditForm({
   car,
@@ -17,6 +19,10 @@ export default function VehicleEditForm({
   handlePartnerCalc,
   setIsEditMode
 }) {
+  const [purchasePartyType, setPurchasePartyType] = useState(
+    car?.purchasePartyType === 'DEALER' ? 'DEALER' : 'CUSTOMER'
+  );
+
   return (
     <form onSubmit={handleEditSubmit} className="flex flex-col gap-4">
       {editError && (
@@ -24,6 +30,13 @@ export default function VehicleEditForm({
           {editError}
         </div>
       )}
+
+      <PartyTypeToggle
+        value={purchasePartyType}
+        onChange={setPurchasePartyType}
+        name="purchasePartyType"
+        label="Purchase Party Type"
+      />
       
       <div className="flex flex-col gap-2">
         <label className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Make (Brand)</label>
@@ -155,6 +168,15 @@ export default function VehicleEditForm({
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
           <p className="text-[10px] m-0 font-medium leading-tight">
             <strong>Auto-Sync Active:</strong> Changing the Purchase Price or Date will automatically recalculate the Pending Balance and perfectly sync all related Udhari ledger transactions to preserve 100% accurate accounting.
+          </p>
+        </div>
+      )}
+
+      {(car.agreements || []).some((a) => a.agreementType === 'PURCHASE' && !['COMPLETED', 'OFFLINE_SIGNED'].includes(a.status)) && (
+        <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg flex gap-2 items-start text-amber-800">
+          <AlertCircle size={14} className="mt-0.5 shrink-0" />
+          <p className="text-[10px] m-0 font-medium leading-tight">
+            <strong>Draft Agreement Guard:</strong> An unsigned Purchase Agreement draft exists. Saving edits will mark it as <em>Outdated Draft</em> so you can regenerate the PDF with 1 tap (signed PDFs stay untouched).
           </p>
         </div>
       )}

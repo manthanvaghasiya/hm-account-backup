@@ -12,6 +12,11 @@ export default async function Home() {
   if (session.role !== 'ADMIN') {
     redirect('/expenses');
   }
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
   // Database-level aggregations and bounded recent sales query via Promise.all
   const [
     carProfitAgg,
@@ -19,6 +24,12 @@ export default async function Home() {
     carExpensesAgg,
     soldVehiclesWithPartners,
     recentSoldVehicles,
+    pendingEsignCount,
+    pendingEsignList,
+    inStockForDocCheck,
+    activeTokensCount,
+    staleTokensCount,
+    signedThisMonthCount,
   ] = await Promise.all([
     prisma.vehicle.aggregate({
       where: { status: 'SOLD' },
@@ -72,7 +83,65 @@ export default async function Home() {
         },
       },
     }),
+    prisma.vehicleAgreement.count({
+      where: { status: 'PENDING_SIGN' },
+    }),
+    prisma.vehicleAgreement.findMany({
+      where: { status: 'PENDING_SIGN' },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: {
+        id: true,
+        agreementType: true,
+        signerName: true,
+        signerMobile: true,
+        vehicle: {
+          select: { make: true, model: true, registration: true },
+        },
+      },
+    }),
+    prisma.vehicle.findMany({
+      where: { status: 'IN_STOCK' },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        make: true,
+        model: true,
+        registration: true,
+        receivedDocs: true,
+      },
+    }),
+    prisma.vehicleToken.count({
+      where: { status: 'ACTIVE' },
+    }),
+    prisma.vehicleToken.count({
+      where: {
+        status: 'ACTIVE',
+        date: { lt: sevenDaysAgo },
+      },
+    }),
+    prisma.vehicleAgreement.count({
+      where: {
+        status: { in: ['COMPLETED', 'OFFLINE_SIGNED'] },
+        OR: [
+          { signedAt: { gte: monthStart, lte: monthEnd } },
+          { signedAt: null, updatedAt: { gte: monthStart, lte: monthEnd } },
+        ],
+      },
+    }),
   ]);
+
+  const missingKeyDocsVehicles = inStockForDocCheck.filter((v) => {
+    const docs = Array.isArray(v.receivedDocs)
+      ? v.receivedDocs.map((d) => String(d).toLowerCase())
+      : [];
+    const hasRc = docs.includes('rc book');
+    const hasId = docs.includes('aadhar card') || docs.includes('pan card');
+    const hasIns = docs.includes('insurance');
+    return !hasRc || !hasId || !hasIns;
+  });
+  const missingKeyDocsCount = missingKeyDocsVehicles.length;
+  const missingKeyDocsPreview = missingKeyDocsVehicles.slice(0, 4);
 
   // Aggregate calculations computed at database level
   const totalCarProfit = Number(carProfitAgg._sum.profit || 0);
@@ -113,6 +182,138 @@ export default async function Home() {
             <ThemeToggle compact={true} />
           </div>
         </div>
+      </div>
+
+      {/* Showroom Action Center */}
+      <div className="glass-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 flex flex-col gap-3.5 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
+            <h2 className="m-0 text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900 dark:text-slate-100">
+              Showroom Action Center
+            </h2>
+          </div>
+          <Link
+            href="/inventory"
+            className="shrink-0 text-xs font-bold px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors self-start sm:self-center"
+          >
+            Open Vehicle Khata →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <Link
+            href="/inventory?filter=PENDING_ESIGN"
+            className={`p-3 rounded-xl border transition-all hover:shadow-sm flex flex-col justify-between ${
+              pendingEsignCount > 0
+                ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70'
+                : 'bg-slate-50/80 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+              Pending Customer e-Signs
+            </span>
+            <div className="text-2xl font-black text-amber-700 dark:text-amber-400 mt-1">
+              {pendingEsignCount}
+            </div>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+              Tap to review →
+            </span>
+          </Link>
+
+          <Link
+            href="/inventory?filter=MISSING_DOCS"
+            className={`p-3 rounded-xl border transition-all hover:shadow-sm flex flex-col justify-between ${
+              missingKeyDocsCount > 0
+                ? 'bg-rose-50/90 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/70'
+                : 'bg-slate-50/80 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300">
+              Missing Key Docs (RC/ID/Ins)
+            </span>
+            <div className="text-2xl font-black text-rose-700 dark:text-rose-400 mt-1">
+              {missingKeyDocsCount}
+            </div>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+              In-stock vehicles →
+            </span>
+          </Link>
+
+          <Link
+            href="/inventory?filter=BOOKED"
+            className="p-3 rounded-xl border bg-blue-50/80 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/70 transition-all hover:shadow-sm flex flex-col justify-between"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
+                Active Booking Tokens
+              </span>
+              {staleTokensCount > 0 && (
+                <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500 text-white">
+                  {staleTokensCount} &gt;7d
+                </span>
+              )}
+            </div>
+            <div className="text-2xl font-black text-blue-700 dark:text-blue-400 mt-1">
+              {activeTokensCount}
+            </div>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+              {staleTokensCount > 0 ? `${staleTokensCount} token(s) older than 7 days` : 'All bookings recent'}
+            </span>
+          </Link>
+
+          <Link
+            href="/inventory"
+            className="p-3 rounded-xl border bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 transition-all hover:shadow-sm flex flex-col justify-between"
+          >
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+              Agreements Signed (Month)
+            </span>
+            <div className="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-1">
+              {signedThisMonthCount}
+            </div>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+              Aadhaar + Offline signed
+            </span>
+          </Link>
+        </div>
+
+        {(pendingEsignCount > 0 || missingKeyDocsCount > 0) && (
+          <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-col gap-2">
+            {pendingEsignCount > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
+                  Awaiting OTP:
+                </span>
+                {pendingEsignList.map((agr) => (
+                  <Link
+                    key={agr.id}
+                    href="/inventory?filter=PENDING_ESIGN"
+                    className="text-[11px] font-semibold bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-lg hover:bg-amber-100/70 transition-colors"
+                  >
+                    {agr.vehicle?.make} {agr.vehicle?.model} ({agr.vehicle?.registration || 'UNREG'}) · {agr.signerName}
+                  </Link>
+                ))}
+              </div>
+            )}
+            {missingKeyDocsCount > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-rose-800 dark:text-rose-300 uppercase tracking-wider">
+                  Missing Key Docs:
+                </span>
+                {missingKeyDocsPreview.map((veh) => (
+                  <Link
+                    key={veh.id}
+                    href={`/inventory?vehicleId=${encodeURIComponent(veh.id)}`}
+                    className="text-[11px] font-semibold bg-white dark:bg-slate-900 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded-lg hover:bg-rose-50 transition-colors"
+                  >
+                    {veh.make} {veh.model} ({veh.registration || 'UNREG'})
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* KPI Cards */}

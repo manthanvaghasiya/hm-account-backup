@@ -5,12 +5,84 @@
  */
 
 import { useState } from 'react';
-import { FolderCheck, CheckCircle2, Wrench, FileText, CloudUpload, Printer, FilePlus2, Loader2 } from 'lucide-react';
+import { FolderCheck, CheckCircle2, Wrench, FileText, CloudUpload, Printer, FilePlus2, Loader2, Share2, CheckSquare, Square, FileArchive, Download, Clock } from 'lucide-react';
 import { REQUIRED_DOCS } from './vehicleModalUtils';
 import DocumentUploader from '@/components/DocumentUploader';
 import { generateVehicleAgreement } from '@/actions/agreements';
+import { shareDocumentPacket, shareDocumentWithFallback } from '@/lib/shareHelper';
 import AgreementPreviewModal from '../AgreementPreviewModal';
 import toast from 'react-hot-toast';
+
+function formatAuditTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
+function buildAgreementTimeline(agr) {
+  if (!agr) return [];
+  const events = [];
+  if (agr.createdAt) {
+    events.push({ label: 'Draft Created', time: formatAuditTime(agr.createdAt), tone: 'slate' });
+  }
+  const msgLogs = Array.isArray(agr.messageLogs) ? agr.messageLogs : [];
+  const esignLinks = msgLogs.filter((m) => m.eventType === 'ESIGN_LINK');
+  if (esignLinks.length > 0) {
+    events.push({
+      label: `Signing Link Dispatched (${esignLinks[0].channel})`,
+      time: formatAuditTime(esignLinks[0].createdAt),
+      tone: 'indigo',
+    });
+  } else if (agr.signingUrl) {
+    events.push({
+      label: `e-Sign Session Started (${agr.esignProvider || 'API'})`,
+      time: formatAuditTime(agr.updatedAt || agr.createdAt),
+      tone: 'indigo',
+    });
+  }
+  if (agr.status === 'OFFLINE_SIGNED') {
+    events.push({
+      label: 'Offline Wet-Signed Copy Uploaded',
+      time: formatAuditTime(agr.signedAt || agr.updatedAt),
+      tone: 'emerald',
+    });
+  } else if (agr.status === 'COMPLETED') {
+    events.push({
+      label: `Customer Signed & Completed${agr.maskedAadhaar ? ` (${agr.maskedAadhaar})` : ''}`,
+      time: formatAuditTime(agr.signedAt || agr.updatedAt),
+      tone: 'emerald',
+    });
+  } else if (agr.status === 'FAILED' || agr.status === 'EXPIRED') {
+    events.push({
+      label: `Signing ${agr.status === 'EXPIRED' ? 'Expired' : 'Failed'}${agr.failureReason ? `: ${agr.failureReason}` : ''}`,
+      time: formatAuditTime(agr.updatedAt),
+      tone: 'red',
+    });
+  } else if (agr.status === 'PENDING_SIGN') {
+    events.push({
+      label: 'Awaiting Customer Aadhaar OTP',
+      time: formatAuditTime(agr.updatedAt),
+      tone: 'amber',
+    });
+  }
+  const confirmMsgs = msgLogs.filter((m) => m.eventType !== 'ESIGN_LINK');
+  if (confirmMsgs.length > 0) {
+    events.push({
+      label: `Confirmation ${confirmMsgs[0].status === 'QUEUED' ? 'Queued' : 'Sent'} (${confirmMsgs[0].channel})`,
+      time: formatAuditTime(confirmMsgs[0].createdAt),
+      tone: 'blue',
+    });
+  }
+  return events;
+}
 
 const AGREEMENT_LABEL = {
   PURCHASE: 'Purchase Agreement',
@@ -29,9 +101,59 @@ export default function VehicleRepairsAndDocs({
   const [localAgreements, setLocalAgreements] = useState(null);
   const [generatingType, setGeneratingType] = useState(null);
   const [previewAgreement, setPreviewAgreement] = useState(null);
+  const [selectedPacketIds, setSelectedPacketIds] = useState([]);
+  const [isSharingPacket, setIsSharingPacket] = useState(false);
 
   const agreements = localAgreements ?? (Array.isArray(car?.agreements) ? car.agreements : []);
   const vehicleLabel = `${car?.make || ''} ${car?.model || ''} (${car?.registration || 'UNREG'})`.trim();
+
+  const packetCandidates = [
+    ...(Array.isArray(uploadedDocs) ? uploadedDocs : []).map((doc, idx) => ({
+      id: `doc:${doc.fileKey || idx}`,
+      label: doc.docType || doc.fileName || `Document ${idx + 1}`,
+      fileName: doc.fileName || `${doc.docType || 'doc'}.webp`,
+      mimeType: doc.mimeType || 'image/webp',
+      fileUrl: doc.viewUrl || `/api/uploads/file?key=${encodeURIComponent(doc.fileKey || '')}`,
+    })),
+    ...agreements
+      .filter((a) => a.signedPdfKey || a.unsignedPdfKey)
+      .map((agr) => ({
+        id: `agr:${agr.id}`,
+        label: `${AGREEMENT_LABEL[agr.agreementType] || agr.agreementType} (${agr.status?.replace('_', ' ')})`,
+        fileName: `${agr.agreementType}-${car?.registration || 'UNREG'}.pdf`,
+        mimeType: 'application/pdf',
+        fileUrl: `/api/agreements/${agr.id}/pdf`,
+      })),
+  ];
+
+  const togglePacketItem = (id) => {
+    setSelectedPacketIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleSharePacket = async () => {
+    const items = packetCandidates.filter((c) => selectedPacketIds.includes(c.id));
+    if (items.length === 0) {
+      toast.error('Select at least 1 document or PDF to share');
+      return;
+    }
+    setIsSharingPacket(true);
+    try {
+      const res = await shareDocumentPacket({
+        items,
+        title: `${vehicleLabel} - Document Packet`,
+        text: `Hariram Motors Document Packet: ${vehicleLabel}`,
+        recipientMobile: car?.customerMobile || car?.sellerMobile || '',
+        onCopiedFallback: (cnt) => toast.success(`Copied ${cnt} document link${cnt > 1 ? 's' : ''} & opened WhatsApp`),
+      });
+      if (res?.shared && res?.method === 'native-packet') {
+        toast.success(`Shared ${res.count} file${res.count > 1 ? 's' : ''}`);
+      }
+    } finally {
+      setIsSharingPacket(false);
+    }
+  };
 
   const handleGenerate = async (agreementType) => {
     setGeneratingType(agreementType);
@@ -140,6 +262,112 @@ export default function VehicleRepairsAndDocs({
         </div>
       </div>
 
+      {/* Complete RTO Packet (Merged PDF) */}
+      <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 flex items-center justify-between gap-3 flex-wrap">
+        <div className="min-w-0">
+          <h3 className="text-xs font-black text-indigo-950 uppercase tracking-wider m-0 flex items-center gap-1.5">
+            <FileArchive size={14} className="text-indigo-600 shrink-0" />
+            Complete RTO Packet (PDF)
+          </h3>
+          <p className="text-[11px] text-indigo-800 m-0 mt-0.5">
+            1-Click merged PDF: Cover sheet + signed agreement + all KYC/RC photos &amp; PDFs.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <a
+            href={`/api/vehicles/${car.id}/dossier?download=1`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors"
+          >
+            <Download size={12} />
+            <span>Download</span>
+          </a>
+          <button
+            type="button"
+            onClick={() =>
+              shareDocumentWithFallback({
+                fileUrl: `/api/vehicles/${car.id}/dossier`,
+                fileName: `Hariram-RTO-Dossier-${(car.registration || 'UNREG').replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase()}.pdf`,
+                mimeType: 'application/pdf',
+                title: `${vehicleLabel} - Complete RTO Packet`,
+                text: `Hariram Motors Complete RTO Dossier: ${vehicleLabel}`,
+                recipientMobile: car?.customerMobile || car?.sellerMobile || '',
+                onCopiedFallback: () => toast.success('RTO Dossier link copied & opened WhatsApp'),
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+          >
+            <Share2 size={12} />
+            <span>1-Tap Share</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 1-Tap Multi-Doc Share Packet */}
+      {packetCandidates.length > 0 && (
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 className="text-xs font-black text-emerald-900 uppercase tracking-wider m-0 flex items-center gap-1.5">
+                <Share2 size={13} className="text-emerald-600" />
+                1-Tap Multi-Doc Share Packet
+              </h3>
+              <p className="text-[11px] text-emerald-700 m-0 mt-0.5">
+                Select RC, KYC photos &amp; signed PDFs to share together in one tap.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedPacketIds(
+                    selectedPacketIds.length === packetCandidates.length
+                      ? []
+                      : packetCandidates.map((c) => c.id)
+                  )
+                }
+                className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 bg-white border border-emerald-200 px-2.5 py-1.5 rounded-lg cursor-pointer"
+              >
+                {selectedPacketIds.length === packetCandidates.length ? 'Clear All' : 'Select All'}
+              </button>
+              <button
+                type="button"
+                disabled={isSharingPacket || selectedPacketIds.length === 0}
+                onClick={handleSharePacket}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isSharingPacket ? <Loader2 size={12} className="animate-spin" /> : <Share2 size={12} />}
+                <span>Share Packet ({selectedPacketIds.length})</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {packetCandidates.map((item) => {
+              const checked = selectedPacketIds.includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => togglePacketItem(item.id)}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-left text-xs font-semibold transition-colors cursor-pointer ${
+                    checked
+                      ? 'bg-white border-emerald-400 text-emerald-900 shadow-2xs'
+                      : 'bg-white/70 border-emerald-200/70 text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  {checked ? (
+                    <CheckSquare size={15} className="text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square size={15} className="text-slate-400 shrink-0" />
+                  )}
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* PDF Agreements & 1-Click Print */}
       <div>
         <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
@@ -187,42 +415,94 @@ export default function VehicleRepairsAndDocs({
           </div>
         ) : (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
-            {agreements.map((agr) => (
-              <div key={agr.id} className="p-3.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-xs text-slate-800">
-                      {AGREEMENT_LABEL[agr.agreementType] || agr.agreementType}
-                    </span>
-                    <span className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full border ${
-                      ['COMPLETED', 'OFFLINE_SIGNED'].includes(agr.status)
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : agr.status === 'PENDING_SIGN'
-                          ? 'bg-amber-50 text-amber-700 border-amber-200'
-                          : 'bg-slate-100 text-slate-600 border-slate-200'
-                    }`}>
-                      {agr.status?.replace('_', ' ')}
-                    </span>
-                    {agr.maskedAadhaar && (
-                      <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                        {agr.maskedAadhaar}
+            {agreements.map((agr) => {
+              const timeline = buildAgreementTimeline(agr);
+              return (
+              <div key={agr.id} className="p-3.5 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-xs text-slate-800">
+                        {AGREEMENT_LABEL[agr.agreementType] || agr.agreementType}
                       </span>
-                    )}
+                      <span className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full border ${
+                        ['COMPLETED', 'OFFLINE_SIGNED'].includes(agr.status)
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : agr.status === 'PENDING_SIGN'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                      }`}>
+                        {agr.status?.replace('_', ' ')}
+                      </span>
+                      {!['COMPLETED', 'OFFLINE_SIGNED'].includes(agr.status) && agr.auditTrail?.outdated && (
+                        <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                          Outdated Draft
+                        </span>
+                      )}
+                      {agr.maskedAadhaar && (
+                        <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                          {agr.maskedAadhaar}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                      {agr.signerName} · ₹{Number(agr.dealAmount || 0).toLocaleString('en-IN')}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                    {agr.signerName} · ₹{Number(agr.dealAmount || 0).toLocaleString('en-IN')}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAgreement(agr)}
+                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors"
+                  >
+                    <Printer size={12} />
+                    View / Print
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPreviewAgreement(agr)}
-                  className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors"
-                >
-                  <Printer size={12} />
-                  View / Print
-                </button>
+
+                {timeline.length > 0 && (
+                  <div className="pl-3 ml-1 border-l-2 border-slate-200 space-y-1">
+                    {timeline.map((ev, eIdx) => (
+                      <div key={eIdx} className="flex items-center justify-between gap-2 text-[10px]">
+                        <span className={`font-semibold flex items-center gap-1.5 ${
+                          ev.tone === 'emerald'
+                            ? 'text-emerald-700'
+                            : ev.tone === 'indigo'
+                              ? 'text-indigo-700'
+                              : ev.tone === 'amber'
+                                ? 'text-amber-700'
+                                : ev.tone === 'red'
+                                  ? 'text-red-600'
+                                  : ev.tone === 'blue'
+                                    ? 'text-blue-700'
+                                    : 'text-slate-600'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            ev.tone === 'emerald'
+                              ? 'bg-emerald-500'
+                              : ev.tone === 'indigo'
+                                ? 'bg-indigo-500'
+                                : ev.tone === 'amber'
+                                  ? 'bg-amber-500'
+                                  : ev.tone === 'red'
+                                    ? 'bg-red-500'
+                                    : ev.tone === 'blue'
+                                      ? 'bg-blue-500'
+                                      : 'bg-slate-400'
+                          }`} />
+                          {ev.label}
+                        </span>
+                        {ev.time && (
+                          <span className="text-slate-400 shrink-0 inline-flex items-center gap-0.5">
+                            <Clock size={9} /> {ev.time}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

@@ -136,3 +136,66 @@ export async function shareTransactionNative(transaction, accounts = [], onCopie
 
   return false;
 }
+
+/**
+ * Centralized 1-Tap RC/KYC/PDF document share helper:
+ * 1) Tries Web Share API with the actual File (best UX on Android/iOS).
+ * 2) Falls back to Web Share API with absolute URL + text.
+ * 3) Falls back to opening WhatsApp share intent (`wa.me`) or copying link.
+ */
+export async function shareDocumentWithFallback({
+  fileUrl,
+  fileName = 'document.pdf',
+  mimeType = 'application/pdf',
+  title = 'Hariram Motors Document',
+  text = 'Shared from Hariram Motors',
+  recipientMobile = '',
+  onCopiedFallback,
+}) {
+  const absUrl =
+    typeof window !== 'undefined' && fileUrl && !fileUrl.startsWith('http')
+      ? `${window.location.origin}${fileUrl}`
+      : fileUrl;
+
+  if (typeof navigator !== 'undefined' && navigator.share && absUrl) {
+    try {
+      const res = await fetch(absUrl);
+      if (res.ok) {
+        const blob = await res.blob();
+        const file = new File([blob], fileName, { type: blob.type || mimeType });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ title, text, files: [file] });
+          return { shared: true, method: 'native-file' };
+        }
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return { shared: false, cancelled: true };
+    }
+
+    try {
+      await navigator.share({ title, text, url: absUrl });
+      return { shared: true, method: 'native-url' };
+    } catch (err) {
+      if (err?.name === 'AbortError') return { shared: false, cancelled: true };
+    }
+  }
+
+  const digits = String(recipientMobile || '').replace(/[^\d]/g, '').slice(-10);
+  const waBody = absUrl ? `${text}\n${absUrl}` : text;
+  const waUrl = digits.length === 10
+    ? `https://wa.me/91${digits}?text=${encodeURIComponent(waBody)}`
+    : `https://api.whatsapp.com/send?text=${encodeURIComponent(waBody)}`;
+
+  if (typeof window !== 'undefined') {
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    return { shared: true, method: 'whatsapp' };
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard && absUrl) {
+    await navigator.clipboard.writeText(waBody);
+    if (onCopiedFallback) onCopiedFallback();
+    return { shared: true, method: 'clipboard' };
+  }
+
+  return { shared: false };
+}

@@ -19,6 +19,15 @@ export const ZDate = z.preprocess((val) => {
 
 export const ZId = z.string().uuid({ message: "Invalid ID format" });
 export const ZOptionalId = z.string().uuid().optional().or(z.literal(''));
+export const PartyTypeSchema = z.enum(['CUSTOMER', 'DEALER']).default('CUSTOMER');
+
+const ZOptionalPhone = z.preprocess((val) => {
+  if (typeof val === 'string') {
+    const cleaned = val.replace(/\s+/g, '');
+    return cleaned === '' ? null : cleaned;
+  }
+  return val || null;
+}, z.string().regex(/^[6-9]\d{9}$/, { message: "Mobile number must be a valid 10-digit Indian number" }).optional().nullable());
 
 export const AddVehicleSchema = z.object({
   make: z.string().min(1, "Make is required"),
@@ -37,6 +46,9 @@ export const AddVehicleSchema = z.object({
   }, { message: "Invalid Registration Number format. Example: GJ 01 BS 8801" })),
   purchasePrice: ZDecimal.refine(v => v >= 0, "Purchase price must be positive"),
   purchaseDate: ZDate.default(() => new Date()),
+  purchasePartyType: PartyTypeSchema,
+  sellerName: z.preprocess((val) => (typeof val === 'string' && val.trim() ? val.trim() : null), z.string().optional().nullable()),
+  sellerMobile: ZOptionalPhone,
   isLegacy: z.boolean().default(false),
   legacyExpenses: z.preprocess((val) => {
     if (val === '' || val === null || val === undefined) return 0;
@@ -48,10 +60,19 @@ export const SellVehicleSchema = z.object({
   vehicleId: ZId,
   salePrice: ZDecimal.refine(v => v > 0, "Sale price must be greater than zero"),
   saleDate: ZDate.default(() => new Date()),
+  salePartyType: PartyTypeSchema,
   customerName: z.string().min(1, "Customer Name is required"),
-  customerMobile: z.string().optional().nullable(),
+  customerMobile: ZOptionalPhone,
   receivableAccountId: ZOptionalId.nullable(),
   appliedTokenId: ZOptionalId.nullable(),
+}).superRefine((data, ctx) => {
+  if (data.salePartyType === 'CUSTOMER' && !data.customerMobile) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['customerMobile'],
+      message: 'Valid 10-digit Indian mobile number is required for customer sales',
+    });
+  }
 });
 
 export const AddExpenseSchema = z.object({

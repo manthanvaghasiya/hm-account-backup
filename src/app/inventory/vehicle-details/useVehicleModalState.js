@@ -6,7 +6,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { updateVehicleDocuments, editVehicleAdvanced, deleteVehicleAction } from '@/actions/inventory';
+import { updateVehicleDocuments, updateVehicleUploadedDocs, editVehicleAdvanced, deleteVehicleAction } from '@/actions/inventory';
 import { useVehicleSaleState } from './useVehicleSaleState';
 import { useVehiclePartnerState } from './useVehiclePartnerState';
 import { useVehicleTokensState } from './useVehicleTokensState';
@@ -26,6 +26,7 @@ export function useVehicleModalState({ car, accounts = [], onClose }) {
   const [deleteError, setDeleteError] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [receivedDocs, setReceivedDocs] = useState([]);
+  const [uploadedDocs, setUploadedDocs] = useState([]);
 
   useEffect(() => {
     setMounted(true);
@@ -34,6 +35,7 @@ export function useVehicleModalState({ car, accounts = [], onClose }) {
   useEffect(() => {
     if (car) {
       setReceivedDocs(Array.isArray(car.receivedDocs) ? car.receivedDocs : []);
+      setUploadedDocs(Array.isArray(car.uploadedDocs) ? car.uploadedDocs : []);
     }
   }, [car]);
 
@@ -44,6 +46,11 @@ export function useVehicleModalState({ car, accounts = [], onClose }) {
       : [...receivedDocs, docName];
     setReceivedDocs(newDocs);
     await updateVehicleDocuments(car.id, newDocs);
+  };
+
+  const handleUploadedDocsChange = async (nextDocs) => {
+    setUploadedDocs(nextDocs);
+    await updateVehicleUploadedDocs(car.id, nextDocs);
   };
 
   const handlePartnerCalc = (e, index, type, isNew = false) => {
@@ -116,6 +123,8 @@ export function useVehicleModalState({ car, accounts = [], onClose }) {
     mounted,
     receivedDocs,
     toggleDocument,
+    uploadedDocs,
+    handleUploadedDocsChange,
     isEditMode,
     setIsEditMode,
     newPartnershipCount,

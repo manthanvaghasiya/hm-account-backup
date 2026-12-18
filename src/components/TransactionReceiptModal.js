@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { updateAccountPhone } from '@/actions/accounts';
+import { sendTransactionReceiptNotification } from '@/actions/agreements';
 
 export default function TransactionReceiptModal({
   isOpen,
@@ -31,6 +32,7 @@ export default function TransactionReceiptModal({
   const [phone, setPhone] = useState('');
   const [isSavingPhone, setIsSavingPhone] = useState(false);
   const [phoneSaved, setPhoneSaved] = useState(false);
+  const [isDispatching, setIsDispatching] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -182,31 +184,67 @@ export default function TransactionReceiptModal({
     }
   };
 
-  const handleWhatsAppSend = () => {
+  const handleWhatsAppSend = async () => {
     if (!cleanPhone) {
       toast.error('Please enter a mobile number first!');
       return;
     }
-    // Auto-save phone if linked to an account
     if (accountId && phone && !phoneSaved) {
       updateAccountPhone(accountId, phone);
     }
-    const url = `https://wa.me/${targetPhone}?text=${encodeURIComponent(receiptMessage)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    setIsDispatching(true);
+    try {
+      const res = await sendTransactionReceiptNotification({
+        mobile: cleanPhone,
+        message: receiptMessage,
+        channel: 'WHATSAPP',
+        eventType: isLoanBooking ? 'LOAN_BOOKING_VOUCHER' : 'TRANSACTION_RECEIPT',
+        referenceId: accountId || null,
+      });
+      if (res?.success && !res?.isMock) {
+        toast.success('WhatsApp receipt dispatched automatically!');
+        return;
+      }
+      const url = res?.fallbackUrl || `https://wa.me/${targetPhone}?text=${encodeURIComponent(receiptMessage)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      toast.success('Opened WhatsApp with receipt');
+    } catch {
+      const url = `https://wa.me/${targetPhone}?text=${encodeURIComponent(receiptMessage)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } finally {
+      setIsDispatching(false);
+    }
   };
 
-  const handleSmsSend = () => {
+  const handleSmsSend = async () => {
     if (!cleanPhone) {
       toast.error('Please enter a mobile number first!');
       return;
     }
-    // Auto-save phone if linked to an account
     if (accountId && phone && !phoneSaved) {
       updateAccountPhone(accountId, phone);
     }
-    // Standard RFC sms scheme: sms:NUMBER?body=MESSAGE (works on iOS, Android, and Windows Phone Link)
-    const url = `sms:${cleanPhone}?body=${encodeURIComponent(receiptMessage)}`;
-    window.location.href = url;
+    setIsDispatching(true);
+    try {
+      const res = await sendTransactionReceiptNotification({
+        mobile: cleanPhone,
+        message: receiptMessage,
+        channel: 'SMS',
+        eventType: isLoanBooking ? 'LOAN_BOOKING_VOUCHER' : 'TRANSACTION_RECEIPT',
+        referenceId: accountId || null,
+      });
+      if (res?.success && !res?.isMock) {
+        toast.success('SMS receipt dispatched automatically!');
+        return;
+      }
+      const url = res?.fallbackUrl || `sms:${cleanPhone}?body=${encodeURIComponent(receiptMessage)}`;
+      window.location.href = url;
+    } catch {
+      const url = `sms:${cleanPhone}?body=${encodeURIComponent(receiptMessage)}`;
+      window.location.href = url;
+    } finally {
+      setIsDispatching(false);
+    }
   };
 
   return createPortal(
@@ -413,8 +451,9 @@ export default function TransactionReceiptModal({
           {/* Send via WhatsApp Button */}
           <button
             type="button"
+            disabled={isDispatching}
             onClick={handleWhatsAppSend}
-            className="w-full sm:flex-1 py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
+            className="w-full sm:flex-1 py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:opacity-60"
           >
             <span className="text-base">🟢</span>
             <span>{isLoanBooking ? 'Send WhatsApp to DSA' : 'Send WhatsApp'}</span>
@@ -423,8 +462,9 @@ export default function TransactionReceiptModal({
           {/* Send via Direct SMS Button */}
           <button
             type="button"
+            disabled={isDispatching}
             onClick={handleSmsSend}
-            className="w-full sm:flex-1 py-3 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
+            className="w-full sm:flex-1 py-3 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-indigo-600/20 transition-all cursor-pointer disabled:opacity-60"
           >
             <MessageSquare size={16} />
             <span>Send Direct SMS</span>

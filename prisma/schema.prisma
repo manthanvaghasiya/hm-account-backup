@@ -18,41 +18,48 @@ model Account {
   updatedAt       DateTime      @updatedAt
   partnerships    Partnership[]
   transactions    Transaction[]
-  payableVehicles Vehicle[]     @relation("VehiclePayableAccount")
-  vehiclesReceivable Vehicle[]  @relation("VehicleReceivableAccount")
-  user            User?
+  payableVehicles    Vehicle[]         @relation("VehiclePayableAccount")
+  vehiclesReceivable Vehicle[]         @relation("VehicleReceivableAccount")
+  user               User?
 }
 
 model Vehicle {
-  id                     String        @id @default(uuid())
+  id                     String            @id @default(uuid())
   make                   String
   model                  String
   year                   Int?
-  registration           String?       @unique
-  status                 VehicleStatus @default(IN_STOCK)
-  isLegacy               Boolean       @default(false)
-  legacyExpenses         Decimal       @default(0)
+  registration           String?
+  status                 VehicleStatus     @default(IN_STOCK)
+  purchasePartyType      PartyType         @default(CUSTOMER)
+  salePartyType          PartyType?
+  sellerName             String?
+  sellerMobile           String?
+  isLegacy               Boolean           @default(false)
+  legacyExpenses         Decimal           @default(0)
   purchasePrice          Decimal
   purchaseDate           DateTime
-  purchasePendingBalance Decimal       @default(0)
+  purchasePendingBalance Decimal           @default(0)
   payableAccountId       String?
   salePrice              Decimal?
   saleDate               DateTime?
-  salePendingBalance     Decimal       @default(0)
+  salePendingBalance     Decimal           @default(0)
   receivableAccountId    String?
   customerName           String?
   customerMobile         String?
   profit                 Decimal?
   receivedDocs           Json?
-  createdAt              DateTime      @default(now())
-  updatedAt              DateTime      @updatedAt
+  uploadedDocs           Json?
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
   expenses               Expense[]
   partnerships           Partnership[]
   tokens                 VehicleToken[]
-  payableAccount         Account?      @relation("VehiclePayableAccount", fields: [payableAccountId], references: [id])
-  receivableAccount      Account?      @relation("VehicleReceivableAccount", fields: [receivableAccountId], references: [id])
+  agreements             VehicleAgreement[]
+  payableAccount         Account?          @relation("VehiclePayableAccount", fields: [payableAccountId], references: [id])
+  receivableAccount      Account?          @relation("VehicleReceivableAccount", fields: [receivableAccountId], references: [id])
 
   @@index([status])
+  @@index([registration])
   @@index([purchaseDate])
   @@index([saleDate])
   @@index([status, saleDate])
@@ -193,19 +200,22 @@ enum TransactionCategory {
 }
 
 model VehicleToken {
-  id               String      @id @default(uuid())
+  id               String             @id @default(uuid())
   vehicleId        String
+  partyType        PartyType          @default(CUSTOMER)
   customerName     String
   customerMobile   String?
   amount           Decimal
   agreedSalePrice  Decimal?
   date             DateTime
-  paymentAccountId String      // Which bank/cash received the token
+  paymentAccountId String             // Which bank/cash received the token
   paymentMode      String
-  status           TokenStatus @default(ACTIVE)
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
-  vehicle          Vehicle     @relation(fields: [vehicleId], references: [id])
+  uploadedDocs     Json?
+  status           TokenStatus        @default(ACTIVE)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  vehicle          Vehicle            @relation(fields: [vehicleId], references: [id])
+  agreements       VehicleAgreement[]
 
   @@index([vehicleId])
   @@index([status])
@@ -225,4 +235,79 @@ model VehicleModel {
   createdAt DateTime @default(now())
 
   @@unique([make, model])
+}
+
+enum PartyType {
+  CUSTOMER
+  DEALER
+}
+
+enum AgreementType {
+  PURCHASE
+  SALE
+  BOOKING_TOKEN
+}
+
+enum AgreementStatus {
+  DRAFT
+  PENDING_SIGN
+  CUSTOMER_SIGNED
+  COMPLETED
+  OFFLINE_SIGNED
+  FAILED
+  EXPIRED
+}
+
+enum EsignProvider {
+  LEEGALITY
+  SIGNZY
+  MOCK
+  OFFLINE
+}
+
+model VehicleAgreement {
+  id                 String          @id @default(uuid())
+  vehicleId          String
+  tokenId            String?
+  agreementType      AgreementType
+  partyType          PartyType       @default(CUSTOMER)
+  signerName         String
+  signerMobile       String
+  maskedAadhaar      String?
+  dealAmount         Decimal
+  checklistDocs      Json?
+  unsignedPdfKey     String?
+  signedPdfKey       String?
+  esignProvider      EsignProvider   @default(LEEGALITY)
+  esignTransactionId String?         @unique
+  signingUrl         String?
+  status             AgreementStatus @default(DRAFT)
+  auditTrail         Json?
+  failureReason      String?
+  signedAt           DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  vehicle            Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  token              VehicleToken?   @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@index([tokenId])
+  @@index([status])
+}
+
+model MessageLog {
+  id              String   @id @default(uuid())
+  channel         String
+  eventType       String
+  recipientMobile String
+  referenceId     String?
+  provider        String?
+  providerMsgId   String?
+  status          String   @default("SENT")
+  payload         Json?
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+
+  @@index([referenceId])
+  @@index([eventType, createdAt])
 }

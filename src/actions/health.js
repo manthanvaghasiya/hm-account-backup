@@ -337,6 +337,7 @@ export async function getSystemHealthData(year, monthIndex) {
       if (r2Client) {
         const listRes = await r2Client.send(new ListObjectsV2Command({
           Bucket: bucket,
+          Prefix: 'backup-',
           MaxKeys: 100
         }));
         if (listRes.Contents && listRes.Contents.length > 0) {

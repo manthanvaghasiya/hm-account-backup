@@ -1,0 +1,65 @@
+import { NextResponse } from 'next/server';
+import prisma from '@/lib/prisma';
+import { getSession } from '@/lib/session';
+import { getFileStreamFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
+
+export async function GET(request, context) {
+  try {
+    const session = await getSession();
+    if (!session || session.role !== 'ADMIN') {
+      return NextResponse.json(
+        { error: 'Unauthorized: Admin access required.' },
+        { status: 401 }
+      );
+    }
+
+    const { id } = await context.params;
+    if (!id) {
+      return NextResponse.json({ error: 'Agreement ID required.' }, { status: 400 });
+    }
+
+    const agreement = await prisma.vehicleAgreement.findUnique({
+      where: { id },
+      include: {
+        vehicle: {
+          select: { make: true, model: true, registration: true },
+        },
+      },
+    });
+
+    if (!agreement) {
+      return NextResponse.json({ error: 'Agreement not found.' }, { status: 404 });
+    }
+
+    const pdfKey = agreement.signedPdfKey || agreement.unsignedPdfKey;
+    if (!pdfKey || !isSafeDocumentKey(pdfKey)) {
+      return NextResponse.json({ error: 'Agreement PDF not available yet.' }, { status: 404 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const isDownload = searchParams.get('download') === '1';
+
+    const { stream, contentType, contentLength } = await getFileStreamFromR2(pdfKey);
+    const regSlug = (agreement.vehicle?.registration || 'UNREG')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .toUpperCase();
+    const filename = `Hariram-${agreement.agreementType}-${regSlug}.pdf`;
+
+    const headers = {
+      'Content-Type': contentType || 'application/pdf',
+      'Content-Disposition': `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`,
+      'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+    };
+    if (contentLength !== undefined && contentLength !== null) {
+      headers['Content-Length'] = contentLength.toString();
+    }
+
+    return new Response(stream, { status: 200, headers });
+  } catch (error) {
+    console.error('Agreement PDF stream error:', error);
+    return NextResponse.json(
+      { error: 'Failed to load agreement PDF.' },
+      { status: 500 }
+    );
+  }
+}

@@ -7,6 +7,11 @@ import { useRouter } from 'next/navigation';
 import { addToken } from '@/actions/tokens';
 import { handleAmountFormat } from '@/lib/amountHelper';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
+import PartyTypeToggle from '@/components/PartyTypeToggle';
+import DocumentUploader from '@/components/DocumentUploader';
+import { generateVehicleAgreement } from '@/actions/agreements';
+import AgreementPreviewModal from './AgreementPreviewModal';
+import toast from 'react-hot-toast';
 
 function getLocalDateString() {
   const d = new Date();
@@ -23,7 +28,11 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
   const [duplicateWarning, setDuplicateWarning] = useState(null);
   const [saleAmount, setSaleAmount] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
+  const [partyType, setPartyType] = useState('CUSTOMER');
+  const [uploadedDocs, setUploadedDocs] = useState([]);
   const [mounted, setMounted] = useState(false);
+  const [previewAgreement, setPreviewAgreement] = useState(null);
+  const [previewVehicleLabel, setPreviewVehicleLabel] = useState('');
   const isSubmittingRef = useRef(false);
   const lastFormDataRef = useRef(null);
 
@@ -43,6 +52,8 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
         { id: Date.now(), mode: 'CASH', accountId: cashAcc, amount: '', date: getLocalDateString() }
       ]);
       setSaleAmount('');
+      setPartyType('CUSTOMER');
+      setUploadedDocs([]);
       setError(null);
       setDuplicateWarning(null);
       if (vehicle) {
@@ -51,7 +62,20 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
     }
   }, [isOpen, accounts, vehicle]);
 
-  if (!isOpen || !mounted) return null;
+  if (!isOpen || !mounted) {
+    if (previewAgreement && mounted) {
+      return (
+        <AgreementPreviewModal
+          isOpen={Boolean(previewAgreement)}
+          onClose={() => setPreviewAgreement(null)}
+          agreement={previewAgreement}
+          vehicleLabel={previewVehicleLabel}
+          onAgreementUpdated={setPreviewAgreement}
+        />
+      );
+    }
+    return null;
+  }
 
   const activeVehicle = vehicle || inStock.find(v => v.id === selectedVehicleId);
   const activeVehicleId = activeVehicle?.id || '';
@@ -118,6 +142,28 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
     const result = await addToken(formData);
 
     if (result.success) {
+      toast.success('Booking token recorded!');
+      const savedToken = result.token;
+      const shouldAutoPdf =
+        savedToken?.id &&
+        (savedToken.partyType || partyType) === 'CUSTOMER' &&
+        activeVehicleId;
+
+      if (shouldAutoPdf) {
+        const agrRes = await generateVehicleAgreement({
+          vehicleId: activeVehicleId,
+          tokenId: savedToken.id,
+          agreementType: 'BOOKING_TOKEN',
+        });
+        if (agrRes?.success && agrRes.agreement) {
+          setPreviewVehicleLabel(
+            activeVehicle
+              ? `${activeVehicle.make} ${activeVehicle.model} (${activeVehicle.registration || 'UNREG'})`
+              : ''
+          );
+          setPreviewAgreement(agrRes.agreement);
+        }
+      }
       router.refresh();
       onClose();
     } else if (result.isAlreadyBooked) {
@@ -162,6 +208,8 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
 
     const formData = new FormData(e.currentTarget);
     formData.set('vehicleId', activeVehicleId);
+    formData.set('partyType', partyType);
+    formData.set('uploadedDocsJson', JSON.stringify(uploadedDocs));
     formData.set('amount', totalTokenAmount.toString());
     if (saleAmount) {
       formData.set('agreedSalePrice', saleAmount.replace(/,/g, ''));
@@ -329,10 +377,22 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
               </div>
             )}
 
+            {/* Party Type Toggle */}
+            <PartyTypeToggle
+              value={partyType}
+              onChange={setPartyType}
+              name="partyType"
+              label="Booking By"
+              customerHint="Aadhaar e-Sign + KYC"
+              dealerHint="Fast Entry (No OTP)"
+            />
+
             {/* Customer Details */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">Customer Name *</label>
+                <label className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">
+                  {partyType === 'DEALER' ? 'Dealer Name *' : 'Customer Name *'}
+                </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <User size={16} />
@@ -347,7 +407,9 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">Mobile Number</label>
+                <label className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">
+                  Mobile Number {partyType === 'CUSTOMER' && <span className="text-red-500">*</span>}
+                </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Phone size={16} />
@@ -355,7 +417,10 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                   <input
                     type="tel"
                     name="customerMobile"
-                    placeholder="Optional 10-digit number"
+                    required={partyType === 'CUSTOMER'}
+                    pattern="[0-9]{10}"
+                    maxLength={10}
+                    placeholder={partyType === 'CUSTOMER' ? '10-digit mobile *' : 'Optional 10-digit number'}
                     className="w-full pl-10 p-3 rounded-xl border border-slate-200 bg-slate-50 shadow-inner text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15 transition-all"
                   />
                 </div>
@@ -561,6 +626,20 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* Optional KYC Upload during Booking */}
+            <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200 flex flex-col gap-2">
+              <div className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">
+                Booking KYC Docs (Optional)
+              </div>
+              <DocumentUploader
+                vehicleId={activeVehicleId}
+                documents={uploadedDocs}
+                onChange={setUploadedDocs}
+                stage="TOKEN"
+                compact={true}
+              />
             </div>
 
           </form>

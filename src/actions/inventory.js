@@ -9,6 +9,17 @@ import { requireAdmin, requireAuth } from '@/lib/authGuard';
 import { ZodError } from 'zod';
 import { AddVehicleSchema, SellVehicleSchema } from '@/lib/validations';
 import { toDecimal, math } from '@/lib/math';
+import { sendDealNotification, buildPurchaseMessage, buildSaleMessage } from '@/lib/messaging';
+
+function safeParseJsonArray(raw) {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 export async function getInventory(year, month) {
   try {
@@ -40,7 +51,8 @@ export async function getInventory(year, month) {
         partnerships: { include: { partnerAccount: true } },
         receivableAccount: true,
         payableAccount: true,
-        tokens: true
+        tokens: true,
+        agreements: { orderBy: { createdAt: 'desc' } }
       }
     });
 
@@ -53,7 +65,8 @@ export async function getInventory(year, month) {
         partnerships: { include: { partnerAccount: true } },
         receivableAccount: true,
         payableAccount: true,
-        tokens: true
+        tokens: true,
+        agreements: { orderBy: { createdAt: 'desc' } }
       }
     });
 
@@ -195,6 +208,13 @@ export async function getInventory(year, month) {
           ...t,
           amount: Number(t.amount),
           agreedSalePrice: t.agreedSalePrice ? Number(t.agreedSalePrice) : null
+        })) : [],
+        agreements: v.agreements ? v.agreements.map(a => ({
+          ...a,
+          dealAmount: Number(a.dealAmount || 0),
+          signedAt: a.signedAt ? a.signedAt.toISOString() : null,
+          createdAt: a.createdAt ? a.createdAt.toISOString() : null,
+          updatedAt: a.updatedAt ? a.updatedAt.toISOString() : null
         })) : []
       };
     };
@@ -238,6 +258,9 @@ export async function addVehicle(formData) {
       registration: formData.get('registration') ? formData.get('registration').toString().trim().toUpperCase() : null,
       purchasePrice: formData.get('purchasePrice'),
       purchaseDate: formData.get('purchaseDate'),
+      purchasePartyType: formData.get('purchasePartyType') || 'CUSTOMER',
+      sellerName: formData.get('sellerName'),
+      sellerMobile: formData.get('sellerMobile'),
       isLegacy: formData.get('isLegacy') === 'on',
       legacyExpenses: formData.get('legacyExpenses'),
     };
@@ -252,17 +275,22 @@ export async function addVehicle(formData) {
       throw err;
     }
 
-    const { make, model, year, registration, purchasePrice, purchaseDate, isLegacy, legacyExpenses } = parsed;
+    const {
+      make,
+      model,
+      year,
+      registration,
+      purchasePrice,
+      purchaseDate,
+      purchasePartyType,
+      sellerName,
+      sellerMobile,
+      isLegacy,
+      legacyExpenses,
+    } = parsed;
 
-    const receivedDocsJson = formData.get('receivedDocsJson');
-    let receivedDocs = [];
-    if (receivedDocsJson) {
-      try {
-        receivedDocs = JSON.parse(receivedDocsJson);
-      } catch (e) {
-        console.error('Failed to parse receivedDocsJson:', e);
-      }
-    }
+    const receivedDocs = safeParseJsonArray(formData.get('receivedDocsJson'));
+    const uploadedDocs = safeParseJsonArray(formData.get('uploadedDocsJson'));
 
     const firmPaymentsJson = formData.get('firmPaymentsJson');
     let firmPayments = [];
@@ -276,20 +304,17 @@ export async function addVehicle(formData) {
     }
 
     if (registration) {
-      const existing = await prisma.vehicle.findFirst({
+      const existingInStock = await prisma.vehicle.findFirst({
         where: {
+          status: 'IN_STOCK',
           registration: {
             equals: registration,
             mode: 'insensitive'
           }
         }
       });
-      if (existing) {
-        if (existing.status === 'IN_STOCK') {
-          return { success: false, error: 'This registration number is already in stock.' };
-        } else {
-          return { success: false, error: 'This vehicle was previously sold. Cannot re-add the exact same registration.' };
-        }
+      if (existingInStock) {
+        return { success: false, error: 'This registration number is already in stock.' };
       }
     }
 
@@ -374,6 +399,7 @@ export async function addVehicle(formData) {
       }
     }
 
+    let createdVehicleId = null;
     await prisma.$transaction(async (tx) => {
       const vehicle = await tx.vehicle.create({
         data: {
@@ -383,14 +409,19 @@ export async function addVehicle(formData) {
           registration,
           purchasePrice,
           purchaseDate,
+          purchasePartyType,
+          sellerName,
+          sellerMobile,
           purchasePendingBalance: pendingAmount > 0 ? pendingAmount : 0,
           payableAccountId: validPayableAccountId,
           status: 'IN_STOCK',
           isLegacy,
           legacyExpenses,
-          receivedDocs
+          receivedDocs,
+          uploadedDocs,
         }
       });
+      createdVehicleId = vehicle.id;
 
       // Handle Firm Payments (Suppress cash deduction for legacy cars)
       if (!isLegacy) {
@@ -569,7 +600,32 @@ export async function addVehicle(formData) {
     revalidatePath('/inventory');
     revalidatePath('/rojmel');
 
-    return { success: true };
+    // Non-blocking SMS confirmation for Dealer/Legacy purchases (Customer deals trigger after e-Sign to avoid duplicates)
+    if (sellerMobile && (purchasePartyType === 'DEALER' || isLegacy)) {
+      const vehicleLabel = `${make} ${model}${registration ? ` (${registration})` : ''}`;
+      sendDealNotification({
+        channel: 'SMS',
+        eventType: 'PURCHASE',
+        mobile: sellerMobile,
+        message: buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice }),
+        referenceId: createdVehicleId,
+      }).catch(() => {});
+    }
+
+    return {
+      success: true,
+      vehicle: {
+        id: createdVehicleId,
+        make,
+        model,
+        year,
+        registration,
+        purchasePrice,
+        purchasePartyType,
+        sellerName,
+        sellerMobile,
+      },
+    };
   } catch (error) {
     console.error('Failed to add vehicle:', error);
     return { success: false, error: error.stack || error.message || 'Failed to add vehicle.' };
@@ -664,6 +720,7 @@ export async function sellVehicle(formData) {
       vehicleId: formData.get('vehicleId'),
       salePrice: formData.get('salePrice'),
       saleDate: formData.get('saleDate'),
+      salePartyType: formData.get('salePartyType') || 'CUSTOMER',
       customerName: formData.get('customerName'),
       customerMobile: formData.get('customerMobile'),
       receivableAccountId: formData.get('receivableAccountId') || null,
@@ -680,7 +737,18 @@ export async function sellVehicle(formData) {
       throw err;
     }
 
-    const { vehicleId, salePrice, saleDate, customerName, customerMobile, receivableAccountId, appliedTokenId } = parsed;
+    const {
+      vehicleId,
+      salePrice,
+      saleDate,
+      salePartyType,
+      customerName,
+      customerMobile,
+      receivableAccountId,
+      appliedTokenId,
+    } = parsed;
+    const newSaleDocs = safeParseJsonArray(formData.get('uploadedDocsJson'));
+    const extraReceivedDocs = safeParseJsonArray(formData.get('receivedDocsJson'));
 
     // Dynamic Payments
     const paymentModes = formData.getAll('paymentModes');
@@ -774,15 +842,28 @@ export async function sellVehicle(formData) {
         });
       }
 
+      const existingUploadedDocs = Array.isArray(vehicle.uploadedDocs) ? vehicle.uploadedDocs : [];
+      const existingKeys = new Set(existingUploadedDocs.map(d => d?.fileKey).filter(Boolean));
+      const mergedUploadedDocs = [
+        ...existingUploadedDocs,
+        ...newSaleDocs.filter(d => d?.fileKey && !existingKeys.has(d.fileKey)),
+      ];
+
+      const existingReceivedDocs = Array.isArray(vehicle.receivedDocs) ? vehicle.receivedDocs : [];
+      const mergedReceivedDocs = Array.from(new Set([...existingReceivedDocs, ...extraReceivedDocs]));
+
       await tx.vehicle.update({
         where: { id: vehicleId },
         data: {
           status: 'SOLD',
           salePrice,
           saleDate,
+          salePartyType,
           profit,
           customerName,
           customerMobile,
+          uploadedDocs: mergedUploadedDocs,
+          receivedDocs: mergedReceivedDocs,
           salePendingBalance: pendingReceivable,
           receivableAccountId: (finalReceivableAccountId && pendingReceivable !== 0) ? finalReceivableAccountId : null
         }
@@ -885,11 +966,32 @@ export async function sellVehicle(formData) {
     revalidatePath('/dashboard');
     revalidatePath('/rojmel');
     revalidatePath('/accounts');
+
+    // Non-blocking SMS confirmation for Dealer sales (Customer deals trigger after e-Sign to avoid duplicates)
+    if (customerMobile && salePartyType === 'DEALER') {
+      const vehicleLabel = `${soldVehicleSummary.make} ${soldVehicleSummary.model}${
+        soldVehicleSummary.registration ? ` (${soldVehicleSummary.registration})` : ''
+      }`;
+      sendDealNotification({
+        channel: 'SMS',
+        eventType: 'SALE',
+        mobile: customerMobile,
+        message: buildSaleMessage({
+          customerName,
+          vehicleLabel,
+          salePrice,
+          pendingBalance: pendingReceivable,
+        }),
+        referenceId: vehicleId,
+      }).catch(() => {});
+    }
+
     return { 
       success: true,
       vehicleInfo: soldVehicleSummary,
       receivableAccount: recAccountSummary,
       salePrice,
+      salePartyType,
       downPayment: totalPaid,
       pendingBalance: pendingReceivable,
       customerName,
@@ -1212,6 +1314,7 @@ export async function payPartnerProfit(formData) {
 
 export async function updateVehicleDocuments(vehicleId, receivedDocsArray) {
   try {
+    await requireAdmin();
     await prisma.vehicle.update({
       where: { id: vehicleId },
       data: {
@@ -1223,6 +1326,23 @@ export async function updateVehicleDocuments(vehicleId, receivedDocsArray) {
   } catch (error) {
     console.error('Failed to update documents:', error);
     return { success: false, error: 'Failed to update documents.' };
+  }
+}
+
+export async function updateVehicleUploadedDocs(vehicleId, uploadedDocsArray) {
+  try {
+    await requireAdmin();
+    await prisma.vehicle.update({
+      where: { id: vehicleId },
+      data: {
+        uploadedDocs: Array.isArray(uploadedDocsArray) ? uploadedDocsArray : [],
+      }
+    });
+    revalidatePath('/inventory');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to update uploaded documents:', error);
+    return { success: false, error: 'Failed to update uploaded documents.' };
   }
 }
 
@@ -1272,6 +1392,23 @@ export async function editVehicleAdvanced(formData) {
       });
       
       if (!existing) throw new Error('Vehicle not found');
+
+      if (registration && existing.status === 'IN_STOCK') {
+        const duplicateInStock = await tx.vehicle.findFirst({
+          where: {
+            id: { not: vehicleId },
+            status: 'IN_STOCK',
+            registration: {
+              equals: registration,
+              mode: 'insensitive',
+            },
+          },
+          select: { id: true },
+        });
+        if (duplicateInStock) {
+          throw new Error('This registration number is already in stock.');
+        }
+      }
 
       let dataToUpdate = { make, model, registration, year };
 

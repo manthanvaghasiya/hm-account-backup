@@ -3,6 +3,10 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { PlusCircle, X, AlertCircle, FolderCheck, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PartyTypeToggle from '@/components/PartyTypeToggle';
+import DocumentUploader from '@/components/DocumentUploader';
+import { generateVehicleAgreement } from '@/actions/agreements';
+import AgreementPreviewModal from './AgreementPreviewModal';
 function getLocalDateString() {
   const d = new Date();
   const year = d.getFullYear();
@@ -28,6 +32,12 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [receivedDocs, setReceivedDocs] = useState([]);
+  const [uploadedDocs, setUploadedDocs] = useState([]);
+  const [purchasePartyType, setPurchasePartyType] = useState('CUSTOMER');
+  const [sellerName, setSellerName] = useState('');
+  const [sellerMobile, setSellerMobile] = useState('');
+  const [previewAgreement, setPreviewAgreement] = useState(null);
+  const [previewVehicleLabel, setPreviewVehicleLabel] = useState('');
 
   useEffect(() => {
     setMounted(true);
@@ -178,6 +188,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     formData.append('firmPaymentsJson', JSON.stringify(firmPaymentsData));
     
     formData.append('receivedDocsJson', JSON.stringify(receivedDocs));
+    formData.append('uploadedDocsJson', JSON.stringify(uploadedDocs));
 
     formData.append('partnerInvestment', (partnerInvestment || '0').replace(/,/g, ''));
 
@@ -213,6 +224,13 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         toast.error(result.error || 'Failed to add vehicle');
       } else {
         toast.success('Vehicle added successfully!');
+        const createdVehicle = result?.vehicle;
+        const shouldAutoPdf =
+          createdVehicle?.id &&
+          createdVehicle.purchasePartyType === 'CUSTOMER' &&
+          !isLegacy;
+        const docsSnapshot = [...receivedDocs];
+
         setIsOpen(false);
         setPurchasePrice('');
         setFirmPayments([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
@@ -223,7 +241,28 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         setPartnerPaid2Amount('');
         setPartnerPayment2Mode('');
         setIsLegacy(false);
+        setPurchasePartyType('CUSTOMER');
+        setSellerName('');
+        setSellerMobile('');
+        setReceivedDocs([]);
+        setUploadedDocs([]);
         e.target.reset();
+
+        if (shouldAutoPdf) {
+          const agrRes = await generateVehicleAgreement({
+            vehicleId: createdVehicle.id,
+            agreementType: 'PURCHASE',
+            checklistDocs: docsSnapshot,
+          });
+          if (agrRes?.success && agrRes.agreement) {
+            setPreviewVehicleLabel(
+              `${createdVehicle.make} ${createdVehicle.model} (${createdVehicle.registration || 'UNREG'})`
+            );
+            setPreviewAgreement(agrRes.agreement);
+          } else if (agrRes?.error) {
+            toast.error(agrRes.error);
+          }
+        }
       }
     } catch (err) {
       setError(err.message || 'An unexpected error occurred');
@@ -286,6 +325,50 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                   className="w-5 h-5 text-amber-600 rounded border-amber-300 focus:ring-amber-500 focus:ring-offset-0 transition-all" 
                 />
                 <label htmlFor="isLegacy" className="m-0 font-bold text-amber-800 cursor-pointer text-xs uppercase tracking-wider">Legacy Stock (Already here)</label>
+              </div>
+
+              <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200 flex flex-col gap-4">
+                <PartyTypeToggle
+                  value={purchasePartyType}
+                  onChange={setPurchasePartyType}
+                  name="purchasePartyType"
+                  label="Purchase From"
+                  customerHint="Aadhaar e-Sign + KYC"
+                  dealerHint="Fast Entry (No OTP)"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500">
+                      {purchasePartyType === 'DEALER' ? 'Dealer / Broker Name' : 'Seller Name'}
+                    </label>
+                    <input
+                      type="text"
+                      name="sellerName"
+                      value={sellerName}
+                      onChange={(e) => setSellerName(e.target.value)}
+                      placeholder={purchasePartyType === 'DEALER' ? 'e.g. Patel Motors' : 'e.g. Sureshbhai'}
+                      className="w-full p-3.5 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 font-semibold transition-all"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500">
+                      {purchasePartyType === 'DEALER' ? 'Dealer Mobile' : 'Seller Mobile'}{' '}
+                      {purchasePartyType === 'CUSTOMER' && !isLegacy && (
+                        <span className="text-indigo-600 text-[10px] lowercase font-medium">(for e-Sign / SMS)</span>
+                      )}
+                    </label>
+                    <input
+                      type="tel"
+                      name="sellerMobile"
+                      value={sellerMobile}
+                      onChange={(e) => setSellerMobile(e.target.value)}
+                      pattern="[0-9]{10}"
+                      maxLength={10}
+                      placeholder="10-digit mobile number"
+                      className="w-full p-3.5 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 font-semibold transition-all"
+                    />
+                  </div>
+                </div>
               </div>
               
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -604,6 +687,22 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                     );
                   })}
                 </div>
+
+                <div className="pt-3 mt-1 border-t border-slate-200/80">
+                  <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider mb-2">
+                    Upload RC Book, Aadhaar, PAN &amp; Vehicle Docs (Cloud Backup)
+                  </div>
+                  <DocumentUploader
+                    documents={uploadedDocs}
+                    onChange={setUploadedDocs}
+                    stage="PURCHASE"
+                    onDocTypeUploaded={(docType) => {
+                      if (REQUIRED_DOCS.includes(docType)) {
+                        setReceivedDocs((prev) => (prev.includes(docType) ? prev : [...prev, docType]));
+                      }
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="sticky bottom-0 bg-white pt-4 mt-2 border-t border-slate-100 shrink-0 -mx-6 -mb-6 p-6">
@@ -621,6 +720,14 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         </div>,
         document.body
       )}
+
+      <AgreementPreviewModal
+        isOpen={Boolean(previewAgreement)}
+        onClose={() => setPreviewAgreement(null)}
+        agreement={previewAgreement}
+        vehicleLabel={previewVehicleLabel}
+        onAgreementUpdated={setPreviewAgreement}
+      />
     </>
   );
 }

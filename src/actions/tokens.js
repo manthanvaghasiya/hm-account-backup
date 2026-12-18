@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/authGuard';
 import { revalidatePath } from 'next/cache';
 import { syncVehicleState } from './syncVehicle';
+import { sendDealNotification, buildBookingTokenMessage } from '@/lib/messaging';
 
 /**
  * Record a new Advance Booking Token
@@ -13,8 +14,18 @@ export async function addToken(formData) {
     await requireAdmin();
 
     const vehicleId = formData.get('vehicleId');
+    const rawPartyType = formData.get('partyType')?.toString().trim().toUpperCase();
+    const partyType = rawPartyType === 'DEALER' ? 'DEALER' : 'CUSTOMER';
     const customerName = formData.get('customerName')?.toString().trim();
     const customerMobile = formData.get('customerMobile')?.toString().trim() || null;
+    let uploadedDocs = [];
+    const uploadedDocsRaw = formData.get('uploadedDocsJson');
+    if (uploadedDocsRaw) {
+      try {
+        const parsedDocs = JSON.parse(uploadedDocsRaw);
+        if (Array.isArray(parsedDocs)) uploadedDocs = parsedDocs;
+      } catch {}
+    }
     const agreedSalePriceStr = formData.get('agreedSalePrice');
     const agreedSalePrice = agreedSalePriceStr ? parseFloat(agreedSalePriceStr.replace(/,/g, '')) : null;
     if (agreedSalePrice !== null && (!Number.isFinite(agreedSalePrice) || agreedSalePrice <= 0)) {
@@ -146,6 +157,7 @@ export async function addToken(formData) {
       const newToken = await tx.vehicleToken.create({
         data: {
           vehicleId,
+          partyType,
           customerName,
           customerMobile,
           amount: totalAmount,
@@ -153,6 +165,7 @@ export async function addToken(formData) {
           date: primaryPayment.date,
           paymentAccountId,
           paymentMode,
+          uploadedDocs,
           status: 'ACTIVE'
         }
       });
@@ -185,6 +198,25 @@ export async function addToken(formData) {
     revalidatePath('/rojmel');
     revalidatePath('/dashboard');
 
+    // Non-blocking SMS confirmation for Dealer tokens (Customer deals trigger after e-Sign / wet-sign to avoid duplicates)
+    if (customerMobile && partyType === 'DEALER') {
+      const vehicleLabel = `${vehicle.make} ${vehicle.model}${
+        vehicle.registration ? ` (${vehicle.registration})` : ''
+      }`;
+      await sendDealNotification({
+        channel: 'SMS',
+        eventType: 'BOOKING_TOKEN',
+        mobile: customerMobile,
+        message: buildBookingTokenMessage({
+          customerName,
+          vehicleLabel,
+          tokenAmount: totalAmount,
+          agreedSalePrice,
+        }),
+        referenceId: token.id,
+      }).catch(() => {});
+    }
+
     return { 
       success: true, 
       token: {
@@ -208,8 +240,18 @@ export async function editToken(formData) {
 
     const tokenId = formData.get('tokenId');
     const vehicleId = formData.get('vehicleId');
+    const rawPartyType = formData.get('partyType')?.toString().trim().toUpperCase();
+    const partyType = rawPartyType === 'DEALER' ? 'DEALER' : 'CUSTOMER';
     const customerName = formData.get('customerName')?.toString().trim();
     const customerMobile = formData.get('customerMobile')?.toString().trim() || null;
+    let uploadedDocs = [];
+    const uploadedDocsRaw = formData.get('uploadedDocsJson');
+    if (uploadedDocsRaw) {
+      try {
+        const parsedDocs = JSON.parse(uploadedDocsRaw);
+        if (Array.isArray(parsedDocs)) uploadedDocs = parsedDocs;
+      } catch {}
+    }
     const agreedSalePriceStr = formData.get('agreedSalePrice');
     const agreedSalePrice = agreedSalePriceStr ? parseFloat(agreedSalePriceStr.replace(/,/g, '')) : null;
     const status = formData.get('status') || 'ACTIVE';

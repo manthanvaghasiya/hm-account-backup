@@ -36,6 +36,8 @@ export default function VehicleDetailsModal({
     mounted,
     receivedDocs,
     toggleDocument,
+    uploadedDocs,
+    handleUploadedDocsChange,
     isEditMode,
     setIsEditMode,
     newPartnershipCount,
@@ -157,6 +159,8 @@ export default function VehicleDetailsModal({
                     car={car}
                     receivedDocs={receivedDocs}
                     toggleDocument={toggleDocument}
+                    uploadedDocs={uploadedDocs}
+                    onUploadedDocsChange={handleUploadedDocsChange}
                     legacyRepairs={calc.legacyRepairs}
                   />
                 </>

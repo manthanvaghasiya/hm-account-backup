@@ -215,9 +215,7 @@ export async function getMonthlyProfitData(year, monthIndex) {
     const netCarProfit = totalGrossProfit - totalPartnerDeductions;
     const netProfit = netCarProfit - totalOfficeExpenseAmount - totalCarExpenseAmount - totalAdvanceAmount;
 
-    const rawOperatingIncome = ledgerIncome?.reduce((sum, inc) => {
-      return sum + calculateCashBasisIncome(inc, allAccounts);
-    }, 0) || 0;
+    const rawOperatingIncome = ledgerIncome?.reduce((sum, inc) => sum + calculateCashBasisIncome(inc, allAccounts), 0) || 0;
     
     const totalLedgerIncome = rawOperatingIncome + Math.max(0, netCarProfit);
 

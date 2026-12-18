@@ -6,6 +6,10 @@ import { sellVehicle } from '@/actions/inventory';
 import toast from 'react-hot-toast';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
 import TransactionReceiptModal from '@/components/TransactionReceiptModal';
+import PartyTypeToggle from '@/components/PartyTypeToggle';
+import DocumentUploader from '@/components/DocumentUploader';
+import { generateVehicleAgreement } from '@/actions/agreements';
+import AgreementPreviewModal from './AgreementPreviewModal';
 
 function getLocalDateString() {
   const d = new Date();
@@ -23,9 +27,14 @@ export default function SellVehicleModal({ inStock, accounts }) {
   
   const [customerName, setCustomerName] = useState('');
   const [customerMobile, setCustomerMobile] = useState('');
+  const [salePartyType, setSalePartyType] = useState('CUSTOMER');
+  const [uploadedDocs, setUploadedDocs] = useState([]);
   const [salePrice, setSalePrice] = useState('');
   const [receiptData, setReceiptData] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [previewAgreement, setPreviewAgreement] = useState(null);
+  const [previewVehicleLabel, setPreviewVehicleLabel] = useState('');
+  const [pendingReceiptAfterAgreement, setPendingReceiptAfterAgreement] = useState(null);
   const handleAmountFormat = (val) => {
     if (!val) return '';
     let lowerVal = val.toString().toLowerCase();
@@ -139,6 +148,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
     }
     
     const formData = new FormData(e.currentTarget);
+    formData.set('salePartyType', salePartyType);
+    formData.set('uploadedDocsJson', JSON.stringify(uploadedDocs));
     
     // Udhari Warning Check
     const receivableAccountId = formData.get('receivableAccountId');
@@ -158,12 +169,15 @@ export default function SellVehicleModal({ inStock, accounts }) {
         setPayments([{ id: Date.now(), mode: '', accountId: '', amount: '', date: getLocalDateString() }]);
         setSalePrice('');
         setAppliedTokenId('');
+        setSalePartyType('CUSTOMER');
+        setUploadedDocs([]);
         e.target.reset();
 
-        // If there was a pending receivable (loan agent or customer), open the confirmation voucher modal
+        // Prepare optional Loan / Udhari receipt modal data
+        let nextReceiptData = null;
         if (res.pendingBalance > 0 && res.receivableAccount) {
           const isLoanAgent = ['DSA_AGENT', 'FINANCIER'].includes(res.receivableAccount.type);
-          setReceiptData({
+          nextReceiptData = {
             accountId: res.receivableAccount.id,
             partyName: res.receivableAccount.name,
             partyType: isLoanAgent ? (res.receivableAccount.type === 'FINANCIER' ? 'Financier' : 'Loan Agent / DSA') : 'Customer Account',
@@ -180,7 +194,28 @@ export default function SellVehicleModal({ inStock, accounts }) {
             description: isLoanAgent
               ? `Auto-Entry: Pending Loan Disbursement from car sale`
               : `Auto-Entry: Pending Receivable from car sale`
+          };
+        }
+
+        if (res.salePartyType === 'CUSTOMER' && res.vehicleInfo?.id) {
+          const agrRes = await generateVehicleAgreement({
+            vehicleId: res.vehicleInfo.id,
+            agreementType: 'SALE',
           });
+          if (agrRes?.success && agrRes.agreement) {
+            setPreviewVehicleLabel(
+              `${res.vehicleInfo.make} ${res.vehicleInfo.model} (${res.vehicleInfo.registration || 'UNREG'})`
+            );
+            setPreviewAgreement(agrRes.agreement);
+            if (nextReceiptData) {
+              setPendingReceiptAfterAgreement(nextReceiptData);
+            }
+          } else if (nextReceiptData) {
+            setReceiptData(nextReceiptData);
+            setShowReceiptModal(true);
+          }
+        } else if (nextReceiptData) {
+          setReceiptData(nextReceiptData);
           setShowReceiptModal(true);
         }
       } else if (res?.error) {
@@ -224,6 +259,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
                   setIsOpen(false);
                   setCustomerName('');
                   setCustomerMobile('');
+                  setSalePartyType('CUSTOMER');
+                  setUploadedDocs([]);
                   setSalePrice('');
                   setAppliedTokenId('');
                   setSelectedVehicleId('');
@@ -302,6 +339,15 @@ export default function SellVehicleModal({ inStock, accounts }) {
                   />
                 </div>
 
+                <PartyTypeToggle
+                  value={salePartyType}
+                  onChange={setSalePartyType}
+                  name="salePartyType"
+                  label="Sold To"
+                  customerHint="Aadhaar e-Sign + KYC"
+                  dealerHint="Fast Entry (No OTP)"
+                />
+
                 {selectedVehicle && selectedVehicle.tokens && selectedVehicle.tokens.filter(t => t.status === 'ACTIVE').length > 0 && (
                   <div className="flex flex-col gap-2 mt-2 pt-4 border-t border-slate-200">
                     <label className="text-[11px] uppercase font-bold text-blue-600 tracking-wider">Apply Booking Token (Optional)</label>
@@ -317,6 +363,9 @@ export default function SellVehicleModal({ inStock, accounts }) {
                             if (token) {
                               setCustomerName(token.customerName || '');
                               setCustomerMobile(token.customerMobile || '');
+                              if (token.partyType) {
+                                setSalePartyType(token.partyType);
+                              }
                               if (token.agreedSalePrice) {
                                 setSalePrice(handleAmountFormat(token.agreedSalePrice));
                               }
@@ -367,8 +416,10 @@ export default function SellVehicleModal({ inStock, accounts }) {
                       <input type="text" name="customerName" required value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Enter Customer Name" className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
                     </div>
                     <div className="flex-1">
-                      <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">Customer Mobile Number <span className="text-red-500">*</span></label>
-                      <input type="text" name="customerMobile" required value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} pattern="[0-9]{10}" title="Please enter a valid 10-digit mobile number" placeholder="Enter Mobile Number" maxLength={10} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
+                      <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">
+                        {salePartyType === 'DEALER' ? 'Dealer Mobile (Optional)' : <>Customer Mobile Number <span className="text-red-500">*</span></>}
+                      </label>
+                      <input type="text" name="customerMobile" required={salePartyType !== 'DEALER'} value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} pattern="[0-9]{10}" title="Please enter a valid 10-digit mobile number" placeholder="Enter Mobile Number" maxLength={10} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
                     </div>
                   </div>
 
@@ -499,6 +550,25 @@ export default function SellVehicleModal({ inStock, accounts }) {
                 </div>
               </div>
 
+              {/* Buyer KYC & Delivery Documents */}
+              <div className="bg-slate-50/50 p-4 md:p-5 rounded-2xl border border-slate-200/80 flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                    Buyer KYC &amp; Delivery Documents
+                  </div>
+                  <span className="text-[10px] font-semibold text-slate-400">
+                    Optional · Saved to Cloud Vault
+                  </span>
+                </div>
+                <DocumentUploader
+                  vehicleId={selectedVehicleId}
+                  documents={uploadedDocs}
+                  onChange={setUploadedDocs}
+                  stage="SALE"
+                  compact={true}
+                />
+              </div>
+
               <div className="pt-4 border-t border-slate-100 flex justify-end gap-3 mt-2 shrink-0 bg-white sticky bottom-0 -mx-6 -mb-6 p-6">
                 {!warningState || warningState === 'UDHARI_ACCEPTED' ? (
                   <>
@@ -572,6 +642,21 @@ export default function SellVehicleModal({ inStock, accounts }) {
           receiptData={receiptData}
         />
       )}
+
+      <AgreementPreviewModal
+        isOpen={Boolean(previewAgreement)}
+        onClose={() => {
+          setPreviewAgreement(null);
+          if (pendingReceiptAfterAgreement) {
+            setReceiptData(pendingReceiptAfterAgreement);
+            setPendingReceiptAfterAgreement(null);
+            setShowReceiptModal(true);
+          }
+        }}
+        agreement={previewAgreement}
+        vehicleLabel={previewVehicleLabel}
+        onAgreementUpdated={setPreviewAgreement}
+      />
     </>
   );
 }

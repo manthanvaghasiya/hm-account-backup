@@ -162,6 +162,12 @@ export default function VehicleEditTokenForm({
         </select>
       </div>
 
+      {(car.agreements || []).some((a) => a.agreementType === 'BOOKING_TOKEN' && !['COMPLETED', 'OFFLINE_SIGNED'].includes(a.status)) && (
+        <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[10px] font-semibold text-amber-800">
+          An unsigned Token Agreement draft exists — saving changes will flag it as Outdated Draft so you can regenerate the PDF with 1 tap.
+        </div>
+      )}
+
       <div className="flex gap-2 mt-2">
         <button
           type="submit"

@@ -8,6 +8,7 @@ import { logout } from '@/actions/auth';
 import GlobalMonthSelector from './GlobalMonthSelector';
 import DownloadDataButton from './DownloadDataButton';
 import ThemeToggle from './ThemeToggle';
+import GlobalQuickSearch from './GlobalQuickSearch';
 import {
   LayoutDashboard,
   Car,
@@ -193,6 +194,8 @@ export default function Sidebar({ session, initialMonth }) {
               );
             })}
 
+            <GlobalQuickSearch mobileCompact={true} />
+
             {/* 'More' Button for Mobile */}
             {allowedNavItems.length > 4 && (() => {
               const isMoreActive = isExpanded || allowedNavItems.slice(4).some(item => pathname === item.path);
@@ -332,6 +335,10 @@ export default function Sidebar({ session, initialMonth }) {
               <Car size={22} className="text-white" />
             </div>
           )}
+        </div>
+
+        <div className="mb-3">
+          <GlobalQuickSearch isExpanded={isExpanded} />
         </div>
 
         <nav className="flex-1 flex flex-col gap-1 overflow-y-auto overflow-x-hidden pb-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">

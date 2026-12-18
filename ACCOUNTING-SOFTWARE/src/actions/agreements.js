@@ -8,6 +8,7 @@ import {
   buildAgreementPdfKey,
   uploadFileToR2,
   getFileBufferFromR2,
+  deleteFileFromR2,
   isSafeDocumentKey,
 } from '@/lib/r2Storage';
 import { createEmbeddedEsignSession } from '@/lib/esign';
@@ -22,8 +23,9 @@ import { headers } from 'next/headers';
 
 function serializeAgreement(a) {
   if (!a) return null;
+  const { vehicle: _rawVehicle, token: _rawToken, ...rest } = a;
   return {
-    ...a,
+    ...rest,
     dealAmount: Number(a.dealAmount || 0),
     signedAt: a.signedAt ? a.signedAt.toISOString() : null,
     createdAt: a.createdAt ? a.createdAt.toISOString() : null,
@@ -330,6 +332,59 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
   }
 }
 
+export async function cancelOfflineSignedAgreement({ agreementId }) {
+  try {
+    await requireAdmin();
+    if (!agreementId) {
+      return { success: false, error: 'Agreement ID is required.' };
+    }
+
+    const existing = await prisma.vehicleAgreement.findUnique({
+      where: { id: agreementId },
+    });
+    if (!existing) {
+      return { success: false, error: 'Agreement not found.' };
+    }
+    if (existing.status !== 'OFFLINE_SIGNED') {
+      return { success: false, error: 'Only offline wet-signed agreements can be cancelled.' };
+    }
+
+    const oldSignedKey = existing.signedPdfKey;
+    const prevTrail =
+      existing.auditTrail && typeof existing.auditTrail === 'object' && !Array.isArray(existing.auditTrail)
+        ? existing.auditTrail
+        : {};
+
+    const reverted = await prisma.vehicleAgreement.update({
+      where: { id: agreementId },
+      data: {
+        signedPdfKey: null,
+        esignProvider: 'LEEGALITY',
+        status: 'DRAFT',
+        signedAt: null,
+        failureReason: null,
+        auditTrail: {
+          ...prevTrail,
+          offlineCancelledAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    if (oldSignedKey && isSafeDocumentKey(oldSignedKey)) {
+      await deleteFileFromR2(oldSignedKey).catch(() => {});
+    }
+
+    revalidatePath('/inventory');
+    return {
+      success: true,
+      agreement: serializeAgreement(reverted),
+    };
+  } catch (error) {
+    console.error('Failed to cancel offline signed agreement:', error);
+    return { success: false, error: 'Failed to cancel offline wet-signed copy.' };
+  }
+}
+
 async function resolveBaseUrl() {
   if (process.env.NEXT_PUBLIC_APP_URL) {
     return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
@@ -416,7 +471,7 @@ export async function getAgreementStatus(agreementId) {
 /**
  * Sends the embedded signing link to the customer's mobile (SMS or WhatsApp) for phone deals.
  */
-export async function sendEsignLinkToCustomer({ agreementId, channel = 'WHATSAPP' }) {
+export async function sendEsignLinkToCustomer({ agreementId, channel = 'WHATSAPP', lang = 'EN' }) {
   try {
     await requireAdmin();
     const agreement = await prisma.vehicleAgreement.findUnique({
@@ -448,6 +503,7 @@ export async function sendEsignLinkToCustomer({ agreementId, channel = 'WHATSAPP
       vehicleLabel,
       agreementType: agreement.agreementType,
       signingUrl,
+      lang,
     });
 
     const dispatchRes = await sendDealNotification({
@@ -472,7 +528,7 @@ export async function sendEsignLinkToCustomer({ agreementId, channel = 'WHATSAPP
 /**
  * Sends a booking/purchase/sale SMS or WhatsApp confirmation for an agreement.
  */
-export async function sendDealConfirmationNotification({ agreementId, channel = 'SMS' }) {
+export async function sendDealConfirmationNotification({ agreementId, channel = 'SMS', lang = 'EN' }) {
   try {
     await requireAdmin();
     const agreement = await prisma.vehicleAgreement.findUnique({
@@ -494,12 +550,14 @@ export async function sendDealConfirmationNotification({ agreementId, channel = 
         vehicleLabel,
         tokenAmount: agreement.token?.amount || agreement.dealAmount,
         agreedSalePrice: agreement.token?.agreedSalePrice,
+        lang,
       });
     } else if (agreement.agreementType === 'PURCHASE') {
       message = buildPurchaseMessage({
         sellerName: agreement.signerName,
         vehicleLabel,
         purchasePrice: agreement.dealAmount,
+        lang,
       });
     } else {
       message = buildSaleMessage({
@@ -507,6 +565,7 @@ export async function sendDealConfirmationNotification({ agreementId, channel = 
         vehicleLabel,
         salePrice: agreement.dealAmount,
         pendingBalance: agreement.vehicle.salePendingBalance,
+        lang,
       });
     }
 

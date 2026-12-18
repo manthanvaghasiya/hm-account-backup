@@ -76,9 +76,10 @@ export default function VehicleSaleInfoCard({
     ? car.agreements.find((a) => a.agreementType === 'SALE') || null
     : null;
   const isSaleSigned = saleAgr && ['COMPLETED', 'OFFLINE_SIGNED'].includes(saleAgr.status);
+  const isSaleDraftOutdated = Boolean(saleAgr && !isSaleSigned && saleAgr.auditTrail?.outdated);
 
-  const handleOpenSaleAgreement = async () => {
-    if (saleAgr) {
+  const handleOpenSaleAgreement = async (forceRegenerate = false) => {
+    if (saleAgr && !forceRegenerate) {
       setPreviewAgreement(saleAgr);
       return;
     }
@@ -88,9 +89,11 @@ export default function VehicleSaleInfoCard({
         vehicleId: car.id,
         agreementType: 'SALE',
         checklistDocs: Array.isArray(car.receivedDocs) ? car.receivedDocs : [],
+        forceRegenerate,
       });
       if (res?.success && res.agreement) {
         setPreviewAgreement(res.agreement);
+        if (forceRegenerate) toast.success('Sale Agreement PDF regenerated');
         router.refresh();
       } else {
         toast.error(res?.error || 'Could not generate Sale Agreement');
@@ -111,11 +114,24 @@ export default function VehicleSaleInfoCard({
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">Vehicle Sold For</span>
               <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${isDealerSale ? 'bg-amber-500/20 text-amber-200 border-amber-400/40' : 'bg-indigo-800 text-indigo-100 border-indigo-600'}`}>
-                {isDealerSale ? 'Dealer' : 'Customer'}
+                {isDealerSale ? 'DEALER' : 'CUSTOMER'}
               </span>
-              {!isDealerSale && (
-                <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${isSaleSigned ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-amber-500/20 text-amber-200 border-amber-400/40'}`}>
-                  {isSaleSigned ? 'Signed' : saleAgr ? saleAgr.status.replace('_', ' ') : 'Pending PDF'}
+              <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${isSaleSigned ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-amber-500/20 text-amber-200 border-amber-400/40'}`}>
+                {saleAgr
+                  ? saleAgr.status === 'COMPLETED'
+                    ? 'Signed'
+                    : saleAgr.status === 'OFFLINE_SIGNED'
+                    ? 'Offline Signed'
+                    : saleAgr.status === 'PENDING_SIGN'
+                    ? 'Pending e-Sign'
+                    : saleAgr.status.replace('_', ' ')
+                  : isDealerSale
+                  ? 'No OTP'
+                  : 'Pending e-Sign'}
+              </span>
+              {isSaleDraftOutdated && (
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-400 text-slate-950">
+                  Outdated Draft
                 </span>
               )}
             </div>
@@ -140,12 +156,22 @@ export default function VehicleSaleInfoCard({
           <button
             type="button"
             disabled={isLoadingAgreement}
-            onClick={handleOpenSaleAgreement}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold transition-colors border border-emerald-500/50 shrink-0 shadow-sm cursor-pointer disabled:opacity-60"
-            title="View or Print Sale Agreement"
+            onClick={() => handleOpenSaleAgreement(isSaleDraftOutdated)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-white rounded-lg text-[11px] font-bold transition-colors border shrink-0 shadow-sm cursor-pointer disabled:opacity-60 ${
+              isSaleDraftOutdated
+                ? 'bg-amber-600 hover:bg-amber-500 border-amber-400/50'
+                : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500/50'
+            }`}
+            title={isSaleDraftOutdated ? 'Sale details changed — click to regenerate Sale Agreement PDF' : 'View or Re-print Sale Agreement'}
           >
             {isLoadingAgreement ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />}
-            <span>View / Print Agreement</span>
+            <span>
+              {isSaleDraftOutdated
+                ? 'Regenerate Agreement PDF'
+                : saleAgr
+                ? 'View / Re-print'
+                : 'Generate Sale PDF'}
+            </span>
           </button>
           <button
             type="button"
@@ -171,6 +197,7 @@ export default function VehicleSaleInfoCard({
           setEditCustomerMobile={setEditCustomerMobile}
           editSalePartyType={editSalePartyType}
           setEditSalePartyType={setEditSalePartyType}
+          hasDraftSaleAgreement={Boolean(saleAgr && !isSaleSigned)}
           isSubmittingSaleEdit={isSubmittingSaleEdit}
           saleEditError={saleEditError}
           handleSaleEditSubmit={handleSaleEditSubmit}

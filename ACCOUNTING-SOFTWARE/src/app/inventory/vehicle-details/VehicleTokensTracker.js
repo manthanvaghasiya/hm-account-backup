@@ -41,8 +41,8 @@ export default function VehicleTokensTracker({
 
   const agreements = Array.isArray(car.agreements) ? car.agreements : [];
 
-  const handleOpenTokenAgreement = async (token, existingAgr) => {
-    if (existingAgr) {
+  const handleOpenTokenAgreement = async (token, existingAgr, forceRegenerate = false) => {
+    if (existingAgr && !forceRegenerate) {
       setPreviewAgreement(existingAgr);
       return;
     }
@@ -52,9 +52,11 @@ export default function VehicleTokensTracker({
         vehicleId: car.id,
         tokenId: token.id,
         agreementType: 'BOOKING_TOKEN',
+        forceRegenerate,
       });
       if (res?.success && res.agreement) {
         setPreviewAgreement(res.agreement);
+        if (forceRegenerate) toast.success('Token Agreement PDF regenerated');
         router.refresh();
       } else {
         toast.error(res?.error || 'Could not generate Token Agreement');
@@ -77,6 +79,7 @@ export default function VehicleTokensTracker({
             agreements.find((a) => a.agreementType === 'BOOKING_TOKEN') ||
             null;
           const isSignedAgr = tokenAgr && ['COMPLETED', 'OFFLINE_SIGNED'].includes(tokenAgr.status);
+          const isOutdatedAgr = Boolean(tokenAgr && !isSignedAgr && tokenAgr.auditTrail?.outdated);
           const isDealerToken = token.partyType === 'DEALER';
 
           return (
@@ -120,7 +123,12 @@ export default function VehicleTokensTracker({
                           </span>
                           {!isDealerToken && (
                             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider border ${isSignedAgr ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                              {isSignedAgr ? 'Signed' : tokenAgr ? tokenAgr.status.replace('_', ' ') : 'Pending e-Sign'}
+                              {tokenAgr ? tokenAgr.status.replace('_', ' ') : 'PENDING e-SIGN'}
+                            </span>
+                          )}
+                          {isOutdatedAgr && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300">
+                              Outdated Draft
                             </span>
                           )}
                         </div>
@@ -144,12 +152,20 @@ export default function VehicleTokensTracker({
                     <button
                       type="button"
                       disabled={loadingTokenId === token.id}
-                      onClick={() => handleOpenTokenAgreement(token, tokenAgr)}
-                      className="py-1.5 px-2.5 text-white bg-slate-900 hover:bg-slate-800 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60"
-                      title="View Receipt PDF or Resume Aadhaar e-Sign"
+                      onClick={() => handleOpenTokenAgreement(token, tokenAgr, isOutdatedAgr)}
+                      className={`py-1.5 px-2.5 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60 ${
+                        isOutdatedAgr ? 'bg-amber-600 hover:bg-amber-700' : 'bg-slate-900 hover:bg-slate-800'
+                      }`}
+                      title={isOutdatedAgr ? 'Token details edited — regenerate Agreement PDF' : 'View Receipt PDF or Resume Aadhaar e-Sign'}
                     >
                       {loadingTokenId === token.id ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />}
-                      <span>{!isDealerToken && !isSignedAgr ? 'PDF / Resume e-Sign' : 'View / Print PDF'}</span>
+                      <span>
+                        {isOutdatedAgr
+                          ? 'Regenerate Agreement PDF'
+                          : !isDealerToken && !isSignedAgr
+                          ? 'PDF / Resume e-Sign'
+                          : 'View / Re-print PDF'}
+                      </span>
                     </button>
 
                   {token.status !== 'APPLIED' && (

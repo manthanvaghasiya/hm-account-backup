@@ -199,3 +199,88 @@ export async function shareDocumentWithFallback({
 
   return { shared: false };
 }
+
+/**
+ * Deletes unsaved temporary uploads under `vehicles/pending/` when a Buy/Sell/Token modal
+ * is dismissed before saving, preventing orphaned files in Cloudflare R2.
+ */
+export function cleanupPendingUploads(docs = []) {
+  if (!Array.isArray(docs) || typeof fetch !== 'function') return;
+  const pendingKeys = docs
+    .map((d) => d?.fileKey)
+    .filter((k) => typeof k === 'string' && k.startsWith('vehicles/pending/'));
+  pendingKeys.forEach((key) => {
+    fetch(`/api/uploads?key=${encodeURIComponent(key)}`, { method: 'DELETE' }).catch(() => {});
+  });
+}
+
+/**
+ * Shares multiple RC/KYC/PDF documents together as a single native File packet on mobile,
+ * falling back to WhatsApp + clipboard link bundle on desktop browsers.
+ */
+export async function shareDocumentPacket({
+  items = [],
+  title = 'Hariram Motors Documents Packet',
+  text = 'Hariram Motors Vehicle Document Packet',
+  recipientMobile = '',
+  onCopiedFallback,
+}) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { shared: false };
+  }
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const normalized = items.map((item, idx) => ({
+    label: item.label || item.fileName || `Document ${idx + 1}`,
+    fileName: item.fileName || `document-${idx + 1}.pdf`,
+    mimeType: item.mimeType || 'application/pdf',
+    absUrl:
+      item.fileUrl && !item.fileUrl.startsWith('http')
+        ? `${origin}${item.fileUrl}`
+        : item.fileUrl || '',
+  }));
+
+  if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare) {
+    try {
+      const fetched = await Promise.all(
+        normalized.map(async (it) => {
+          if (!it.absUrl) return null;
+          const res = await fetch(it.absUrl);
+          if (!res.ok) return null;
+          const blob = await res.blob();
+          return new File([blob], it.fileName, { type: blob.type || it.mimeType });
+        })
+      );
+      const files = fetched.filter(Boolean);
+      if (files.length > 0 && navigator.canShare({ files })) {
+        await navigator.share({ title, text, files });
+        return { shared: true, method: 'native-packet', count: files.length };
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return { shared: false, cancelled: true };
+    }
+  }
+
+  const summaryBody = [
+    text,
+    ...normalized.map((it, i) => `${i + 1}. ${it.label}: ${it.absUrl}`),
+  ].join('\n');
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(summaryBody).catch(() => {});
+    onCopiedFallback?.(normalized.length);
+  }
+
+  const digits = String(recipientMobile || '').replace(/[^\d]/g, '').slice(-10);
+  const waUrl =
+    digits.length === 10
+      ? `https://wa.me/91${digits}?text=${encodeURIComponent(summaryBody)}`
+      : `https://api.whatsapp.com/send?text=${encodeURIComponent(summaryBody)}`;
+
+  if (typeof window !== 'undefined') {
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    return { shared: true, method: 'whatsapp-packet', count: normalized.length };
+  }
+
+  return { shared: false };
+}

@@ -16,6 +16,7 @@ export default function VehicleEditSaleForm({
   setEditCustomerMobile,
   editSalePartyType = 'CUSTOMER',
   setEditSalePartyType,
+  hasDraftSaleAgreement = false,
   isSubmittingSaleEdit,
   saleEditError,
   handleSaleEditSubmit,
@@ -94,6 +95,11 @@ export default function VehicleEditSaleForm({
             />
           </div>
         </div>
+        {hasDraftSaleAgreement && (
+          <div className="p-2.5 bg-amber-500/15 border border-amber-400/40 rounded-lg text-[10px] font-medium text-amber-200">
+            Unsigned Sale Agreement draft exists — saving changes flags it as Outdated so you can regenerate the PDF with 1 tap.
+          </div>
+        )}
         <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"

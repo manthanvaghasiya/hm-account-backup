@@ -6,33 +6,9 @@ import prisma from '@/lib/prisma';
 
 import { requireAdmin } from '@/lib/authGuard';
 
-import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { getDocsBucketName, getR2Client } from '@/lib/r2Storage';
 import { getConfiguredEsignProvider } from '@/lib/esign';
-
-
-
-// Initialize S3 client for Cloudflare R2 backups with complete environment & secure fallback support
-
-const endpoint = process.env.R2_S3_ENDPOINT ||
-
-  process.env.R2_ENDPOINT ||
-
-  (process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : 'https://e8b26c99596c31f389173a28c7f375e9.r2.cloudflarestorage.com');
-
-
-
-const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID || '74ff9e7ca585bb7390919b1b291469fd';
-const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY || '98ef37b77434a3a2eec0d41d588f4d995d3b486cced89cb4a59bea472d4baa90';
-
-const r2Client = new S3Client({
-  region: 'auto',
-  endpoint,
-  credentials: {
-    accessKeyId,
-    secretAccessKey,
-  },
-});
 
 
 
@@ -296,7 +272,7 @@ export async function getSystemHealthData(year, monthIndex) {
 
       bucket: process.env.R2_BUCKET_NAME || 'hariram-motor-backups',
 
-      account: process.env.R2_ACCOUNT_ID || 'e8b26c99596c31f389173a28c7f375e9',
+      account: process.env.R2_ACCOUNT_ID || 'Unconfigured',
 
       totalSnapshots: 0,
 
@@ -336,6 +312,7 @@ export async function getSystemHealthData(year, monthIndex) {
 
     try {
       const bucket = process.env.R2_BUCKET_NAME || 'hariram-motor-backups';
+      const r2Client = getR2Client();
       if (r2Client) {
         const listRes = await r2Client.send(new ListObjectsV2Command({
           Bucket: bucket,
@@ -647,6 +624,73 @@ export async function getSystemHealthData(year, monthIndex) {
         prisma.messageLog.count({ where: { status: 'FAILED' } }),
         prisma.vehicleAgreement.count({ where: { status: 'PENDING_SIGN' } }),
       ]);
+
+      // ───────────────────────────────────────────────
+      // 4c. Digital Agreement & e-Sign Cost / Savings Meter (Informational Only)
+      // ───────────────────────────────────────────────
+      const unitCostInr = Number(process.env.NEXT_PUBLIC_ESIGN_UNIT_COST || 25) || 25;
+      const [
+        monthAgreements,
+        dealerPurchasesMonth,
+        dealerSalesMonth,
+        dealerTokensMonth,
+      ] = await Promise.all([
+        prisma.vehicleAgreement.findMany({
+          where: {
+            createdAt: { gte: startDate, lte: endDate },
+          },
+          select: {
+            id: true,
+            partyType: true,
+            status: true,
+            esignProvider: true,
+          },
+        }),
+        prisma.vehicle.count({
+          where: {
+            purchasePartyType: 'DEALER',
+            purchaseDate: { gte: startDate, lte: endDate },
+          },
+        }),
+        prisma.vehicle.count({
+          where: {
+            status: 'SOLD',
+            salePartyType: 'DEALER',
+            saleDate: { gte: startDate, lte: endDate },
+          },
+        }),
+        prisma.vehicleToken.count({
+          where: {
+            partyType: 'DEALER',
+            date: { gte: startDate, lte: endDate },
+          },
+        }),
+      ]);
+
+      const customerEsignCount = monthAgreements.filter(
+        (a) =>
+          a.partyType === 'CUSTOMER' &&
+          a.esignProvider !== 'OFFLINE' &&
+          ['COMPLETED', 'PENDING_SIGN', 'CUSTOMER_SIGNED'].includes(a.status)
+      ).length;
+      const offlineSignedCount = monthAgreements.filter(
+        (a) => a.status === 'OFFLINE_SIGNED'
+      ).length;
+      const dealerAgreementCount = monthAgreements.filter(
+        (a) => a.partyType === 'DEALER'
+      ).length;
+      const dealerBypassedCount = Math.max(
+        dealerAgreementCount,
+        dealerPurchasesMonth + dealerSalesMonth + dealerTokensMonth
+      );
+      const esignMeter = {
+        unitCostInr,
+        customerEsignCount,
+        estimatedCostInr: customerEsignCount * unitCostInr,
+        dealerBypassedCount,
+        estimatedSavedInr: dealerBypassedCount * unitCostInr,
+        offlineSignedCount,
+      };
 
       // ───────────────────────────────────────────────
 
@@ -1155,6 +1199,7 @@ export async function getSystemHealthData(year, monthIndex) {
           failedMessageLogsCount,
           pendingAgreementsCount,
         },
+        esignMeter,
 
       };
 

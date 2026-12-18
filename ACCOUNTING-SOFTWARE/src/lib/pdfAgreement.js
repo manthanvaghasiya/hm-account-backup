@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import QRCode from 'qrcode';
 
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
@@ -125,6 +126,7 @@ export async function generateAgreementPdfBuffer({
   uploadedDocsCount = 0,
 }) {
   const cfg = AGREEMENT_CONFIG[agreementType] || AGREEMENT_CONFIG.SALE;
+  const safeChecklistDocs = Array.isArray(checklistDocs) ? checklistDocs : [];
 
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
@@ -140,6 +142,16 @@ export async function generateAgreementPdfBuffer({
   const bgLight = rgb(0.97, 0.98, 0.99);
   const greenCol = rgb(0.08, 0.5, 0.24);
   const white = rgb(1, 1, 1);
+
+  // Outer A4 Frame Border
+  page.drawRectangle({
+    x: 18,
+    y: 42,
+    width: A4_WIDTH - 36,
+    height: A4_HEIGHT - 140,
+    borderColor: rgb(0.88, 0.91, 0.95),
+    borderWidth: 0.75,
+  });
 
   // Header Banner
   page.drawRectangle({
@@ -179,7 +191,7 @@ export async function generateAgreementPdfBuffer({
     color: gold,
   });
 
-  const rightHeaderX = A4_WIDTH - MARGIN;
+  const rightHeaderX = A4_WIDTH - MARGIN - 60;
   const dateStr = `Date: ${formatDate(dealDate)}`;
   const dateW = fontBold.widthOfTextAtSize(dateStr, 9.5);
   page.drawText(dateStr, {
@@ -199,6 +211,45 @@ export async function generateAgreementPdfBuffer({
     color: rgb(0.85, 0.92, 0.96),
   });
 
+  // Compact Verification QR Code Stamp (strictly non-PII metadata: no phones/prices/IDs)
+  try {
+    const shortId = sanitizeWinAnsi(agreementId || 'DRAFT').slice(0, 12);
+    const qrReg = sanitizeWinAnsi((vehicle.registration || 'UNREG').toUpperCase());
+    const isoDate = (() => {
+      const parsed = dealDate ? new Date(dealDate) : new Date();
+      return Number.isNaN(parsed.getTime()) ? new Date().toISOString().slice(0, 10) : parsed.toISOString().slice(0, 10);
+    })();
+    const qrPayload = `HM-AGREE | ${shortId} | ${qrReg} | ${agreementType} | ${isoDate}`;
+    const qrPngBuffer = await QRCode.toBuffer(qrPayload, {
+      type: 'png',
+      width: 140,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0D4A68', light: '#FFFFFF' },
+    });
+    const qrImage = await pdfDoc.embedPng(qrPngBuffer);
+    const qrSize = 50;
+    const qrX = A4_WIDTH - MARGIN - qrSize;
+    const qrY = A4_HEIGHT - 72;
+    page.drawRectangle({
+      x: qrX - 2,
+      y: qrY - 2,
+      width: qrSize + 4,
+      height: qrSize + 4,
+      color: white,
+      borderColor: gold,
+      borderWidth: 0.9,
+    });
+    page.drawImage(qrImage, {
+      x: qrX,
+      y: qrY,
+      width: qrSize,
+      height: qrSize,
+    });
+  } catch {
+    // Non-fatal fallback if QR rendering fails
+  }
+
   // Document Title Strip
   let cursorY = A4_HEIGHT - 122;
   const titleW = fontBold.widthOfTextAtSize(cfg.title, 15);
@@ -217,6 +268,12 @@ export async function generateAgreementPdfBuffer({
     size: 9.5,
     font: fontRegular,
     color: slateMuted,
+  });
+  page.drawLine({
+    start: { x: MARGIN + 80, y: cursorY - 7 },
+    end: { x: A4_WIDTH - MARGIN - 80, y: cursorY - 7 },
+    thickness: 1.2,
+    color: gold,
   });
 
   // Section 1: Two-Column Party & Vehicle Box
@@ -380,6 +437,14 @@ export async function generateAgreementPdfBuffer({
   const finColW = (A4_WIDTH - MARGIN * 2 - 24) / 3;
   finCols.forEach((fc, idx) => {
     const fx = MARGIN + 12 + idx * finColW;
+    if (idx > 0) {
+      page.drawLine({
+        start: { x: fx - 8, y: cursorY - 26 },
+        end: { x: fx - 8, y: cursorY - finBoxH + 8 },
+        thickness: 0.6,
+        color: borderCol,
+      });
+    }
     page.drawText(sanitizeWinAnsi(fc.label), {
       x: fx,
       y: cursorY - 36,
@@ -396,9 +461,9 @@ export async function generateAgreementPdfBuffer({
     });
   });
 
-  // Section 3: Document Handover Checklist
-  cursorY -= finBoxH + 18;
-  const docBoxH = 74;
+  // Section 3: Two-Column Document Handover Checklist
+  cursorY -= finBoxH + 16;
+  const docBoxH = 92;
   page.drawRectangle({
     x: MARGIN,
     y: cursorY - docBoxH,
@@ -408,36 +473,53 @@ export async function generateAgreementPdfBuffer({
     borderColor: borderCol,
     borderWidth: 1,
   });
+  page.drawRectangle({
+    x: MARGIN,
+    y: cursorY - 24,
+    width: A4_WIDTH - MARGIN * 2,
+    height: 24,
+    color: bgLight,
+    borderColor: borderCol,
+    borderWidth: 0.6,
+  });
   page.drawText(
-    `DOCUMENT HANDOVER CHECKLIST (${checklistDocs.length}/${ALL_DOCS.length} Checked | ${uploadedDocsCount} Cloud Files Attached)`,
+    `DOCUMENT HANDOVER CHECKLIST (TAKEN / GIVEN · ${safeChecklistDocs.length}/${ALL_DOCS.length} Checked | ${uploadedDocsCount} Cloud Files)`,
     {
       x: MARGIN + 12,
-      y: cursorY - 17,
-      size: 8.5,
+      y: cursorY - 15,
+      size: 8.2,
       font: fontBold,
       color: teal,
     }
   );
 
-  const normalizedChecked = new Set(checklistDocs.map((d) => String(d).toLowerCase()));
+  const normalizedChecked = new Set(safeChecklistDocs.map((d) => String(d).toLowerCase()));
+  const docColW = (A4_WIDTH - MARGIN * 2 - 24) / 2;
+  page.drawLine({
+    start: { x: MARGIN + 12 + docColW - 6, y: cursorY - 28 },
+    end: { x: MARGIN + 12 + docColW - 6, y: cursorY - docBoxH + 6 },
+    thickness: 0.5,
+    color: borderCol,
+  });
+
   ALL_DOCS.forEach((docName, idx) => {
-    const row = Math.floor(idx / 4);
-    const col = idx % 4;
-    const dx = MARGIN + 12 + col * 126;
-    const dy = cursorY - 38 - row * 20;
+    const col = idx < 4 ? 0 : 1;
+    const row = idx < 4 ? idx : idx - 4;
+    const dx = MARGIN + 14 + col * docColW;
+    const dy = cursorY - 38 - row * 15;
     const isChecked = normalizedChecked.has(docName.toLowerCase());
 
-    page.drawText(isChecked ? `[YES] ${docName}` : `[  ] ${docName}`, {
+    page.drawText(isChecked ? `[YES] ${docName} - Received/Verified` : `[  ] ${docName} - Pending`, {
       x: dx,
       y: dy,
-      size: 8.8,
+      size: 8.5,
       font: isChecked ? fontBold : fontRegular,
       color: isChecked ? greenCol : slateMuted,
     });
   });
 
   // Section 4: Legal Terms & Declarations
-  cursorY -= docBoxH + 22;
+  cursorY -= docBoxH + 18;
   page.drawText('TERMS, DECLARATIONS & ACKNOWLEDGEMENT', {
     x: MARGIN,
     y: cursorY,
@@ -532,6 +614,15 @@ export async function generateAgreementPdfBuffer({
   });
 
   // Bottom Footer Strip
+  const generatedIst = new Date().toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const shortRef = sanitizeWinAnsi(agreementId || 'DRAFT').slice(0, 14);
   page.drawRectangle({
     x: 0,
     y: 0,
@@ -540,11 +631,11 @@ export async function generateAgreementPdfBuffer({
     color: navy,
   });
   page.drawText(
-    'Generated by Hariram Motors Digital Deal Desk | System-Verified PDF Agreement',
+    sanitizeWinAnsi(`Hariram Motors Deal Desk | Ref: ${shortRef} | Generated: ${generatedIst} IST | System-Verified`),
     {
       x: MARGIN,
       y: 12,
-      size: 8,
+      size: 7.8,
       font: fontRegular,
       color: rgb(0.85, 0.92, 0.96),
     }

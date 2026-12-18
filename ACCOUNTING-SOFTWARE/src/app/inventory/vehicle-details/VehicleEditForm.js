@@ -172,6 +172,15 @@ export default function VehicleEditForm({
         </div>
       )}
 
+      {(car.agreements || []).some((a) => a.agreementType === 'PURCHASE' && !['COMPLETED', 'OFFLINE_SIGNED'].includes(a.status)) && (
+        <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg flex gap-2 items-start text-amber-800">
+          <AlertCircle size={14} className="mt-0.5 shrink-0" />
+          <p className="text-[10px] m-0 font-medium leading-tight">
+            <strong>Draft Agreement Guard:</strong> An unsigned Purchase Agreement draft exists. Saving edits will mark it as <em>Outdated Draft</em> so you can regenerate the PDF with 1 tap (signed PDFs stay untouched).
+          </p>
+        </div>
+      )}
+
       <div className="flex gap-3 mt-4">
         <button type="submit" disabled={isSubmitting} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition-colors">
           {isSubmitting ? 'Saving...' : 'Save Changes'}

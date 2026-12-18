@@ -6,8 +6,11 @@
 
 'use client';
 
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
+import { History, ArrowLeft, Eye } from 'lucide-react';
+import { getVehicleCyclesByRegistration } from '@/actions/inventory';
 import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
 import { computeVehicleCalculations } from './vehicle-details/vehicleModalUtils';
@@ -29,8 +32,31 @@ export default function VehicleDetailsModal({
   onReceiveToken
 }) {
   const router = useRouter();
-  const state = useVehicleModalState({ car, accounts, onClose });
-  const calc = computeVehicleCalculations(car);
+  const [previousCycles, setPreviousCycles] = useState([]);
+  const [inspectingCycle, setInspectingCycle] = useState(null);
+  const cyclesRef = useRef(null);
+  const activeCar = inspectingCycle || car;
+  const isReadOnlyCycle = Boolean(inspectingCycle);
+
+  useEffect(() => {
+    setInspectingCycle(null);
+    if (!isOpen || !car?.id || !car?.registration) {
+      setPreviousCycles([]);
+      return;
+    }
+    let cancelled = false;
+    getVehicleCyclesByRegistration(car.registration, car.id).then((res) => {
+      if (!cancelled && res?.success) {
+        setPreviousCycles(res.cycles || []);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, car?.id, car?.registration]);
+
+  const state = useVehicleModalState({ car: activeCar, accounts, onClose });
+  const calc = computeVehicleCalculations(activeCar);
 
   const {
     mounted,
@@ -95,11 +121,13 @@ export default function VehicleDetailsModal({
             onClick={(e) => e.stopPropagation()}
           >
             <VehicleModalHeader
-              car={car}
-              isEditMode={isEditMode}
-              setIsEditMode={setIsEditMode}
-              isDeleteMode={isDeleteMode}
-              setIsDeleteMode={setIsDeleteMode}
+              car={activeCar}
+              previousCyclesCount={previousCycles.length}
+              onJumpToCycles={() => cyclesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
+              isEditMode={isReadOnlyCycle ? false : isEditMode}
+              setIsEditMode={isReadOnlyCycle ? () => {} : setIsEditMode}
+              isDeleteMode={isReadOnlyCycle ? false : isDeleteMode}
+              setIsDeleteMode={isReadOnlyCycle ? () => {} : setIsDeleteMode}
               deleteConfirmText={deleteConfirmText}
               setDeleteConfirmText={setDeleteConfirmText}
               deleteError={deleteError}
@@ -109,10 +137,66 @@ export default function VehicleDetailsModal({
               onClose={onClose}
             />
 
+            {isReadOnlyCycle && (
+              <div className="px-6 py-2.5 bg-indigo-50 border-b border-indigo-200 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-xs font-bold text-indigo-900">
+                  Viewing Historical Cycle (Read-Only)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setInspectingCycle(null)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <ArrowLeft size={12} /> Back to Current
+                </button>
+              </div>
+            )}
+
+            {!isReadOnlyCycle && previousCycles.length > 0 && !isEditMode && (
+              <div ref={cyclesRef} className="px-6 py-3 bg-slate-100/90 border-b border-slate-200 shrink-0">
+                <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-600 mb-2">
+                  <History size={12} className="text-indigo-600" />
+                  <span>Previous Cycles ({previousCycles.length})</span>
+                </div>
+                <div className="flex flex-col gap-1.5 max-h-28 overflow-y-auto">
+                  {previousCycles.map((cyc) => (
+                    <div
+                      key={cyc.id}
+                      className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0 truncate">
+                        <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded mr-1.5 ${
+                          cyc.status === 'SOLD' ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'
+                        }`}>
+                          {cyc.status}
+                        </span>
+                        <span className="font-bold text-slate-800">
+                          Buy ₹{Number(cyc.purchasePrice || 0).toLocaleString('en-IN')}
+                        </span>
+                        {cyc.salePrice ? (
+                          <span className="text-slate-500"> · Sale ₹{Number(cyc.salePrice).toLocaleString('en-IN')}</span>
+                        ) : null}
+                        <span className="text-[10px] text-slate-400 ml-1">
+                          ({cyc.purchaseDate ? new Date(cyc.purchaseDate).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }) : '-'})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setInspectingCycle(cyc)}
+                        className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        <Eye size={10} /> View
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              {isEditMode ? (
+              {isEditMode && !isReadOnlyCycle ? (
                 <VehicleEditForm
-                  car={car}
+                  car={activeCar}
                   accounts={accounts}
                   isSubmitting={isSubmitting}
                   editError={editError}
@@ -124,9 +208,9 @@ export default function VehicleDetailsModal({
                 />
               ) : (
                 <>
-                  {car.status === 'SOLD' && (
+                  {activeCar.status === 'SOLD' && (
                     <VehicleSaleInfoCard
-                      car={car}
+                      car={activeCar}
                       accounts={accounts}
                       calc={calc}
                       saleState={saleState}
@@ -135,20 +219,20 @@ export default function VehicleDetailsModal({
                   )}
 
                   <VehicleFinancialsCard
-                    car={car}
+                    car={activeCar}
                     accounts={accounts}
                     calc={calc}
                     partnerState={partnerState}
                   />
 
                   <VehiclePartnerDetails
-                    car={car}
+                    car={activeCar}
                     accounts={accounts}
                     partnerState={partnerState}
                   />
 
                   <VehicleTokensTracker
-                    car={car}
+                    car={activeCar}
                     accounts={accounts}
                     inStock={inStock}
                     tokensState={tokensState}
@@ -156,11 +240,11 @@ export default function VehicleDetailsModal({
                   />
 
                   <VehicleRepairsAndDocs
-                    car={car}
+                    car={activeCar}
                     receivedDocs={receivedDocs}
-                    toggleDocument={toggleDocument}
+                    toggleDocument={isReadOnlyCycle ? () => {} : toggleDocument}
                     uploadedDocs={uploadedDocs}
-                    onUploadedDocsChange={handleUploadedDocsChange}
+                    onUploadedDocsChange={isReadOnlyCycle ? () => {} : handleUploadedDocsChange}
                     legacyRepairs={calc.legacyRepairs}
                   />
                 </>

@@ -33,6 +33,7 @@ export default function TransactionReceiptModal({
   const [isSavingPhone, setIsSavingPhone] = useState(false);
   const [phoneSaved, setPhoneSaved] = useState(false);
   const [isDispatching, setIsDispatching] = useState(false);
+  const [msgLang, setMsgLang] = useState('EN'); // 'EN' | 'GU'
 
   useEffect(() => {
     setMounted(true);
@@ -86,7 +87,65 @@ export default function TransactionReceiptModal({
 
   let messageLines;
 
-  if (isLoanBooking) {
+  if (msgLang === 'GU') {
+    if (isLoanBooking) {
+      messageLines = [
+        '🚗 *હરિરામ મોટર્સ - કાર લોન ફાઇલ કન્ફર્મેશન* 🚗',
+        '━━━━━━━━━━━━━━━━━━━━',
+        `👤 *લોન એજન્ટ (DSA)*: ${partyName}`,
+        `🚘 *વાહન*: ${vehicleInfo || 'કાર'}`,
+        `👤 *ગ્રાહક*: ${customerName || 'N/A'}${customerMobile ? ` (${customerMobile})` : ''}`,
+        `📅 *તારીખ*: ${formattedDate}`,
+        `💰 *ગાડીની કિંમત*: ₹${formattedSalePrice}`,
+        `💵 *ડાઉન પેમેન્ટ મળેલ*: ₹${formattedDownPayment}`,
+        `🏦 *બાકી લોન રકમ*: ₹${formattedAmount}`,
+        '━━━━━━━━━━━━━━━━━━━━',
+        `વાહનના વેચાણની નોંધ થઈ ગઈ છે અને ₹${formattedAmount} ની બાકી લોન રકમ તમારા ખાતામાં નોંધવામાં આવી છે.`,
+        `મહેરબાની કરીને લોન ડિસબર્સમેન્ટ ઝડપથી કરાવી આપવા વિનંતી.`,
+        'આભાર!',
+        '*- હરિરામ મોટર્સ, સુરત*',
+      ];
+    } else {
+      const transactionTitleGu = isIncoming
+        ? 'પેમેન્ટ મળેલ છે (જમા)'
+        : 'પેમેન્ટ / એડવાન્સ આપેલ છે (ઉધાર)';
+      const modeTextGu =
+        transactionMode === 'BANK'
+          ? paymentAccountName
+            ? `બેંક (${paymentAccountName})`
+            : 'બેંક ટ્રાન્સફર / UPI'
+          : 'રોકડ (Cash)';
+
+      messageLines = [
+        '🚗 *હરિરામ મોટર્સ - પેમેન્ટ રસીદ* 🚗',
+        '━━━━━━━━━━━━━━━━━━━━',
+        `👤 *પાર્ટી*: ${partyName}${partyType ? ` (${partyType})` : ''}`,
+        `📅 *તારીખ*: ${formattedDate}`,
+        `📝 *વિગત*: ${transactionTitleGu}`,
+        `💰 *રકમ*: ₹${formattedAmount}`,
+        `💳 *ચુકવણી મોડ*: ${modeTextGu}`,
+      ];
+
+      if (vehicleInfo) {
+        messageLines.push(`🚘 *વાહન*: ${vehicleInfo}`);
+      }
+
+      if (currentBalance !== null && currentBalance !== undefined) {
+        const balNum = Number(currentBalance);
+        const balFormatted = Math.abs(balNum).toLocaleString('en-IN');
+        const balStatusGu = balNum > 0 ? 'લેવાના બાકી' : balNum < 0 ? 'દેવાના બાકી' : 'હિસાબ ક્લિયર';
+        messageLines.push(`📊 *નવું બેલેન્સ*: ₹${balFormatted} [${balStatusGu}]`);
+      }
+
+      if (description && description.trim()) {
+        messageLines.push(`ℹ️ *નોંધ*: ${description.trim()}`);
+      }
+
+      messageLines.push('━━━━━━━━━━━━━━━━━━━━');
+      messageLines.push('તમારો વ્યવહાર સફળતાપૂર્વક નોંધાઈ ગયો છે. આભાર!');
+      messageLines.push('*- હરિરામ મોટર્સ, સુરત*');
+    }
+  } else if (isLoanBooking) {
     // Dedicated Car Loan Booking Voucher for DSA / Loan Agent
     messageLines = [
       '🚗 *HARIRAM MOTORS - CAR LOAN FILE CONFIRMATION* 🚗',
@@ -417,18 +476,40 @@ export default function TransactionReceiptModal({
 
           {/* Live Message Text Preview */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 SMS / WhatsApp Preview
               </span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="text-[11px] font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded transition-colors"
-              >
-                {copied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
-                {copied ? 'Copied!' : 'Copy Text'}
-              </button>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setMsgLang('EN')}
+                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                      msgLang === 'EN' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMsgLang('GU')}
+                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                      msgLang === 'GU' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    ગુજરાતી
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="text-[11px] font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded transition-colors"
+                >
+                  {copied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                  {copied ? 'Copied!' : 'Copy Text'}
+                </button>
+              </div>
             </div>
             
             <div className="bg-slate-900 text-slate-100 p-3.5 rounded-xl font-mono text-xs leading-relaxed whitespace-pre-wrap select-all shadow-inner border border-slate-800 max-h-44 overflow-y-auto">

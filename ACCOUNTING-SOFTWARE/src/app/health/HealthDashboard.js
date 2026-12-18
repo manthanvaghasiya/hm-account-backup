@@ -548,6 +548,70 @@ export default function HealthDashboard() {
         </div>
       )}
 
+      {/* ── Digital Agreement & e-Sign Cost / Savings Meter (Informational Only) ── */}
+      {data?.esignMeter && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 md:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Coins size={18} className="text-indigo-600" />
+                Digital Agreement &amp; e-Sign Meter (This Month)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Informational tracker only (no auto-expense posted to Rojmel) · Est. @ ₹{data.esignMeter.unitCostInr}/sign
+              </p>
+            </div>
+            <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 self-start sm:self-center">
+              Net Est. Saved: ₹{Number(data.esignMeter.estimatedSavedInr || 0).toLocaleString('en-IN')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200/70">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 mb-1">
+                Customer e-Signs (Est. @ ₹{data.esignMeter.unitCostInr}/sign)
+              </div>
+              <div className="text-xl font-black text-indigo-950">
+                {data.esignMeter.customerEsignCount}{' '}
+                <span className="text-sm font-bold text-indigo-700">
+                  (Est. ₹{Number(data.esignMeter.estimatedCostInr || 0).toLocaleString('en-IN')})
+                </span>
+              </div>
+              <div className="text-[11px] text-indigo-700/80 mt-0.5">
+                Completed + pending OTP sessions
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1">
+                Dealer Deals Bypassed (Est. Saved)
+              </div>
+              <div className="text-xl font-black text-emerald-950">
+                {data.esignMeter.dealerBypassedCount}{' '}
+                <span className="text-sm font-bold text-emerald-700">
+                  (Saved ₹{Number(data.esignMeter.estimatedSavedInr || 0).toLocaleString('en-IN')})
+                </span>
+              </div>
+              <div className="text-[11px] text-emerald-700/80 mt-0.5">
+                Fast Dealer mode skips ₹{data.esignMeter.unitCostInr} OTP fee
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                Offline Wet-Signed Fallback
+              </div>
+              <div className="text-xl font-black text-slate-900">
+                {data.esignMeter.offlineSignedCount}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Scanned wet-signed copies archived in R2
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Month System Operations & Bill Generation ── */}
 
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 md:p-6">

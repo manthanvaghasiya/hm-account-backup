@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { PlusCircle, Trash2, HandCoins, X, ChevronDown, Check } from 'lucide-react';
+import { PlusCircle, Trash2, HandCoins, X, Check, ArrowRight, ArrowLeft, FileText, Fingerprint, CheckCircle2, RefreshCw } from 'lucide-react';
 import { sellVehicle } from '@/actions/inventory';
 import toast from 'react-hot-toast';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
@@ -27,6 +27,15 @@ export default function SellVehicleModal({ inStock, accounts }) {
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   
+  const [currentStep, setCurrentStep] = useState(1); // 1: Deal & Amount, 2: Docs & List, 3: PDF & e-Sign
+  const [saleDate, setSaleDate] = useState(getLocalDateString());
+  const [receivableAccountId, setReceivableAccountId] = useState('');
+  const [receivablePaymentMode, setReceivablePaymentMode] = useState('');
+  const [savedSaleInfo, setSavedSaleInfo] = useState(null);
+  const [agreementModalOpen, setAgreementModalOpen] = useState(false);
+  const [isRetryingAgreement, setIsRetryingAgreement] = useState(false);
+  const formBodyRef = useRef(null);
+
   const [customerName, setCustomerName] = useState('');
   const [customerMobile, setCustomerMobile] = useState('');
   const [salePartyType, setSalePartyType] = useState('CUSTOMER');
@@ -135,45 +144,178 @@ export default function SellVehicleModal({ inStock, accounts }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const parseNumericAmount = (val) => parseFloat((val || '').toString().replace(/,/g, '')) || 0;
+
+  const appliedTokenObj =
+    appliedTokenId && selectedVehicle?.tokens
+      ? selectedVehicle.tokens.find((t) => t.id === appliedTokenId)
+      : null;
+  const totalPaymentsAmount = payments.reduce((sum, p) => sum + parseNumericAmount(p.amount), 0);
+  const totalReceivedAmount = totalPaymentsAmount + (appliedTokenObj ? Number(appliedTokenObj.amount) : 0);
+
+  const resetAllState = () => {
+    setCurrentStep(1);
+    setCustomerName('');
+    setCustomerMobile('');
+    setSalePartyType('CUSTOMER');
+    setUploadedDocs([]);
+    setSalePrice('');
+    setSaleDate(getLocalDateString());
+    setReceivableAccountId('');
+    setReceivablePaymentMode('');
+    setAppliedTokenId('');
+    setSelectedVehicleId('');
+    setVehicleNeedingTokenConfirm(null);
+    setPayments([{ id: Date.now(), mode: '', accountId: '', amount: '', date: getLocalDateString() }]);
+    setWarningState(null);
+    setSavedSaleInfo(null);
+    setAgreementModalOpen(false);
+    setPreviewAgreement(null);
+    setPreviewVehicleLabel('');
+  };
+
+  const validateStep1 = () => {
+    if (!selectedVehicleId) {
+      toast.error('Please select a vehicle to sell.');
+      return false;
+    }
+    const priceNum = parseNumericAmount(salePrice);
+    if (priceNum <= 0) {
+      toast.error('Please enter a valid Sale Price.');
+      return false;
+    }
+    if (!saleDate) {
+      toast.error('Please select a Sale Date.');
+      return false;
+    }
+    if (!customerName.trim()) {
+      toast.error(salePartyType === 'DEALER' ? 'Please enter the Dealer Name.' : 'Please enter the Customer Name.');
+      return false;
+    }
+    const cleanMobile = customerMobile.trim();
+    if (salePartyType !== 'DEALER' && !/^[0-9]{10}$/.test(cleanMobile)) {
+      toast.error('Please enter a valid 10-digit Customer Mobile Number.');
+      return false;
+    }
+    if (salePartyType === 'DEALER' && cleanMobile && !/^[0-9]{10}$/.test(cleanMobile)) {
+      toast.error('Please enter a valid 10-digit Dealer Mobile Number (or leave blank).');
+      return false;
+    }
+    if (overpaidAmount > 0) {
+      toast.error('Total payments (including token) cannot exceed the Sale Price.');
+      return false;
+    }
+    for (let i = 0; i < payments.length; i++) {
+      const p = payments[i];
+      const amt = parseNumericAmount(p.amount);
+      if (amt > 0 && (!p.mode || !p.accountId)) {
+        toast.error(`Please select Mode and Account for Payment ${i + 1}.`);
+        return false;
+      }
+    }
+    if (pendingBalance > 0 && receivableAccountId && !receivablePaymentMode) {
+      toast.error('Please select Cash/Bank mode for the selected Loan Agent / Financier.');
+      return false;
+    }
+    return true;
+  };
+
+  const goToStep = (step) => {
+    setCurrentStep(step);
+    setWarningState(null);
+    if (formBodyRef.current) {
+      formBodyRef.current.scrollTop = 0;
+    }
+  };
+
+  const handleNextToDocs = () => {
+    if (!validateStep1()) return;
+    goToStep(2);
+  };
+
+  const handleFinishSale = () => {
+    const queuedReceipt = pendingReceiptAfterAgreement;
+    setPendingReceiptAfterAgreement(null);
+    setIsOpen(false);
+    resetAllState();
+    if (queuedReceipt) {
+      setReceiptData(queuedReceipt);
+      setShowReceiptModal(true);
+    }
+  };
+
+  const handleRetryAgreement = async () => {
+    if (!savedSaleInfo?.vehicleInfo?.id || isRetryingAgreement) return;
+    setIsRetryingAgreement(true);
+    try {
+      const agrRes = await generateVehicleAgreement({
+        vehicleId: savedSaleInfo.vehicleInfo.id,
+        agreementType: 'SALE',
+      });
+      if (agrRes?.success && agrRes.agreement) {
+        setPreviewAgreement(agrRes.agreement);
+        setAgreementModalOpen(true);
+      } else {
+        toast.error(agrRes?.error || 'Could not generate agreement PDF.');
+      }
+    } finally {
+      setIsRetryingAgreement(false);
+    }
+  };
+
+  const handleSubmit = async (e, bypassUdhariWarning = false) => {
+    if (e?.preventDefault) e.preventDefault();
     if (isSubmittingRef.current) return;
 
-    if (!selectedVehicleId) {
-      toast.error("Please select a vehicle to sell.");
+    if (currentStep === 1) {
+      handleNextToDocs();
       return;
     }
 
-    if (overpaidAmount > 0) {
-      toast.error("Total payments (including token) cannot exceed the Sale Price.");
+    if (currentStep === 3) {
+      handleFinishSale();
       return;
     }
-    
-    const formData = new FormData(e.currentTarget);
-    formData.set('salePartyType', salePartyType);
-    formData.set('uploadedDocsJson', JSON.stringify(uploadedDocs));
-    
+
+    if (!validateStep1()) {
+      goToStep(1);
+      return;
+    }
+
     // Udhari Warning Check
-    const receivableAccountId = formData.get('receivableAccountId');
-    if (pendingBalance > 0 && !receivableAccountId && warningState !== 'UDHARI_ACCEPTED') {
+    if (pendingBalance > 0 && !receivableAccountId && !bypassUdhariWarning && warningState !== 'UDHARI_ACCEPTED') {
       setWarningState('UDHARI');
       return;
     }
-    
+
+    // Build FormData explicitly from React state so Step 1 fields are never lost
+    const formData = new FormData();
+    formData.set('vehicleId', selectedVehicleId);
+    formData.set('salePrice', salePrice);
+    formData.set('saleDate', saleDate);
+    formData.set('salePartyType', salePartyType);
+    formData.set('customerName', customerName.trim());
+    formData.set('customerMobile', customerMobile.trim());
+    formData.set('uploadedDocsJson', JSON.stringify(uploadedDocs));
+    if (appliedTokenId) formData.set('appliedTokenId', appliedTokenId);
+    if (pendingBalance > 0 && receivableAccountId) {
+      formData.set('receivableAccountId', receivableAccountId);
+      if (receivablePaymentMode) formData.set('receivablePaymentMode', receivablePaymentMode);
+    }
+    payments.forEach((p) => {
+      formData.append('paymentDates', p.date || getLocalDateString());
+      formData.append('paymentModes', p.mode || '');
+      formData.append('paymentAccountIds', p.accountId || '');
+      formData.append('paymentAmounts', p.amount || '0');
+    });
+
     isSubmittingRef.current = true;
     setIsSubmitting(true);
 
     try {
       const res = await sellVehicle(formData);
       if (res?.success) {
-        toast.success("Vehicle sold successfully!");
-        setIsOpen(false);
-        setPayments([{ id: Date.now(), mode: '', accountId: '', amount: '', date: getLocalDateString() }]);
-        setSalePrice('');
-        setAppliedTokenId('');
-        setSalePartyType('CUSTOMER');
-        setUploadedDocs([]);
-        e.target.reset();
+        toast.success('Vehicle sold successfully!');
 
         // Prepare optional Loan / Udhari receipt modal data
         let nextReceiptData = null;
@@ -200,25 +342,37 @@ export default function SellVehicleModal({ inStock, accounts }) {
         }
 
         if (res.salePartyType === 'CUSTOMER' && res.vehicleInfo?.id) {
+          const label = `${res.vehicleInfo.make} ${res.vehicleInfo.model} (${res.vehicleInfo.registration || 'UNREG'})`;
+          setSavedSaleInfo({
+            vehicleInfo: res.vehicleInfo,
+            customerName: res.customerName,
+            customerMobile: res.customerMobile,
+            salePrice: res.salePrice,
+            pendingBalance: res.pendingBalance || 0,
+            docsCount: uploadedDocs.length,
+          });
+          setPreviewVehicleLabel(label);
+          setPendingReceiptAfterAgreement(nextReceiptData);
+          setWarningState(null);
+          goToStep(3);
+
           const agrRes = await generateVehicleAgreement({
             vehicleId: res.vehicleInfo.id,
             agreementType: 'SALE',
           });
           if (agrRes?.success && agrRes.agreement) {
-            setPreviewVehicleLabel(
-              `${res.vehicleInfo.make} ${res.vehicleInfo.model} (${res.vehicleInfo.registration || 'UNREG'})`
-            );
             setPreviewAgreement(agrRes.agreement);
-            if (nextReceiptData) {
-              setPendingReceiptAfterAgreement(nextReceiptData);
-            }
-          } else if (nextReceiptData) {
+            setAgreementModalOpen(true);
+          } else {
+            toast.error(agrRes?.error || 'Sale saved, but PDF generation failed. You can retry on Step 3.');
+          }
+        } else {
+          setIsOpen(false);
+          resetAllState();
+          if (nextReceiptData) {
             setReceiptData(nextReceiptData);
             setShowReceiptModal(true);
           }
-        } else if (nextReceiptData) {
-          setReceiptData(nextReceiptData);
-          setShowReceiptModal(true);
         }
       } else if (res?.error) {
         toast.error(res.error);
@@ -230,16 +384,13 @@ export default function SellVehicleModal({ inStock, accounts }) {
   };
 
   const handleDiscardClose = () => {
+    if (currentStep === 3) {
+      handleFinishSale();
+      return;
+    }
     cleanupPendingUploads(uploadedDocs);
     setIsOpen(false);
-    setCustomerName('');
-    setCustomerMobile('');
-    setSalePartyType('CUSTOMER');
-    setUploadedDocs([]);
-    setSalePrice('');
-    setAppliedTokenId('');
-    setSelectedVehicleId('');
-    setVehicleNeedingTokenConfirm(null);
+    resetAllState();
   };
 
   return (
@@ -281,6 +432,11 @@ export default function SellVehicleModal({ inStock, accounts }) {
               partyType={salePartyType}
               hasDealInfo={Boolean(selectedVehicleId && salePrice && customerName)}
               hasDocs={uploadedDocs.length > 0}
+              activeStep={currentStep}
+              onStepClick={(step) => {
+                if (step === 1 && currentStep !== 3) goToStep(1);
+                if (step === 2 && currentStep === 1) handleNextToDocs();
+              }}
             />
 
             {vehicleNeedingTokenConfirm && (
@@ -323,279 +479,455 @@ export default function SellVehicleModal({ inStock, accounts }) {
                 </div>
               )}
 
-            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-6 text-sm" style={{ scrollbarWidth: 'thin' }}>
+            <form ref={formBodyRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-6 text-sm" style={{ scrollbarWidth: 'thin' }}>
               
-              {/* Vehicle Selection & Basic Details Block */}
-              <div className="bg-slate-50/50 p-4 md:p-6 rounded-2xl border border-slate-100 flex flex-col gap-5">
-                <div className="relative">
-                  <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">Select Vehicle from Stock</label>
-                  
-                  {/* Custom Dropdown */}
-                  <VehicleSearchSelect 
-                    vehicles={inStock}
-                    value={selectedVehicleId}
-                    onChange={(id) => {
-                      if (!id) {
-                        setSelectedVehicleId('');
-                        setVehicleNeedingTokenConfirm(null);
-                        return;
-                      }
-                      const car = inStock.find(v => v.id === id);
-                      if (car) handleVehicleSelect(car);
-                    }}
-                    placeholder="-- Choose a Vehicle --"
-                    className="w-full p-4 rounded-xl text-slate-900 bg-slate-100 border-transparent shadow-inner focus-within:ring-4 focus-within:ring-emerald-500/15 focus-within:border-emerald-500 focus-within:bg-white transition-all"
-                    required={true}
-                    showCost={true}
-                  />
-                </div>
-
-                <PartyTypeToggle
-                  value={salePartyType}
-                  onChange={setSalePartyType}
-                  name="salePartyType"
-                  label="Sold To"
-                  customerHint="Aadhaar e-Sign + KYC"
-                  dealerHint="Fast Entry (No OTP)"
-                />
-
-                {selectedVehicle && selectedVehicle.tokens && selectedVehicle.tokens.filter(t => t.status === 'ACTIVE').length > 0 && (
-                  <div className="flex flex-col gap-2 mt-2 pt-4 border-t border-slate-200">
-                    <label className="text-[11px] uppercase font-bold text-blue-600 tracking-wider">Apply Booking Token (Optional)</label>
+              {currentStep === 1 && (
+                <>
+                  {/* Vehicle Selection & Basic Details Block */}
+                  <div className="bg-slate-50/50 p-4 md:p-6 rounded-2xl border border-slate-100 flex flex-col gap-5">
                     <div className="relative">
-                      <select 
-                        name="appliedTokenId"
-                        value={appliedTokenId}
-                        onChange={(e) => {
-                          const tokenId = e.target.value;
-                          setAppliedTokenId(tokenId);
-                          if (tokenId && selectedVehicle) {
-                            const token = selectedVehicle.tokens.find(t => t.id === tokenId);
-                            if (token) {
-                              setCustomerName(token.customerName || '');
-                              setCustomerMobile(token.customerMobile || '');
-                              if (token.partyType) {
-                                setSalePartyType(token.partyType);
-                              }
-                              if (token.agreedSalePrice) {
-                                setSalePrice(handleAmountFormat(token.agreedSalePrice));
-                              }
-                            }
-                          } else {
-                            setCustomerName('');
-                            setCustomerMobile('');
-                            setSalePrice('');
+                      <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">Select Vehicle from Stock</label>
+                      
+                      {/* Custom Dropdown */}
+                      <VehicleSearchSelect 
+                        vehicles={inStock}
+                        value={selectedVehicleId}
+                        onChange={(id) => {
+                          if (!id) {
+                            setSelectedVehicleId('');
+                            setVehicleNeedingTokenConfirm(null);
+                            return;
                           }
+                          const car = inStock.find(v => v.id === id);
+                          if (car) handleVehicleSelect(car);
                         }}
-                        className="w-full p-3.5 rounded-xl border border-blue-200 bg-blue-50/50 shadow-inner text-sm font-bold text-blue-900 outline-none focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/15 transition-all appearance-none"
-                      >
-                        <option value="">No Token Applied</option>
-                        {selectedVehicle.tokens.filter(t => t.status === 'ACTIVE').map(token => (
-                          <option key={token.id} value={token.id}>
-                            {token.customerName} - ₹{Number(token.amount).toLocaleString('en-IN')}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="-- Choose a Vehicle --"
+                        className="w-full p-4 rounded-xl text-slate-900 bg-slate-100 border-transparent shadow-inner focus-within:ring-4 focus-within:ring-emerald-500/15 focus-within:border-emerald-500 focus-within:bg-white transition-all"
+                        required={true}
+                        showCost={true}
+                      />
                     </div>
-                    <p className="text-[10px] text-blue-500 font-medium ml-1">Applying a token will automatically deduct its amount from the pending balance and auto-fill the customer details.</p>
-                  </div>
-                )}
 
-                <div className="flex flex-col md:flex-row gap-4 items-start">
-                  <div className="flex-1 w-full">
-                    <label className="text-[11px] uppercase font-bold text-emerald-700 mb-2 block tracking-wider">Sale Price (₹)</label>
-                    <input 
-                      type="text" 
-                      inputMode="decimal"
-                      name="salePrice" 
-                      placeholder="Final Price" 
-                      required 
-                      value={salePrice}
-                      onChange={(e) => setSalePrice(handleAmountFormat(e.target.value))}
-                      className="w-full p-4 rounded-xl border border-emerald-100 bg-white text-[16px] font-black outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/20 transition-all shadow-[0_2px_10px_-4px_rgba(16,185,129,0.2)] text-emerald-900 placeholder:text-emerald-200" 
+                    <PartyTypeToggle
+                      value={salePartyType}
+                      onChange={setSalePartyType}
+                      name="salePartyType"
+                      label="Sold To"
+                      customerHint="Aadhaar e-Sign + KYC"
+                      dealerHint="Fast Entry (No OTP)"
                     />
-                  </div>
-                                      <div className="flex-1 w-full">
-                      <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">Sale Date</label>
-                      <input type="date" name="saleDate" required defaultValue={getLocalDateString()} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
-                    </div>
-                  </div>
-                  
-                  <div className="flex flex-col md:flex-row gap-4 mt-4">
-                    <div className="flex-1">
-                      <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">Customer Name <span className="text-red-500">*</span></label>
-                      <input type="text" name="customerName" required value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Enter Customer Name" className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
-                    </div>
-                    <div className="flex-1">
-                      <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">
-                        {salePartyType === 'DEALER' ? 'Dealer Mobile (Optional)' : <>Customer Mobile Number <span className="text-red-500">*</span></>}
-                      </label>
-                      <input type="text" name="customerMobile" required={salePartyType !== 'DEALER'} value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} pattern="[0-9]{10}" title="Please enter a valid 10-digit mobile number" placeholder="Enter Mobile Number" maxLength={10} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
-                    </div>
-                  </div>
 
-                </div>
-              
-              <div className={`p-3 rounded-lg border flex flex-col md:flex-row md:items-center justify-between gap-3 ${overpaidAmount > 0 ? 'bg-red-50 border-red-200 shadow-sm' : pendingBalance !== 0 ? 'bg-amber-50 border-amber-200 shadow-sm' : 'bg-slate-50 border-slate-200'}`}>
-                <div>
-                  <div className={`text-[10px] font-bold uppercase tracking-wider mb-0.5 ${overpaidAmount > 0 ? 'text-red-700' : pendingBalance !== 0 ? 'text-amber-700' : 'text-slate-500'}`}>
-                    {overpaidAmount > 0 ? 'Payment exceeds total amount' : 'Pending Balance (Customer Owes)'}
-                  </div>
-                  {overpaidAmount > 0 ? (
-                    <div className="font-black text-lg text-red-600 bg-red-100 px-2 py-0.5 rounded border border-red-300 w-max">
-                      Exceeds by ₹{overpaidAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                  ) : (
-                    <div className={`font-black text-lg ${pendingBalance !== 0 ? 'text-amber-600' : 'text-slate-400'}`}>
-                      ₹{pendingBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                  )}
-                </div>
-                
-                {pendingBalance !== 0 && (
-                  <div className="flex-1 w-full md:w-auto">
-                     <label className="text-[10px] uppercase font-bold text-amber-700 mb-2 block tracking-wider">Select Loan Agent / Financier (Optional for Direct Customer)</label>
-                     <div className="flex flex-col sm:flex-row gap-2">
-                       <select id="receivableAccountId" name="receivableAccountId" className="flex-[1.5] p-3 rounded-xl border border-amber-200 bg-white shadow-inner text-sm font-bold outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/20 text-amber-900 transition-all" onChange={(e) => {
-                         const select = document.getElementById('receivablePaymentMode');
-                         if (select) {
-                           select.style.display = e.target.value ? 'block' : 'none';
-                           select.required = !!e.target.value;
-                         }
-                       }}>
-                        <option value="">-- Direct Customer Udhari --</option>
-                        {accounts?.filter(a => a.type === 'DSA_AGENT' || a.type === 'FINANCIER').map(acc => (
-                          <option key={acc.id} value={acc.id}>{acc.name} ({acc.type === 'FINANCIER' ? 'Financier' : 'Agent'})</option>
-                        ))}
-                      </select>
-                      <select id="receivablePaymentMode" name="receivablePaymentMode" style={{ display: 'none' }} className="flex-1 p-3 rounded-xl border border-amber-200 bg-white shadow-inner text-sm font-bold outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/20 text-amber-900 transition-all">
-                        <option value="">Select Cash/Bank</option>
-                        <option value="CASH">Cash</option>
-                        <option value="BANK">Bank</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
-              </div>
-              
-              {/* Payments Section */}
-              <div className="bg-slate-50/50 p-4 md:p-6 rounded-2xl border border-slate-100 flex flex-col gap-4">
-                <div className="flex items-center justify-between pb-1">
-                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Payments Received</div>
-                  <button 
-                    type="button" 
-                    onClick={addPayment}
-                    className="text-[11px] uppercase font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-sm border border-indigo-100"
-                  >
-                    <PlusCircle size={14} /> Add Payment
-                  </button>
-                </div>
-
-                <div className="flex flex-col gap-3">
-                  {payments.map((p, index) => (
-                    <div key={p.id} className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-center gap-3 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:border-slate-300 transition-all">
-                      <div className="flex-1 md:max-w-[140px]">
-                        <input 
-                          type="date" 
-                          name="paymentDates" 
-                          required 
-                          value={p.date || getLocalDateString()}
-                          onChange={(e) => updatePayment(p.id, 'date', e.target.value)}
-                          className="w-full p-3 rounded-lg border-0 bg-slate-100 shadow-inner text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 transition-all" 
-                        />
-                      </div>
-                      <div className="flex-1">
-                        <select 
-                          name="paymentModes" 
-                          value={p.mode}
-                          onChange={(e) => updatePayment(p.id, 'mode', e.target.value)}
-                          className="w-full p-3 rounded-lg border-0 bg-slate-100 shadow-inner text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 transition-all"
-                        >
-                          <option value="">Mode</option>
-                          <option value="CASH">Cash</option>
-                          <option value="BANK">Bank</option>
-                        </select>
-                      </div>
-                      <div className="flex-[1.5]">
-                        {p.mode === 'CASH' ? (
-                          <>
-                            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-bold text-emerald-700">💵 Cash (Auto-selected)</div>
-                            <input type="hidden" name="paymentAccountIds" value={accounts?.find(a => a.type === 'CASH')?.id || ''} />
-                          </>
-                        ) : (
+                    {selectedVehicle && selectedVehicle.tokens && selectedVehicle.tokens.filter(t => t.status === 'ACTIVE').length > 0 && (
+                      <div className="flex flex-col gap-2 mt-2 pt-4 border-t border-slate-200">
+                        <label className="text-[11px] uppercase font-bold text-blue-600 tracking-wider">Apply Booking Token (Optional)</label>
+                        <div className="relative">
                           <select 
-                            name="paymentAccountIds" 
-                            value={p.accountId}
-                            onChange={(e) => updatePayment(p.id, 'accountId', e.target.value)}
-                            className="w-full p-3 rounded-lg border-0 bg-slate-100 shadow-inner text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 transition-all"
+                            name="appliedTokenId"
+                            value={appliedTokenId}
+                            onChange={(e) => {
+                              const tokenId = e.target.value;
+                              setAppliedTokenId(tokenId);
+                              if (tokenId && selectedVehicle) {
+                                const token = selectedVehicle.tokens.find(t => t.id === tokenId);
+                                if (token) {
+                                  setCustomerName(token.customerName || '');
+                                  setCustomerMobile(token.customerMobile || '');
+                                  if (token.partyType) {
+                                    setSalePartyType(token.partyType);
+                                  }
+                                  if (token.agreedSalePrice) {
+                                    setSalePrice(handleAmountFormat(token.agreedSalePrice));
+                                  }
+                                }
+                              } else {
+                                setCustomerName('');
+                                setCustomerMobile('');
+                                setSalePrice('');
+                              }
+                            }}
+                            className="w-full p-3.5 rounded-xl border border-blue-200 bg-blue-50/50 shadow-inner text-sm font-bold text-blue-900 outline-none focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/15 transition-all appearance-none"
                           >
-                            <option value="">Select Account...</option>
-                            {accounts?.filter(acc => p.mode === 'BANK' ? acc.type === 'BANK' : (p.mode === '' ? true : acc.type === p.mode)).map(acc => <option key={acc.id} value={acc.id}>{acc.name}</option>)}
+                            <option value="">No Token Applied</option>
+                            {selectedVehicle.tokens.filter(t => t.status === 'ACTIVE').map(token => (
+                              <option key={token.id} value={token.id}>
+                                {token.customerName} - ₹{Number(token.amount).toLocaleString('en-IN')}
+                              </option>
+                            ))}
                           </select>
-                        )}
+                        </div>
+                        <p className="text-[10px] text-blue-500 font-medium ml-1">Applying a token will automatically deduct its amount from the pending balance and auto-fill the customer details.</p>
                       </div>
-                      <div className="flex-1">
+                    )}
+
+                    <div className="flex flex-col md:flex-row gap-4 items-start">
+                      <div className="flex-1 w-full">
+                        <label className="text-[11px] uppercase font-bold text-emerald-700 mb-2 block tracking-wider">Sale Price (₹)</label>
                         <input 
                           type="text" 
                           inputMode="decimal"
-                          name="paymentAmounts" 
-                          placeholder="Amount" 
+                          name="salePrice" 
+                          placeholder="Final Price" 
                           required 
-                          value={p.amount || ''}
-                          onChange={(e) => updatePayment(p.id, 'amount', handleAmountFormat(e.target.value))}
-                          className="w-full p-3 rounded-lg border-0 bg-slate-100 shadow-inner text-sm font-bold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 placeholder:font-medium transition-all" 
+                          value={salePrice}
+                          onChange={(e) => setSalePrice(handleAmountFormat(e.target.value))}
+                          className="w-full p-4 rounded-xl border border-emerald-100 bg-white text-[16px] font-black outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/20 transition-all shadow-[0_2px_10px_-4px_rgba(16,185,129,0.2)] text-emerald-900 placeholder:text-emerald-200" 
                         />
                       </div>
-                      {payments.length > 1 && (
-                        <button 
-                          type="button" 
-                          onClick={() => removePayment(p.id)}
-                          className="p-3 text-slate-400 hover:bg-red-50 hover:text-red-600 rounded-lg transition-colors shrink-0"
-                          title="Remove Payment"
+                      <div className="flex-1 w-full">
+                        <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">Sale Date</label>
+                        <input 
+                          type="date" 
+                          name="saleDate" 
+                          required 
+                          value={saleDate}
+                          onChange={(e) => setSaleDate(e.target.value)}
+                          className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" 
+                        />
+                      </div>
+                    </div>
+                    
+                    <div className="flex flex-col md:flex-row gap-4 mt-4">
+                      <div className="flex-1">
+                        <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">
+                          {salePartyType === 'DEALER' ? 'Dealer Name' : 'Customer Name'} <span className="text-red-500">*</span>
+                        </label>
+                        <input type="text" name="customerName" required value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder={salePartyType === 'DEALER' ? 'Enter Dealer Name' : 'Enter Customer Name'} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
+                      </div>
+                      <div className="flex-1">
+                        <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">
+                          {salePartyType === 'DEALER' ? 'Dealer Mobile (Optional)' : <>Customer Mobile Number <span className="text-red-500">*</span></>}
+                        </label>
+                        <input type="text" name="customerMobile" required={salePartyType !== 'DEALER'} value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} pattern="[0-9]{10}" title="Please enter a valid 10-digit mobile number" placeholder="Enter Mobile Number" maxLength={10} className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700" />
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className={`p-3 rounded-lg border flex flex-col md:flex-row md:items-center justify-between gap-3 ${overpaidAmount > 0 ? 'bg-red-50 border-red-200 shadow-sm' : pendingBalance !== 0 ? 'bg-amber-50 border-amber-200 shadow-sm' : 'bg-slate-50 border-slate-200'}`}>
+                    <div>
+                      <div className={`text-[10px] font-bold uppercase tracking-wider mb-0.5 ${overpaidAmount > 0 ? 'text-red-700' : pendingBalance !== 0 ? 'text-amber-700' : 'text-slate-500'}`}>
+                        {overpaidAmount > 0 ? 'Payment exceeds total amount' : 'Pending Balance (Customer Owes)'}
+                      </div>
+                      {overpaidAmount > 0 ? (
+                        <div className="font-black text-lg text-red-600 bg-red-100 px-2 py-0.5 rounded border border-red-300 w-max">
+                          Exceeds by ₹{overpaidAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                      ) : (
+                        <div className={`font-black text-lg ${pendingBalance !== 0 ? 'text-amber-600' : 'text-slate-400'}`}>
+                          ₹{pendingBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                      )}
+                    </div>
+                    
+                    {pendingBalance !== 0 && (
+                      <div className="flex-1 w-full md:w-auto">
+                        <label className="text-[10px] uppercase font-bold text-amber-700 mb-2 block tracking-wider">Select Loan Agent / Financier (Optional for Direct Customer)</label>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <select
+                            id="receivableAccountId"
+                            name="receivableAccountId"
+                            value={receivableAccountId}
+                            onChange={(e) => {
+                              const nextId = e.target.value;
+                              setReceivableAccountId(nextId);
+                              if (!nextId) setReceivablePaymentMode('');
+                            }}
+                            className="flex-[1.5] p-3 rounded-xl border border-amber-200 bg-white shadow-inner text-sm font-bold outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/20 text-amber-900 transition-all"
+                          >
+                            <option value="">-- Direct Customer Udhari --</option>
+                            {accounts?.filter(a => a.type === 'DSA_AGENT' || a.type === 'FINANCIER').map(acc => (
+                              <option key={acc.id} value={acc.id}>{acc.name} ({acc.type === 'FINANCIER' ? 'Financier' : 'Agent'})</option>
+                            ))}
+                          </select>
+                          {receivableAccountId && (
+                            <select
+                              id="receivablePaymentMode"
+                              name="receivablePaymentMode"
+                              value={receivablePaymentMode}
+                              onChange={(e) => setReceivablePaymentMode(e.target.value)}
+                              className="flex-1 p-3 rounded-xl border border-amber-200 bg-white shadow-inner text-sm font-bold outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/20 text-amber-900 transition-all"
+                            >
+                              <option value="">Select Cash/Bank</option>
+                              <option value="CASH">Cash</option>
+                              <option value="BANK">Bank</option>
+                            </select>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Payments Section */}
+                  <div className="bg-slate-50/50 p-4 md:p-6 rounded-2xl border border-slate-100 flex flex-col gap-4">
+                    <div className="flex items-center justify-between pb-1">
+                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Payments Received</div>
+                      <button 
+                        type="button" 
+                        onClick={addPayment}
+                        className="text-[11px] uppercase font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-sm border border-indigo-100"
+                      >
+                        <PlusCircle size={14} /> Add Payment
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      {payments.map((p, index) => (
+                        <div key={p.id} className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-center gap-3 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:border-slate-300 transition-all">
+                          <div className="flex-1 md:max-w-[140px]">
+                            <input 
+                              type="date" 
+                              name="paymentDates" 
+                              required 
+                              value={p.date || getLocalDateString()}
+                              onChange={(e) => updatePayment(p.id, 'date', e.target.value)}
+                              className="w-full p-3 rounded-lg border-0 bg-slate-100 shadow-inner text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 transition-all" 
+                            />
+                          </div>
+                          <div className="flex-1">
+                            <select 
+                              name="paymentModes" 
+                              value={p.mode}
+                              onChange={(e) => updatePayment(p.id, 'mode', e.target.value)}
+                              className="w-full p-3 rounded-lg border-0 bg-slate-100 shadow-inner text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 transition-all"
+                            >
+                              <option value="">Mode</option>
+                              <option value="CASH">Cash</option>
+                              <option value="BANK">Bank</option>
+                            </select>
+                          </div>
+                          <div className="flex-[1.5]">
+                            {p.mode === 'CASH' ? (
+                              <>
+                                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-bold text-emerald-700">💵 Cash (Auto-selected)</div>
+                                <input type="hidden" name="paymentAccountIds" value={accounts?.find(a => a.type === 'CASH')?.id || ''} />
+                              </>
+                            ) : (
+                              <select 
+                                name="paymentAccountIds" 
+                                value={p.accountId}
+                                onChange={(e) => updatePayment(p.id, 'accountId', e.target.value)}
+                                className="w-full p-3 rounded-lg border-0 bg-slate-100 shadow-inner text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 transition-all"
+                              >
+                                <option value="">Select Account...</option>
+                                {accounts?.filter(acc => p.mode === 'BANK' ? acc.type === 'BANK' : (p.mode === '' ? true : acc.type === p.mode)).map(acc => <option key={acc.id} value={acc.id}>{acc.name}</option>)}
+                              </select>
+                            )}
+                          </div>
+                          <div className="flex-1">
+                            <input 
+                              type="text" 
+                              inputMode="decimal"
+                              name="paymentAmounts" 
+                              placeholder="Amount" 
+                              required 
+                              value={p.amount || ''}
+                              onChange={(e) => updatePayment(p.id, 'amount', handleAmountFormat(e.target.value))}
+                              className="w-full p-3 rounded-lg border-0 bg-slate-100 shadow-inner text-sm font-bold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 placeholder:font-medium transition-all" 
+                            />
+                          </div>
+                          {payments.length > 1 && (
+                            <button 
+                              type="button" 
+                              onClick={() => removePayment(p.id)}
+                              className="p-3 text-slate-400 hover:bg-red-50 hover:text-red-600 rounded-lg transition-colors shrink-0"
+                              title="Remove Payment"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {currentStep === 2 && (
+                <>
+                  {/* Compact Step 1 Summary */}
+                  <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                          Step 1 Summary
+                        </span>
+                        <span className="text-sm font-black text-slate-900 truncate">
+                          {selectedVehicle?.make} {selectedVehicle?.model}{selectedVehicle?.year ? ` (${selectedVehicle.year})` : ''}
+                        </span>
+                        {selectedVehicle?.registration && (
+                          <span className="text-[11px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded border border-emerald-200">
+                            {selectedVehicle.registration}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5">
+                        <span>Buyer: <strong className="text-slate-900">{customerName}</strong> ({salePartyType === 'DEALER' ? 'Dealer' : 'Customer'})</span>
+                        <span>Sale: <strong className="text-emerald-700">₹{parseNumericAmount(salePrice).toLocaleString('en-IN')}</strong></span>
+                        <span>Received: <strong className="text-slate-900">₹{totalReceivedAmount.toLocaleString('en-IN')}</strong></span>
+                        {pendingBalance > 0 && (
+                          <span className="text-amber-700 font-bold">
+                            Pending: ₹{pendingBalance.toLocaleString('en-IN')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(1)}
+                      className="text-xs font-bold text-emerald-700 bg-white hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-colors shrink-0 self-start sm:self-center"
+                    >
+                      Edit Deal
+                    </button>
+                  </div>
+
+                  {/* Buyer KYC & Delivery Documents */}
+                  <div className="bg-slate-50/60 p-4 md:p-6 rounded-2xl border border-slate-200/80 flex flex-col gap-4 flex-1">
+                    <div className="flex items-start sm:items-center justify-between gap-2 flex-col sm:flex-row">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
+                          <FileText size={18} />
+                        </div>
+                        <div>
+                          <div className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                            Buyer KYC &amp; Delivery Documents
+                          </div>
+                          <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                            Upload buyer Aadhaar, PAN, delivery photos or signed papers before completing the sale.
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                        Optional · Saved to Cloud Vault
+                      </span>
+                    </div>
+                    <DocumentUploader
+                      vehicleId={selectedVehicleId}
+                      documents={uploadedDocs}
+                      onChange={setUploadedDocs}
+                      stage="SALE"
+                      compact={false}
+                    />
+                  </div>
+                </>
+              )}
+
+              {currentStep === 3 && (
+                <div className="flex flex-col gap-5 py-2">
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex items-start gap-4">
+                    <div className="w-11 h-11 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <CheckCircle2 size={22} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h3 className="text-base font-black text-emerald-900">
+                        Sale Recorded Successfully!
+                      </h3>
+                      <p className="text-xs text-emerald-800/80 font-medium mt-1">
+                        {previewVehicleLabel} has been marked as SOLD to <strong>{savedSaleInfo?.customerName}</strong>
+                        {savedSaleInfo?.salePrice ? ` for ₹${Number(savedSaleInfo.salePrice).toLocaleString('en-IN')}` : ''}.
+                        {savedSaleInfo?.docsCount > 0 ? ` ${savedSaleInfo.docsCount} document(s) saved to vault.` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
+                          <Fingerprint size={20} />
+                        </div>
+                        <div>
+                          <div className="text-sm font-black text-slate-900">
+                            A4 Sale Agreement PDF &amp; Aadhaar e-Sign
+                          </div>
+                          <div className="text-xs text-slate-500 font-medium">
+                            Preview the agreement, share the signing link/QR, or upload an offline signed copy.
+                          </div>
+                        </div>
+                      </div>
+                      {previewAgreement?.status && (
+                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                          ['COMPLETED', 'OFFLINE_SIGNED'].includes(previewAgreement.status)
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : previewAgreement.status === 'PENDING_SIGN'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-slate-100 text-slate-700 border-slate-200'
+                        }`}>
+                          {previewAgreement.status.replace(/_/g, ' ')}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                      {previewAgreement ? (
+                        <button
+                          type="button"
+                          onClick={() => setAgreementModalOpen(true)}
+                          className="flex-1 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-all shadow-sm flex items-center justify-center gap-2"
                         >
-                          <Trash2 size={18} />
+                          <Fingerprint size={17} />
+                          {['COMPLETED', 'OFFLINE_SIGNED'].includes(previewAgreement.status)
+                            ? 'View / Print Signed PDF'
+                            : 'Open PDF & e-Sign'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isRetryingAgreement}
+                          onClick={handleRetryAgreement}
+                          className="flex-1 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-60"
+                        >
+                          <RefreshCw size={16} className={isRetryingAgreement ? 'animate-spin' : ''} />
+                          {isRetryingAgreement ? 'Generating PDF...' : 'Generate PDF & e-Sign'}
                         </button>
                       )}
                     </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Buyer KYC & Delivery Documents */}
-              <div className="bg-slate-50/50 p-4 md:p-5 rounded-2xl border border-slate-200/80 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                    Buyer KYC &amp; Delivery Documents
                   </div>
-                  <span className="text-[10px] font-semibold text-slate-400">
-                    Optional · Saved to Cloud Vault
-                  </span>
                 </div>
-                <DocumentUploader
-                  vehicleId={selectedVehicleId}
-                  documents={uploadedDocs}
-                  onChange={setUploadedDocs}
-                  stage="SALE"
-                  compact={true}
-                />
-              </div>
+              )}
 
-              <div className="pt-4 border-t border-slate-100 flex justify-end gap-3 mt-2 shrink-0 bg-white sticky bottom-0 -mx-6 -mb-6 p-6">
-                {!warningState || warningState === 'UDHARI_ACCEPTED' ? (
+              <div className="pt-4 border-t border-slate-100 flex justify-between items-center gap-3 mt-auto shrink-0 bg-white sticky bottom-0 -mx-6 -mb-6 p-6">
+                {currentStep === 1 && (
                   <>
                     <button 
                       type="button" 
-                      onClick={() => setIsOpen(false)}
+                      onClick={handleDiscardClose}
                       className="px-5 py-3 rounded-xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
                     >
                       Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextToDocs}
+                      disabled={!selectedVehicleId || inStock?.length === 0}
+                      className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    >
+                      Next: Docs &amp; List
+                      <ArrowRight size={18} />
+                    </button>
+                  </>
+                )}
+
+                {currentStep === 2 && (!warningState || warningState === 'UDHARI_ACCEPTED') && (
+                  <>
+                    <button 
+                      type="button" 
+                      onClick={() => goToStep(1)}
+                      disabled={isSubmitting}
+                      className="px-5 py-3 rounded-xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors flex items-center gap-2 disabled:opacity-50"
+                    >
+                      <ArrowLeft size={16} />
+                      Back
                     </button>
                     <button
                       type="submit"
                       disabled={isSubmitting || !selectedVehicleId || inStock?.length === 0}
                       className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
-                      {isSubmitting ? 'Selling...' : (
+                      {isSubmitting ? 'Saving Sale...' : salePartyType === 'CUSTOMER' ? (
+                        <>
+                          Save &amp; Next: PDF &amp; e-Sign
+                          <ArrowRight size={18} />
+                        </>
+                      ) : (
                         <>
                           <HandCoins size={18} />
                           Confirm Sale
@@ -603,7 +935,9 @@ export default function SellVehicleModal({ inStock, accounts }) {
                       )}
                     </button>
                   </>
-                ) : (
+                )}
+
+                {currentStep === 2 && warningState === 'UDHARI' && (
                   <div className="flex flex-col sm:flex-row items-center justify-between w-full p-4 bg-amber-50 border border-amber-200 rounded-xl animate-in slide-in-from-bottom-2 duration-300">
                     <div className="mb-3 sm:mb-0">
                        <h3 className="text-amber-900 font-bold text-sm mb-1 flex items-center gap-1.5">
@@ -622,9 +956,12 @@ export default function SellVehicleModal({ inStock, accounts }) {
                         Wait, Go Back
                       </button>
                       <button
-                        type="submit"
+                        type="button"
                         disabled={isSubmitting}
-                        onClick={() => setWarningState('UDHARI_ACCEPTED')}
+                        onClick={() => {
+                          setWarningState('UDHARI_ACCEPTED');
+                          handleSubmit(null, true);
+                        }}
                         className="flex-1 sm:flex-none px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold transition-all shadow-sm text-sm flex items-center gap-2"
                       >
                         {isSubmitting ? 'Confirming...' : (
@@ -634,6 +971,19 @@ export default function SellVehicleModal({ inStock, accounts }) {
                         )}
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {currentStep === 3 && (
+                  <div className="flex justify-end w-full gap-3">
+                    <button
+                      type="button"
+                      onClick={handleFinishSale}
+                      className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition-all shadow-sm flex items-center gap-2"
+                    >
+                      <Check size={18} />
+                      Done
+                    </button>
                   </div>
                 )}
               </div>
@@ -655,14 +1005,9 @@ export default function SellVehicleModal({ inStock, accounts }) {
       )}
 
       <AgreementPreviewModal
-        isOpen={Boolean(previewAgreement)}
+        isOpen={agreementModalOpen && Boolean(previewAgreement)}
         onClose={() => {
-          setPreviewAgreement(null);
-          if (pendingReceiptAfterAgreement) {
-            setReceiptData(pendingReceiptAfterAgreement);
-            setPendingReceiptAfterAgreement(null);
-            setShowReceiptModal(true);
-          }
+          setAgreementModalOpen(false);
         }}
         agreement={previewAgreement}
         vehicleLabel={previewVehicleLabel}

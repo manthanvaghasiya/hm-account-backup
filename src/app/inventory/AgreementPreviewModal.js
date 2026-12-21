@@ -21,6 +21,11 @@ import {
   Copy,
   Share2,
   QrCode,
+  FileText,
+  AlertTriangle,
+  Sparkles,
+  Check,
+  RotateCcw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { shareDocumentWithFallback } from '@/lib/shareHelper';
@@ -40,14 +45,42 @@ const TYPE_LABELS = {
   BOOKING_TOKEN: 'Advance Booking Token Receipt',
 };
 
-const STATUS_BADGES = {
-  DRAFT: 'bg-slate-100 text-slate-700 border-slate-200',
-  PENDING_SIGN: 'bg-amber-50 text-amber-700 border-amber-200',
-  CUSTOMER_SIGNED: 'bg-blue-50 text-blue-700 border-blue-200',
-  COMPLETED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  OFFLINE_SIGNED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  FAILED: 'bg-red-50 text-red-700 border-red-200',
-  EXPIRED: 'bg-slate-100 text-slate-500 border-slate-200',
+const STATUS_CONFIG = {
+  DRAFT: {
+    label: 'Draft',
+    className: 'bg-slate-100 text-slate-700 border-slate-200',
+    dot: 'bg-slate-400',
+  },
+  PENDING_SIGN: {
+    label: 'Waiting OTP',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+    dot: 'bg-amber-500 animate-pulse',
+  },
+  CUSTOMER_SIGNED: {
+    label: 'Customer Signed',
+    className: 'bg-blue-50 text-blue-700 border-blue-200',
+    dot: 'bg-blue-500',
+  },
+  COMPLETED: {
+    label: 'Signed',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dot: 'bg-emerald-500',
+  },
+  OFFLINE_SIGNED: {
+    label: 'Offline Signed',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dot: 'bg-emerald-500',
+  },
+  FAILED: {
+    label: 'Failed',
+    className: 'bg-rose-50 text-rose-700 border-rose-200',
+    dot: 'bg-rose-500',
+  },
+  EXPIRED: {
+    label: 'Expired',
+    className: 'bg-slate-100 text-slate-500 border-slate-200',
+    dot: 'bg-slate-400',
+  },
 };
 
 export default function AgreementPreviewModal({
@@ -61,6 +94,7 @@ export default function AgreementPreviewModal({
   const offlineInputRef = useRef(null);
 
   const [viewMode, setViewMode] = useState('PDF'); // 'PDF' | 'SIGN'
+  const [mobileTab, setMobileTab] = useState('ACTIONS'); // 'ACTIONS' | 'PREVIEW'
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isStartingEsign, setIsStartingEsign] = useState(false);
   const [isSendingLink, setIsSendingLink] = useState(false);
@@ -72,7 +106,8 @@ export default function AgreementPreviewModal({
   const [cacheBust, setCacheBust] = useState(0);
   const [msgLang, setMsgLang] = useState('EN'); // 'EN' | 'GU'
   const [qrState, setQrState] = useState({ url: '', dataUrl: '' });
-  const [showQrBox, setShowQrBox] = useState(true);
+  const [showQr, setShowQr] = useState(true);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const agreementId = agreement?.id;
   const agreementStatus = agreement?.status;
@@ -91,7 +126,7 @@ export default function AgreementPreviewModal({
       };
     }
     QRCode.toDataURL(agreementSigningUrl, {
-      width: 180,
+      width: 220,
       margin: 1,
       errorCorrectionLevel: 'M',
       color: { dark: '#0f172a', light: '#ffffff' },
@@ -118,6 +153,7 @@ export default function AgreementPreviewModal({
           onAgreementUpdated?.(res.agreement);
           setCacheBust((c) => c + 1);
           setViewMode('PDF');
+          setMobileTab('PREVIEW');
           toast.success('Aadhaar e-Sign completed! Signed PDF ready to print.');
         }
       }
@@ -126,7 +162,7 @@ export default function AgreementPreviewModal({
     return () => window.removeEventListener('message', handleMessage);
   }, [isOpen, agreementId, onAgreementUpdated]);
 
-  // Poll agreement status while awaiting customer Aadhaar OTP (and re-poll immediately when tab regains visibility/focus)
+  // Poll agreement status while awaiting customer Aadhaar OTP
   useEffect(() => {
     if (!isOpen || !agreementId || agreementStatus !== 'PENDING_SIGN') return;
     let active = true;
@@ -139,6 +175,7 @@ export default function AgreementPreviewModal({
           if (['COMPLETED', 'OFFLINE_SIGNED'].includes(res.agreement.status)) {
             setCacheBust((c) => c + 1);
             setViewMode('PDF');
+            setMobileTab('PREVIEW');
             toast.success('Customer signed! Final PDF archived & ready to print.');
           }
         }
@@ -164,13 +201,13 @@ export default function AgreementPreviewModal({
 
   const pdfUrl = `/api/agreements/${agreement.id}/pdf?v=${cacheBust}`;
   const label = TYPE_LABELS[agreement.agreementType] || 'Vehicle Agreement';
-  const badgeClass = STATUS_BADGES[agreement.status] || STATUS_BADGES.DRAFT;
+  const statusInfo = STATUS_CONFIG[agreement.status] || STATUS_CONFIG.DRAFT;
   const isCustomerDeal = agreement.partyType !== 'DEALER';
+  const showSignFrame = viewMode === 'SIGN' && agreement.signingUrl && !isSigned;
 
   const handlePrint = async () => {
     setIsPrinting(true);
     try {
-      // Fetch via same-origin API stream as a local Blob so printing works cleanly without cross-origin R2 issues
       const res = await fetch(pdfUrl, { cache: 'no-store' });
       if (!res.ok) throw new Error(`Failed to fetch PDF (${res.status})`);
       const blob = await res.blob();
@@ -207,7 +244,7 @@ export default function AgreementPreviewModal({
             return;
           }
         } catch {
-          // Fall through to same-origin blob tab for strict mobile browsers
+          // Fall through for strict mobile browsers
         }
         window.open(blobUrl, '_blank', 'noopener,noreferrer');
         cleanup();
@@ -254,6 +291,7 @@ export default function AgreementPreviewModal({
       if (res?.success && res.agreement) {
         onAgreementUpdated?.(res.agreement);
         setViewMode('SIGN');
+        setMobileTab('PREVIEW');
       } else {
         toast.error(res?.error || 'Failed to start Aadhaar e-Sign');
       }
@@ -300,7 +338,9 @@ export default function AgreementPreviewModal({
     }
     if (url && navigator?.clipboard) {
       await navigator.clipboard.writeText(url);
-      toast.success('In-App e-Sign link copied');
+      setCopiedLink(true);
+      toast.success('Signing link copied to clipboard');
+      setTimeout(() => setCopiedLink(false), 2000);
     }
   };
 
@@ -341,6 +381,7 @@ export default function AgreementPreviewModal({
         onAgreementUpdated?.(saveRes.agreement);
         setCacheBust((c) => c + 1);
         setViewMode('PDF');
+        setMobileTab('PREVIEW');
         toast.success('Offline signed copy attached & archived!');
       } else {
         toast.error(saveRes?.error || 'Could not save offline signed agreement');
@@ -362,7 +403,7 @@ export default function AgreementPreviewModal({
         onAgreementUpdated?.(res.agreement);
         setCacheBust((c) => c + 1);
         setViewMode('PDF');
-        toast.success('Offline wet-sign cancelled. You can now use Aadhaar e-Sign or re-upload.');
+        toast.success('Offline wet-sign cancelled. Switched back to draft.');
       } else {
         toast.error(res?.error || 'Could not cancel offline wet-sign');
       }
@@ -391,6 +432,17 @@ export default function AgreementPreviewModal({
     }
   };
 
+  const handleSharePdf = () =>
+    shareDocumentWithFallback({
+      fileUrl: pdfUrl,
+      fileName: `${agreement.agreementType}-${agreement.id}.pdf`,
+      mimeType: 'application/pdf',
+      title: `${label} - Hariram Motors`,
+      text: `Hariram Motors ${label}${vehicleLabel ? ` (${vehicleLabel})` : ''}`,
+      recipientMobile: agreement.signerMobile || '',
+      onCopiedFallback: () => toast.success('PDF share link copied'),
+    });
+
   const handleModalClose = () => {
     setPendingOfflineFile(null);
     if (offlineInputRef.current) offlineInputRef.current.value = '';
@@ -399,458 +451,643 @@ export default function AgreementPreviewModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100005] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[100005] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-0 sm:p-4"
       onClick={handleModalClose}
     >
       <div
-        className="bg-white w-full max-w-4xl h-[93vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
+        className="bg-slate-50 w-full max-w-6xl h-[100dvh] sm:h-[92vh] sm:rounded-3xl shadow-[0_32px_90px_-20px_rgba(15,23,42,0.55)] border border-slate-200/80 flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="px-4 sm:px-6 py-3 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50 shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <FileCheck2 size={18} className="text-indigo-600 shrink-0" />
-              <h2 className="text-base sm:text-lg font-black text-slate-900 m-0 truncate">
-                {label}
-              </h2>
-              <span
-                className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full border ${badgeClass}`}
-              >
-                {agreement.status?.replace('_', ' ')}
-              </span>
-              {agreement.maskedAadhaar && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Aadhaar {agreement.maskedAadhaar}
+        {/* Hidden File Input for Offline Wet-Sign */}
+        <input
+          ref={offlineInputRef}
+          type="file"
+          accept="image/*,.pdf"
+          onChange={handleOfflineFileSelected}
+          className="hidden"
+        />
+
+        {/* Top Header */}
+        <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
+              isSigned
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                : 'bg-indigo-50 border-indigo-200 text-indigo-600'
+            }`}>
+              <FileCheck2 size={20} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm sm:text-base font-black text-slate-900 m-0 truncate tracking-tight">
+                  {label}
+                </h2>
+                <span className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full border ${statusInfo.className}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dot}`} />
+                  {statusInfo.label}
                 </span>
-              )}
-            </div>
-            <div className="text-xs text-slate-500 font-medium mt-0.5 truncate">
-              {vehicleLabel ? `${vehicleLabel} · ` : ''}
-              {agreement.signerName}
-              {agreement.signerMobile ? ` (${agreement.signerMobile})` : ''} · ₹
-              {Number(agreement.dealAmount || 0).toLocaleString('en-IN')}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleModalClose}
-            className="p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors shrink-0"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* 4-Step Showroom Progress Bar */}
-        <div className="px-4 sm:px-6 py-2 bg-slate-50/80 border-b border-slate-200 grid grid-cols-4 gap-1.5 shrink-0">
-          {[
-            { num: 1, label: 'Deal Saved', done: true },
-            {
-              num: 2,
-              label: 'Docs Ready',
-              done: Boolean(agreement.unsignedPdfKey || agreement.signedPdfKey),
-            },
-            {
-              num: 3,
-              label: isCustomerDeal ? 'e-Sign' : 'Skipped (Dealer)',
-              done: !isCustomerDeal || isSigned,
-              active: isCustomerDeal && !isSigned && agreement.status === 'PENDING_SIGN',
-              skipped: !isCustomerDeal,
-            },
-            { num: 4, label: 'Print & Share', done: isSigned || !isCustomerDeal },
-          ].map((step) => (
-            <div
-              key={step.num}
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10px] font-bold truncate ${
-                step.skipped
-                  ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : step.done
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : step.active
-                  ? 'bg-indigo-50 border-indigo-300 text-indigo-800'
-                  : 'bg-white border-slate-200 text-slate-500'
-              }`}
-            >
-              <span
-                className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] shrink-0 ${
-                  step.skipped
-                    ? 'bg-amber-500 text-white'
-                    : step.done
-                    ? 'bg-emerald-600 text-white'
-                    : step.active
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-200 text-slate-700'
-                }`}
-              >
-                {step.num}
-              </span>
-              <span className="truncate">{step.label}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Outdated Draft Banner */}
-        {!isSigned && agreement.auditTrail?.outdated && (
-          <div className="px-4 sm:px-6 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 flex-wrap shrink-0">
-            <span className="text-xs font-bold text-amber-800">
-              Outdated Draft: {agreement.auditTrail?.outdatedReason || 'Deal details or checklist changed since this PDF was created.'}
-            </span>
-            <button
-              type="button"
-              disabled={isRegenerating}
-              onClick={handleRefreshPdf}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors disabled:opacity-60"
-            >
-              <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
-              <span>Regenerate Agreement PDF</span>
-            </button>
-          </div>
-        )}
-
-        {/* Offline Wet-Sign File Confirmation Bar (Confirm or Cancel before attaching) */}
-        {pendingOfflineFile && !isSigned && (
-          <div className="px-4 sm:px-6 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-3 flex-wrap shrink-0">
-            <div className="text-xs font-bold text-amber-900 min-w-0 truncate">
-              Offline Wet-Sign File Ready:{' '}
-              <span className="font-semibold text-amber-800">
-                {pendingOfflineFile.name} ({Math.max(1, Math.round(pendingOfflineFile.size / 1024))} KB)
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={isUploadingOffline}
-                onClick={handleCancelPendingOffline}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition-colors disabled:opacity-60"
-              >
-                <X size={13} />
-                <span>Cancel</span>
-              </button>
-              <button
-                type="button"
-                disabled={isUploadingOffline}
-                onClick={handleConfirmOfflineUpload}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-60"
-              >
-                {isUploadingOffline ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
-                <span>{isUploadingOffline ? 'Uploading...' : 'Confirm & Attach'}</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* e-Sign & Action Toolbar */}
-        <div className="px-4 sm:px-6 py-2.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            {isCustomerDeal && !isSigned && (
-              <>
-                <button
-                  type="button"
-                  disabled={isStartingEsign}
-                  onClick={handleStartInAppEsign}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60"
-                >
-                  {isStartingEsign ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Fingerprint size={14} />
-                  )}
-                  <span>
-                    {agreement.signingUrl ? 'Open In-App e-Sign' : 'Start In-App Aadhaar e-Sign'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isSendingLink}
-                  onClick={() => handleSendLink('WHATSAPP')}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 text-xs font-bold transition-colors disabled:opacity-60"
-                >
-                  <Send size={13} />
-                  <span>Phone Deal: WhatsApp ({msgLang === 'GU' ? 'GU' : 'EN'})</span>
-                </button>
-
-                {agreement.signingUrl && qrDataUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setShowQrBox((prev) => !prev)}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${
-                      showQrBox
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                    }`}
-                  >
-                    <QrCode size={13} />
-                    <span>{showQrBox ? 'Hide Desk QR' : 'Desk Scan QR'}</span>
-                  </button>
-                )}
-
-                {agreement.signingUrl && (
-                  <a
-                    href={agreement.signingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition-colors"
-                    title="Open e-Sign in Fullscreen / New Tab (Recommended if mobile browser blocks iframe)"
-                  >
-                    <ExternalLink size={13} />
-                    <span>Open Fullscreen</span>
-                  </a>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleCopySigningUrl}
-                  title="Copy In-App Signing Link"
-                  className="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
-                >
-                  <Copy size={13} />
-                  <span>Copy Link</span>
-                </button>
-
-                <input
-                  ref={offlineInputRef}
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={handleOfflineFileSelected}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  disabled={isUploadingOffline}
-                  onClick={() => offlineInputRef.current?.click()}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors disabled:opacity-60"
-                >
-                  {isUploadingOffline ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <Upload size={13} />
-                  )}
-                  <span>Offline Wet-Sign</span>
-                </button>
-              </>
-            )}
-
-            {agreement.status === 'OFFLINE_SIGNED' && (
-              <button
-                type="button"
-                disabled={isCancellingOffline}
-                onClick={handleCancelOfflineSigned}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors disabled:opacity-60"
-                title="Remove offline wet-signed attachment and revert to Draft / Aadhaar e-Sign"
-              >
-                {isCancellingOffline ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <X size={13} />
-                )}
-                <span>Cancel Offline Sign</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={isPrinting}
-              onClick={handlePrint}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60"
-            >
-              {isPrinting ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />}
-              <span>{isPrinting ? 'Preparing...' : '1-Click Print'}</span>
-            </button>
-
-            <a
-              href={pdfUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
-            >
-              <ExternalLink size={14} />
-              <span>Open PDF</span>
-            </a>
-
-            <a
-              href={`${pdfUrl}&download=1`}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
-            >
-              <Download size={14} />
-              <span>Download</span>
-            </a>
-
-            <button
-              type="button"
-              onClick={() =>
-                shareDocumentWithFallback({
-                  fileUrl: pdfUrl,
-                  fileName: `${agreement.agreementType}-${agreement.id}.pdf`,
-                  mimeType: 'application/pdf',
-                  title: `${label} - Hariram Motors`,
-                  text: `Hariram Motors ${label}${vehicleLabel ? ` (${vehicleLabel})` : ''}`,
-                  recipientMobile: agreement.signerMobile || '',
-                  onCopiedFallback: () => toast.success('PDF share link copied'),
-                })
-              }
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors"
-            >
-              <Share2 size={14} />
-              <span>Share</span>
-            </button>
-
-            {(agreement.signerMobile || (isCustomerDeal && !isSigned)) && (
-              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setMsgLang('EN')}
-                  className={`px-2 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${
-                    msgLang === 'EN' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-                  }`}
-                >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMsgLang('GU')}
-                  className={`px-2 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${
-                    msgLang === 'GU' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500'
-                  }`}
-                >
-                  ગુજરાતી
-                </button>
               </div>
-            )}
-
-            {agreement.signerMobile && (
-              <>
-                <button
-                  type="button"
-                  disabled={isSendingConfirm}
-                  onClick={() => handleSendConfirmation('WHATSAPP')}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 text-xs font-bold transition-colors disabled:opacity-60"
-                >
-                  <MessageSquare size={13} />
-                  <span>WhatsApp ({msgLang === 'GU' ? 'GU' : 'EN'})</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isSendingConfirm}
-                  onClick={() => handleSendConfirmation('SMS')}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition-colors disabled:opacity-60"
-                >
-                  <MessageSquare size={13} />
-                  <span>Send SMS</span>
-                </button>
-              </>
-            )}
-
-            {!isSigned && (
-              <button
-                type="button"
-                disabled={isRegenerating}
-                onClick={handleRefreshPdf}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors disabled:opacity-60"
-              >
-                <RefreshCw size={13} className={isRegenerating ? 'animate-spin' : ''} />
-                <span>Refresh Draft</span>
-              </button>
-            )}
+              <div className="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5 truncate">
+                {vehicleLabel && <span className="text-slate-700 font-semibold">{vehicleLabel}</span>}
+                {vehicleLabel && ' · '}
+                <span>{agreement.signerName}</span>
+                {agreement.signerMobile && <span> · {agreement.signerMobile}</span>}
+                {' · '}
+                <span className="text-slate-900 font-bold">
+                  ₹{Number(agreement.dealAmount || 0).toLocaleString('en-IN')}
+                </span>
+              </div>
+            </div>
           </div>
 
-          {/* View Switcher / Status Indicator */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Desktop Mode Toggle */}
             {agreement.signingUrl && !isSigned && (
-              <div className="flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+              <div className="hidden sm:flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200/80">
                 <button
                   type="button"
                   onClick={() => setViewMode('PDF')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
-                    viewMode === 'PDF' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    viewMode === 'PDF'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
+                  <FileText size={13} />
                   PDF
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('SIGN')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
-                    viewMode === 'SIGN' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500'
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    viewMode === 'SIGN'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
-                  e-Sign Screen
+                  <Fingerprint size={13} />
+                  e-Sign
                 </button>
               </div>
             )}
 
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-              {isSigned ? (
-                <>
-                  <CheckCircle2 size={14} className="text-emerald-600" />
-                  <span className="text-emerald-700">Signed &amp; Archived in R2</span>
-                </>
-              ) : agreement.status === 'PENDING_SIGN' ? (
-                <>
-                  <Loader2 size={14} className="animate-spin text-amber-600" />
-                  <span className="text-amber-700">Waiting for Customer OTP...</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck size={14} className="text-indigo-500" />
-                  <span>
-                    {isCustomerDeal ? 'No-Email In-App e-Sign Ready' : 'Dealer Mode (No OTP)'}
-                  </span>
-                </>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={handleModalClose}
+              aria-label="Close"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            >
+              <X size={20} />
+            </button>
           </div>
         </div>
 
-        {/* Desk-to-Phone QR Banner (for buyer standing at counter) */}
-        {isCustomerDeal && !isSigned && agreement.signingUrl && qrDataUrl && showQrBox && (
-          <div className="px-4 sm:px-6 py-2.5 bg-indigo-50/90 border-b border-indigo-200 flex items-center justify-between gap-3 flex-wrap shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <Image
-                src={qrDataUrl}
-                alt="Desk-to-Phone Aadhaar e-Sign QR Code"
-                width={64}
-                height={64}
-                unoptimized
-                className="w-16 h-16 rounded-lg border border-indigo-200 bg-white p-1 shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-black text-indigo-950 flex items-center gap-1.5">
-                  <QrCode size={14} className="text-indigo-600 shrink-0" />
-                  <span>Desk-to-Phone Customer Scan</span>
-                </div>
-                <p className="text-[11px] text-indigo-800 m-0 mt-0.5 leading-snug">
-                  Ask customer across the desk to scan this QR with their phone camera to complete Aadhaar OTP e-Sign on their own mobile.
-                </p>
+        {/* Slim Step Progress Bar */}
+        <div className="px-4 sm:px-6 py-2 bg-white/90 border-b border-slate-200/70 flex items-center gap-2 overflow-x-auto shrink-0">
+          {[
+            { num: 1, label: 'Deal Saved', done: true },
+            { num: 2, label: 'Docs Ready', done: Boolean(agreement.unsignedPdfKey || agreement.signedPdfKey) },
+            {
+              num: 3,
+              label: isCustomerDeal ? 'Aadhaar e-Sign' : 'Dealer (No OTP)',
+              done: !isCustomerDeal || isSigned,
+              active: isCustomerDeal && !isSigned,
+              skipped: !isCustomerDeal,
+            },
+            { num: 4, label: 'Print & Share', done: isSigned || !isCustomerDeal },
+          ].map((step, idx, arr) => (
+            <div key={step.num} className="flex items-center gap-2 shrink-0 flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 transition-colors ${
+                    step.skipped
+                      ? 'bg-amber-500 text-white'
+                      : step.done
+                      ? 'bg-emerald-600 text-white'
+                      : step.active
+                      ? 'bg-indigo-600 text-white ring-4 ring-indigo-100'
+                      : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  {step.done && !step.skipped ? <Check size={11} strokeWidth={3} /> : step.num}
+                </span>
+                <span
+                  className={`text-[11px] font-bold truncate ${
+                    step.skipped
+                      ? 'text-amber-700'
+                      : step.done
+                      ? 'text-emerald-700'
+                      : step.active
+                      ? 'text-indigo-700'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {step.label}
+                </span>
               </div>
+              {idx < arr.length - 1 && (
+                <div
+                  className={`hidden sm:block flex-1 h-[2px] rounded-full min-w-[12px] ${
+                    step.done ? 'bg-emerald-200' : 'bg-slate-200'
+                  }`}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Outdated Draft Alert */}
+        {!isSigned && agreement.auditTrail?.outdated && (
+          <div className="px-4 sm:px-6 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-3 flex-wrap shrink-0">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-900 min-w-0">
+              <AlertTriangle size={14} className="text-amber-600 shrink-0" />
+              <span className="truncate">
+                Outdated Draft: {agreement.auditTrail?.outdatedReason || 'Deal details changed since this PDF was generated.'}
+              </span>
             </div>
             <button
               type="button"
-              onClick={handleCopySigningUrl}
-              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 text-[11px] font-bold hover:bg-indigo-100/60"
+              disabled={isRegenerating}
+              onClick={handleRefreshPdf}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors disabled:opacity-60 shrink-0"
             >
-              <Copy size={12} /> Copy Link
+              <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
+              Regenerate PDF
             </button>
           </div>
         )}
 
-        {/* Main Viewport: Embedded Signing Flow OR PDF Preview */}
-        <div className="flex-1 bg-slate-100 p-2 sm:p-4 min-h-0">
-          {viewMode === 'SIGN' && agreement.signingUrl && !isSigned ? (
-            <iframe
-              src={agreement.signingUrl}
-              title="In-App Aadhaar OTP e-Sign"
-              className="w-full h-full rounded-xl border border-emerald-300 bg-white shadow-inner"
-            />
-          ) : (
-            <iframe
-              ref={iframeRef}
-              src={pdfUrl}
-              title={label}
-              className="w-full h-full rounded-xl border border-slate-300 bg-white shadow-inner"
-            />
-          )}
+        {/* Mobile Tab Switcher */}
+        <div className="lg:hidden px-4 py-2 bg-white border-b border-slate-200/80 grid grid-cols-2 gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileTab('ACTIONS')}
+            className={`py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+              mobileTab === 'ACTIONS'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <Sparkles size={13} />
+            Sign &amp; Share
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('PREVIEW')}
+            className={`py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+              mobileTab === 'PREVIEW'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <FileText size={13} />
+            {showSignFrame ? 'e-Sign Screen' : 'PDF Preview'}
+          </button>
+        </div>
+
+        {/* Main Split Workspace */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+          {/* LEFT: Document / e-Sign Canvas */}
+          <div
+            className={`flex-1 min-w-0 min-h-0 flex flex-col bg-slate-200/60 ${
+              mobileTab === 'PREVIEW' ? 'flex' : 'hidden lg:flex'
+            }`}
+          >
+            {/* Slim Document Toolbar */}
+            <div className="px-3 sm:px-4 py-2 bg-slate-100/90 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[11px] font-bold text-slate-600 truncate">
+                  {showSignFrame ? 'Live In-App Aadhaar e-Sign Session' : 'A4 Agreement Preview'}
+                </span>
+                {showSignFrame && agreement.signingUrl && (
+                  <a
+                    href={agreement.signingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2 py-0.5 rounded-md transition-colors shrink-0"
+                  >
+                    <ExternalLink size={10} />
+                    Fullscreen
+                  </a>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {!isSigned && (
+                  <button
+                    type="button"
+                    disabled={isRegenerating}
+                    onClick={handleRefreshPdf}
+                    title="Refresh Draft PDF"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-bold transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
+                    <span className="hidden sm:inline">Refresh</span>
+                  </button>
+                )}
+                <a
+                  href={pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Open PDF in New Tab"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
+                >
+                  <ExternalLink size={12} />
+                  <span className="hidden sm:inline">Open</span>
+                </a>
+                <a
+                  href={`${pdfUrl}&download=1`}
+                  title="Download PDF"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
+                >
+                  <Download size={12} />
+                  <span className="hidden sm:inline">Download</span>
+                </a>
+                <button
+                  type="button"
+                  disabled={isPrinting}
+                  onClick={handlePrint}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shadow-xs transition-colors disabled:opacity-60"
+                >
+                  {isPrinting ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />}
+                  <span>Print</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Viewer Frame */}
+            <div className="flex-1 min-h-0 p-2 sm:p-4">
+              {showSignFrame ? (
+                <iframe
+                  src={agreement.signingUrl}
+                  title="In-App Aadhaar OTP e-Sign"
+                  className="w-full h-full rounded-2xl border-2 border-emerald-400/70 bg-white shadow-md"
+                />
+              ) : (
+                <iframe
+                  ref={iframeRef}
+                  src={pdfUrl}
+                  title={label}
+                  className="w-full h-full rounded-2xl border border-slate-300/90 bg-white shadow-md"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* RIGHT: Clean Grouped Action Sidebar */}
+          <div
+            className={`w-full lg:w-[340px] xl:w-[360px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-slate-200/80 flex flex-col min-h-0 ${
+              mobileTab === 'ACTIONS' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex'
+            }`}
+          >
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4" style={{ scrollbarWidth: 'thin' }}>
+              {/* SIGNED VERIFICATION CARD */}
+              {isSigned && (
+                <div className="rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/70 border border-emerald-200 p-4 flex flex-col gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <CheckCircle2 size={20} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-black text-emerald-950">
+                        {agreement.status === 'OFFLINE_SIGNED'
+                          ? 'Offline Copy Archived'
+                          : 'Aadhaar e-Sign Complete'}
+                      </div>
+                      <p className="text-[11px] text-emerald-800/80 font-medium mt-0.5 leading-snug">
+                        Signed agreement is securely stored in your cloud vault and ready to print.
+                      </p>
+                      {agreement.maskedAadhaar && (
+                        <div className="inline-flex items-center gap-1 mt-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">
+                          <ShieldCheck size={11} />
+                          Aadhaar {agreement.maskedAadhaar}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isPrinting}
+                    onClick={handlePrint}
+                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    {isPrinting ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />}
+                    {isPrinting ? 'Preparing PDF...' : '1-Click Print Final PDF'}
+                  </button>
+
+                  {agreement.status === 'OFFLINE_SIGNED' && (
+                    <button
+                      type="button"
+                      disabled={isCancellingOffline}
+                      onClick={handleCancelOfflineSigned}
+                      className="w-full py-2 px-3 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
+                    >
+                      {isCancellingOffline ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
+                      Revert to Unsigned Draft
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* STEP 1 CARD: DIGITAL SIGNING (Unsigned Customer Deals) */}
+              {isCustomerDeal && !isSigned && (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] uppercase font-black tracking-wider text-slate-600">
+                      Get Customer Signature
+                    </span>
+                    {agreement.status === 'PENDING_SIGN' ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-full">
+                        <Loader2 size={10} className="animate-spin" />
+                        Live
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-semibold text-slate-400">No email needed</span>
+                    )}
+                  </div>
+
+                  {/* Hero Primary CTA */}
+                  <button
+                    type="button"
+                    disabled={isStartingEsign}
+                    onClick={handleStartInAppEsign}
+                    className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm shadow-emerald-600/20 transition-all flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
+                  >
+                    {isStartingEsign ? (
+                      <Loader2 size={18} className="animate-spin shrink-0" />
+                    ) : (
+                      <Fingerprint size={18} className="shrink-0" />
+                    )}
+                    <div className="text-left leading-tight">
+                      <div className="text-xs sm:text-sm font-black">
+                        {agreement.signingUrl ? 'Open In-App e-Sign Screen' : 'Start In-App Aadhaar e-Sign'}
+                      </div>
+                      <div className="text-[10px] font-medium text-emerald-100">
+                        Instant OTP right on this screen
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Desk-to-Phone QR Card */}
+                  {agreement.signingUrl && qrDataUrl && (
+                    <div className="rounded-xl bg-white border border-indigo-100 p-3 flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-[11px] font-black text-indigo-950">
+                          <QrCode size={13} className="text-indigo-600" />
+                          <span>Scan on Customer Phone</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowQr((prev) => !prev)}
+                          className="text-[10px] font-bold text-indigo-600 hover:underline"
+                        >
+                          {showQr ? 'Hide' : 'Show'}
+                        </button>
+                      </div>
+                      {showQr && (
+                        <div className="flex items-center gap-3">
+                          <Image
+                            src={qrDataUrl}
+                            alt="Aadhaar e-Sign QR"
+                            width={84}
+                            height={84}
+                            unoptimized
+                            className="w-[84px] h-[84px] rounded-xl border border-slate-200 bg-white p-1 shrink-0"
+                          />
+                          <div className="flex flex-col gap-2 min-w-0">
+                            <p className="text-[11px] text-slate-600 leading-snug m-0">
+                              Buyer scans with camera to sign with Aadhaar OTP on their own phone.
+                            </p>
+                            <a
+                              href={agreement.signingUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 hover:text-teal-800"
+                            >
+                              <ExternalLink size={11} />
+                              Open Fullscreen Link
+                            </a>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Secondary Sign Methods */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopySigningUrl}
+                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      {copiedLink ? (
+                        <>
+                          <Check size={13} className="text-emerald-600" />
+                          <span className="text-emerald-700">Copied!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={13} />
+                          <span>Copy Link</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isUploadingOffline}
+                      onClick={() => offlineInputRef.current?.click()}
+                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-200 text-slate-700 hover:text-amber-800 text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
+                    >
+                      {isUploadingOffline ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Upload size={13} />
+                      )}
+                      <span>Wet-Sign Upload</span>
+                    </button>
+                  </div>
+
+                  {/* Pending Offline File Confirmation */}
+                  {pendingOfflineFile && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 flex flex-col gap-2">
+                      <div className="text-[11px] font-bold text-amber-900 truncate">
+                        Ready: {pendingOfflineFile.name} ({Math.max(1, Math.round(pendingOfflineFile.size / 1024))} KB)
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={isUploadingOffline}
+                          onClick={handleCancelPendingOffline}
+                          className="flex-1 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-bold hover:bg-slate-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isUploadingOffline}
+                          onClick={handleConfirmOfflineUpload}
+                          className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                        >
+                          {isUploadingOffline ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                          {isUploadingOffline ? 'Uploading...' : 'Attach'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* DEALER MODE CARD */}
+              {!isCustomerDeal && !isSigned && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex items-start gap-3">
+                  <ShieldCheck size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-xs font-black text-amber-900">Dealer Fast Mode</div>
+                    <p className="text-[11px] text-amber-800/80 leading-snug mt-0.5 m-0">
+                      Aadhaar OTP e-Sign is skipped for dealer transactions. Print or share the agreement PDF directly.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 2 CARD: SEND & SHARE (Single unified language toggle!) */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] uppercase font-black tracking-wider text-slate-600">
+                    Send &amp; Share
+                  </span>
+                  {(agreement.signerMobile || (isCustomerDeal && !isSigned)) && (
+                    <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setMsgLang('EN')}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all ${
+                          msgLang === 'EN' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+                        }`}
+                      >
+                        EN
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMsgLang('GU')}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all ${
+                          msgLang === 'GU' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500'
+                        }`}
+                      >
+                        ગુજરાતી
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Primary Phone-Deal Button (unsigned customer) OR Share PDF (signed/dealer) */}
+                {isCustomerDeal && !isSigned ? (
+                  <button
+                    type="button"
+                    disabled={isSendingLink}
+                    onClick={() => handleSendLink('WHATSAPP')}
+                    className="w-full py-2.5 px-3.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    {isSendingLink ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                    <span>Send e-Sign Link on WhatsApp ({msgLang})</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSharePdf}
+                    className="w-full py-2.5 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Share2 size={14} />
+                    <span>Share PDF Document</span>
+                  </button>
+                )}
+
+                {/* Compact Secondary Share Options */}
+                <div className={`grid gap-2 ${agreement.signerMobile ? (isCustomerDeal && !isSigned ? 'grid-cols-3' : 'grid-cols-2') : 'grid-cols-1'}`}>
+                  {agreement.signerMobile && (
+                    <button
+                      type="button"
+                      disabled={isSendingConfirm}
+                      onClick={() => handleSendConfirmation('WHATSAPP')}
+                      className="py-2 px-2 rounded-xl bg-green-50 hover:bg-green-100 border border-green-200 text-green-800 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60"
+                      title="Send Deal Confirmation on WhatsApp"
+                    >
+                      <MessageSquare size={12} />
+                      <span>{isCustomerDeal && !isSigned ? 'Receipt' : 'WhatsApp'}</span>
+                    </button>
+                  )}
+                  {agreement.signerMobile && (
+                    <button
+                      type="button"
+                      disabled={isSendingConfirm}
+                      onClick={() => handleSendConfirmation('SMS')}
+                      className="py-2 px-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60"
+                      title="Send Confirmation SMS"
+                    >
+                      <MessageSquare size={12} />
+                      <span>SMS</span>
+                    </button>
+                  )}
+                  {isCustomerDeal && !isSigned && (
+                    <button
+                      type="button"
+                      onClick={handleSharePdf}
+                      className="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors flex items-center justify-center gap-1"
+                      title="Share PDF file"
+                    >
+                      <Share2 size={12} />
+                      <span>Share PDF</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Compact Quick Document Utilities (useful on mobile when Actions tab is active) */}
+              <div className="lg:hidden grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  disabled={isPrinting}
+                  onClick={handlePrint}
+                  className="py-2.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Printer size={13} />
+                  Print
+                </button>
+                <a
+                  href={`${pdfUrl}&download=1`}
+                  className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Download size={13} />
+                  Save
+                </a>
+                <a
+                  href={pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5"
+                >
+                  <ExternalLink size={13} />
+                  Open
+                </a>
+              </div>
+            </div>
+
+            {/* Bottom Done Footer */}
+            <div className="p-4 border-t border-slate-200/80 bg-slate-50/70 shrink-0 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 truncate">
+                <ShieldCheck size={13} className="text-indigo-500 shrink-0" />
+                <span className="truncate">Hariram Motors Vault</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleModalClose}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors shrink-0"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>,

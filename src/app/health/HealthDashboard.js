@@ -52,11 +52,14 @@ import {
 
   KeyRound,
 
-  Coins
+  Coins,
+  AlertTriangle,
+  Send,
+  ExternalLink
 
 } from 'lucide-react';
 
-import { getSystemHealthData } from '@/actions/health';
+import { getSystemHealthData, getFailedMessageLogs, retryMessageLog } from '@/actions/health';
 
 import toast from 'react-hot-toast';
 
@@ -69,6 +72,57 @@ export default function HealthDashboard() {
   const [loading, setLoading] = useState(true);
 
   const [refreshing, setRefreshing] = useState(false);
+
+  const [showFailedLogs, setShowFailedLogs] = useState(false);
+  const [failedLogs, setFailedLogs] = useState([]);
+  const [loadingFailedLogs, setLoadingFailedLogs] = useState(false);
+  const [retryingLogId, setRetryingLogId] = useState(null);
+
+  const toggleFailedLogs = async () => {
+    const nextOpen = !showFailedLogs;
+    setShowFailedLogs(nextOpen);
+    if (nextOpen) {
+      setLoadingFailedLogs(true);
+      try {
+        const res = await getFailedMessageLogs();
+        if (res?.success) {
+          setFailedLogs(res.logs || []);
+        } else {
+          toast.error(res?.error || 'Could not load failed messages');
+        }
+      } finally {
+        setLoadingFailedLogs(false);
+      }
+    }
+  };
+
+  const handleRetryLog = async (logId) => {
+    setRetryingLogId(logId);
+    try {
+      const res = await retryMessageLog(logId);
+      if (res?.success) {
+        toast.success(res.isMock ? 'Queued in dry-run mode (gateway env unset)' : 'Message resent successfully!');
+        setFailedLogs((prev) => prev.filter((l) => l.id !== logId));
+        setData((prev) =>
+          prev?.phase2Readiness
+            ? {
+                ...prev,
+                phase2Readiness: {
+                  ...prev.phase2Readiness,
+                  failedMessageLogsCount: Math.max(0, (prev.phase2Readiness.failedMessageLogsCount || 1) - 1),
+                },
+              }
+            : prev
+        );
+      } else if (res?.fallbackUrl) {
+        toast.error(res?.error || 'Gateway retry failed — you can open fallback link manually.');
+      } else {
+        toast.error(res?.error || 'Retry failed');
+      }
+    } finally {
+      setRetryingLogId(null);
+    }
+  };
 
 
 
@@ -160,7 +214,7 @@ export default function HealthDashboard() {
 
   return (
 
-    <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-8 space-y-6 max-w-7xl mx-auto">
 
       {/* ── Page Header ── */}
 
@@ -206,7 +260,7 @@ export default function HealthDashboard() {
 
         {/* Controls: Month Picker & Refresh */}
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto max-w-full">
 
           <div className="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200 text-xs font-semibold text-slate-700">
 
@@ -484,12 +538,27 @@ export default function HealthDashboard() {
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                 R2 Docs Bucket
               </div>
-              <div className={`text-sm font-bold ${data.phase2Readiness.r2DocsReachable ? 'text-emerald-700' : 'text-red-600'}`}>
-                {data.phase2Readiness.r2DocsReachable ? 'Reachable' : 'Unreachable'}
+              <div className={`text-sm font-bold ${
+                !data.phase2Readiness.r2DocsReachable
+                  ? 'text-red-600'
+                  : data.phase2Readiness.r2DocsWarning80
+                  ? 'text-amber-600'
+                  : 'text-emerald-700'
+              }`}>
+                {!data.phase2Readiness.r2DocsReachable
+                  ? 'Unreachable'
+                  : data.phase2Readiness.r2DocsWarning80
+                  ? `Warning (${data.phase2Readiness.r2DocsPercentage}%)`
+                  : 'Reachable'}
               </div>
               <div className="text-[11px] text-slate-500 font-mono truncate mt-0.5">
                 {data.phase2Readiness.r2DocsBucket}
               </div>
+              {data.phase2Readiness.r2DocsReachable && (
+                <div className="text-[10px] text-slate-500 font-semibold mt-1">
+                  {data.phase2Readiness.r2DocsFileCount || 0} files · {data.phase2Readiness.r2DocsUsedMB || 0} MB / {data.phase2Readiness.r2DocsLimitGB || 10} GB
+                </div>
+              )}
             </div>
 
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
@@ -529,22 +598,126 @@ export default function HealthDashboard() {
                 {data.phase2Readiness.messagingMode}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                SMS / WhatsApp Adapter
+                Auto: {data.phase2Readiness.autoNotifyChannel || 'WHATSAPP'} ({data.phase2Readiness.autoNotifyLang || 'EN'})
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                Failed MessageLogs
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-col justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Failed MessageLogs
+                </div>
+                <div className={`text-sm font-bold ${data.phase2Readiness.failedMessageLogsCount > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                  {data.phase2Readiness.failedMessageLogsCount}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  MessageLog status FAILED
+                </div>
               </div>
-              <div className={`text-sm font-bold ${data.phase2Readiness.failedMessageLogsCount > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
-                {data.phase2Readiness.failedMessageLogsCount}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                MessageLog status FAILED
-              </div>
+              {data.phase2Readiness.failedMessageLogsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={toggleFailedLogs}
+                  className="mt-2 text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg px-2.5 py-1 transition-colors text-left w-fit"
+                >
+                  {showFailedLogs ? 'Hide Queue' : 'View & Retry'}
+                </button>
+              )}
             </div>
           </div>
+
+          {data.phase2Readiness.r2DocsWarning80 && (
+            <div className="mt-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
+              <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900">
+                <strong className="font-bold">R2 Docs Storage Warning ({data.phase2Readiness.r2DocsPercentage}% used):</strong>{' '}
+                {data.phase2Readiness.r2DocsUsedMB} MB of {data.phase2Readiness.r2DocsLimitGB} GB free tier used across {data.phase2Readiness.r2DocsFileCount} vehicle files. Consider upgrading Cloudflare R2 or archiving old sold vehicles.
+              </div>
+            </div>
+          )}
+
+          <div className="mt-3.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5 text-[11px] text-slate-600">
+            <Info size={14} className="text-indigo-500 shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-slate-800">Backup Scope Note:</strong> Nightly cron (<code className="font-mono text-[10px]">backup-job/backup.sh</code>) dumps PostgreSQL tables only (<code className="font-mono text-[10px]">pg_dump</code>). Uploaded KYC images &amp; signed PDFs inside R2 require separate Cloudflare R2 bucket versioning or periodic mirror backups.
+            </span>
+          </div>
+
+          {showFailedLogs && (
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50/40 overflow-hidden">
+              <div className="px-4 py-2.5 bg-red-50 border-b border-red-200/80 flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-red-900 uppercase tracking-wider">
+                  Failed Notifications — 1-Click Retry
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowFailedLogs(false)}
+                  className="text-[11px] font-bold text-red-700 hover:underline"
+                >
+                  Close
+                </button>
+              </div>
+              {loadingFailedLogs ? (
+                <div className="p-4 text-xs text-slate-600 font-medium">Loading failed messages...</div>
+              ) : failedLogs.length === 0 ? (
+                <div className="p-4 text-xs text-emerald-700 font-bold">All failed messages resolved!</div>
+              ) : (
+                <div className="divide-y divide-red-100 max-h-72 overflow-y-auto">
+                  {failedLogs.map((log) => {
+                    const ten = String(log.recipientMobile || '').replace(/[^\d]/g, '').slice(-10);
+                    const waFallback = ten.length === 10 && log.message
+                      ? `https://wa.me/91${ten}?text=${encodeURIComponent(log.message)}`
+                      : null;
+                    return (
+                      <div key={log.id} className="p-3.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                              {log.channel}
+                            </span>
+                            <span className="text-xs font-bold text-slate-900">
+                              {log.eventType}
+                            </span>
+                            <span className="text-[11px] font-mono text-slate-500">
+                              ****{ten.slice(-4)}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {log.createdAt ? new Date(log.createdAt).toLocaleString('en-IN') : ''}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-red-600 font-medium mt-1 truncate">
+                            {log.errorMessage}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {waFallback && (
+                            <a
+                              href={waFallback}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 text-[11px] font-bold"
+                            >
+                              <ExternalLink size={12} />
+                              WA Manual
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            disabled={retryingLogId === log.id}
+                            onClick={() => handleRetryLog(log.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-60"
+                          >
+                            <Send size={12} />
+                            {retryingLogId === log.id ? 'Retrying...' : 'Retry'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

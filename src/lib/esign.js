@@ -2,6 +2,34 @@ import crypto from 'crypto';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { SIGNATURE_COORDINATES } from '@/lib/pdfAgreement';
 
+const A4_HEIGHT = 841.89;
+
+/**
+ * Converts bottom-left PDF signature coordinates when a provider explicitly expects top-left origin.
+ * Standard PDF / Leegality v3.0 uses BOTTOM_LEFT; override via LEEGALITY_COORD_ORIGIN or SIGNZY_COORD_ORIGIN=TOP_LEFT.
+ */
+export function getProviderCoordinates(box, provider = 'LEEGALITY') {
+  const envKey = provider === 'SIGNZY' ? 'SIGNZY_COORD_ORIGIN' : 'LEEGALITY_COORD_ORIGIN';
+  const origin = String(process.env[envKey] || 'BOTTOM_LEFT').trim().toUpperCase();
+  if (origin === 'TOP_LEFT') {
+    const convertedY = Math.max(0, Math.round((A4_HEIGHT - box.y - box.height) * 100) / 100);
+    return {
+      page: box.page,
+      x: box.x,
+      y: convertedY,
+      width: box.width,
+      height: box.height,
+    };
+  }
+  return {
+    page: box.page,
+    x: box.x,
+    y: box.y,
+    width: box.width,
+    height: box.height,
+  };
+}
+
 function getHmacSecret() {
   return (
     process.env.ESIGN_WEBHOOK_SECRET ||
@@ -67,15 +95,7 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
           name: agreement.signerName,
           phone: cleanMobile,
           notify: false, // Suppress email/SMS — embedded in-app signing
-          appearances: [
-            {
-              x: SIGNATURE_COORDINATES.party.x,
-              y: SIGNATURE_COORDINATES.party.y,
-              width: SIGNATURE_COORDINATES.party.width,
-              height: SIGNATURE_COORDINATES.party.height,
-              page: SIGNATURE_COORDINATES.party.page,
-            },
-          ],
+          appearances: [getProviderCoordinates(SIGNATURE_COORDINATES.party, 'LEEGALITY')],
         },
       ],
       irn: agreement.id,
@@ -118,7 +138,7 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
       signerName: agreement.signerName,
       signerMobile: cleanMobile,
       sendEmail: false,
-      coordinates: SIGNATURE_COORDINATES.party,
+      coordinates: getProviderCoordinates(SIGNATURE_COORDINATES.party, 'SIGNZY'),
       referenceId: agreement.id,
       webhookUrl,
       redirectUrl: `${baseUrl}/inventory?esign_done=${agreement.id}`,
@@ -155,7 +175,7 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
 
   if (!provider) {
     throw new Error(
-      'e-Sign provider is not configured. Set LEEGALITY_AUTH_TOKEN, SIGNZY_API_KEY, or ESIGN_PROVIDER=MOCK.'
+      'Online Aadhaar e-Sign is not activated yet. Please use 1-Click Print & Offline Wet-Sign to complete and archive this agreement.'
     );
   }
 

@@ -12,6 +12,7 @@ const ADMIN_ROUTES = [
   '/profit',
   '/accounts',
   '/inventory',
+  '/agreements',
   '/esign',
   '/history',
   '/users',
@@ -25,6 +26,7 @@ export async function proxy(request) {
   // Always allow public routes and assets
   if (
     pathname === '/login' ||
+    pathname === '/~offline' ||
     pathname.startsWith('/store') ||
     pathname.startsWith('/api/ping') ||
     pathname.startsWith('/api/esign/webhook') ||

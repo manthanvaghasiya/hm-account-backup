@@ -9,26 +9,36 @@ on:
 jobs:
   backup:
     runs-on: ubuntu-latest
-    steps:
+    steps:  
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Build & Run Backup via PostgreSQL 18 Docker Container
         env:
-          INPUT_DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          INPUT_AWS_KEY: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          INPUT_AWS_SECRET: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
-          DB_URL="${INPUT_DATABASE_URL:-postgresql://hariram_db_user:f9M8eSZvl5xCWlfFu4yDKkRNFLsvdKB7@dpg-dbi1kup42hec73c6jqkg-a.singapore-postgres.render.com/hariram_db_jcoo}"
-          AWS_KEY="${INPUT_AWS_KEY:-74ff9e7ca585bb7390919b1b291469fd}"
-          AWS_SEC="${INPUT_AWS_SECRET:-98ef37b77434a3a2eec0d41d588f4d995d3b486cced89cb4a59bea472d4baa90}"
+          set -euo pipefail
+
+          # Fail closed if any required GitHub Secret is missing (zero hardcoded fallbacks)
+          for VAR in DATABASE_URL R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!VAR:-}" ]; then
+              echo "ERROR: Missing required GitHub Actions secret: $VAR" >&2
+              exit 1
+            fi
+          done
+
+          BUCKET="${R2_BUCKET_NAME:-hariram-motor-backups}"
 
           docker build -t hariram-backup-job ./backup-job
           docker run --rm \
-            -e DATABASE_URL="$DB_URL" \
-            -e R2_BUCKET_NAME="hariram-motor-backups" \
-            -e R2_ACCOUNT_ID="e8b26c99596c31f389173a28c7f375e9" \
-            -e AWS_ACCESS_KEY_ID="$AWS_KEY" \
-            -e AWS_SECRET_ACCESS_KEY="$AWS_SEC" \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e R2_BUCKET_NAME="$BUCKET" \
+            -e R2_ACCOUNT_ID="$R2_ACCOUNT_ID" \
+            -e AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" \
+            -e AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
             -e AWS_DEFAULT_REGION="auto" \
             hariram-backup-job

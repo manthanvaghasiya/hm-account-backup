@@ -3,6 +3,7 @@ import "./globals.css";
 import Sidebar from "@/components/Sidebar";
 import { getSession } from "@/lib/session";
 import ToastProvider from "@/components/ToastProvider";
+import NetworkStatusBanner from "@/components/NetworkStatusBanner";
 import { cookies } from "next/headers";
 import { getEffectiveGlobalMonth } from "@/lib/monthHelper";
 
@@ -59,6 +60,7 @@ export default async function RootLayout({ children }) {
   const cookieStore = await cookies();
   const { dateString: initialMonth } = getEffectiveGlobalMonth(cookieStore);
   const theme = cookieStore.get('theme')?.value || 'light';
+  const initialSidebarCollapsed = cookieStore.get('sidebar_collapsed')?.value === '1';
 
   return (
     <html 
@@ -94,7 +96,8 @@ export default async function RootLayout({ children }) {
       </head>
       <body className="flex flex-col md:flex-row h-[100dvh] md:h-screen w-full overflow-hidden text-slate-900 dark:text-slate-100 m-0 relative bg-slate-50 dark:bg-slate-950 transition-colors duration-200">
         <ToastProvider />
-        <Sidebar session={session} initialMonth={initialMonth} />
+        <NetworkStatusBanner />
+        <Sidebar session={session} initialMonth={initialMonth} initialCollapsed={initialSidebarCollapsed} />
         <div 
           className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 md:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 5.5rem)' }}

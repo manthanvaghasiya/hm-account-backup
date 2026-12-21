@@ -11,7 +11,7 @@ import {
   uploadFileToR2,
 } from '@/lib/r2Storage';
 import {
-  sendDealNotification,
+  sendAutoDealNotification,
   buildBookingTokenMessage,
   buildPurchaseMessage,
   buildSaleMessage,
@@ -144,6 +144,13 @@ export async function POST(request) {
       },
     });
 
+    const prevTrail =
+      agreement.auditTrail &&
+      typeof agreement.auditTrail === 'object' &&
+      !Array.isArray(agreement.auditTrail)
+        ? agreement.auditTrail
+        : {};
+
     const updated = await prisma.vehicleAgreement.update({
       where: { id: agreement.id },
       data: {
@@ -155,6 +162,7 @@ export async function POST(request) {
         signedAt,
         failureReason: null,
         auditTrail: {
+          ...prevTrail,
           provider: 'MOCK',
           maskedAadhaar,
           signedAt: signedAt.toISOString(),
@@ -167,35 +175,37 @@ export async function POST(request) {
       const vehicleLabel = `${agreement.vehicle.make} ${agreement.vehicle.model}${
         agreement.vehicle.registration ? ` (${agreement.vehicle.registration})` : ''
       }`;
-      let msg = '';
-      if (agreement.agreementType === 'BOOKING_TOKEN') {
-        msg = buildBookingTokenMessage({
-          customerName: agreement.signerName,
-          vehicleLabel,
-          tokenAmount: agreement.token?.amount || agreement.dealAmount,
-          agreedSalePrice: agreement.token?.agreedSalePrice,
-        });
-      } else if (agreement.agreementType === 'PURCHASE') {
-        msg = buildPurchaseMessage({
-          sellerName: agreement.signerName,
-          vehicleLabel,
-          purchasePrice: agreement.dealAmount,
-        });
-      } else {
-        msg = buildSaleMessage({
-          customerName: agreement.signerName,
-          vehicleLabel,
-          salePrice: agreement.dealAmount,
-          pendingBalance: agreement.vehicle.salePendingBalance,
-        });
-      }
 
-      await sendDealNotification({
-        channel: 'SMS',
+      await sendAutoDealNotification({
         eventType: agreement.agreementType,
         mobile: agreement.signerMobile,
-        message: msg,
         referenceId: agreement.id,
+        buildMessage: (lang) => {
+          if (agreement.agreementType === 'BOOKING_TOKEN') {
+            return buildBookingTokenMessage({
+              customerName: agreement.signerName,
+              vehicleLabel,
+              tokenAmount: agreement.token?.amount || agreement.dealAmount,
+              agreedSalePrice: agreement.token?.agreedSalePrice,
+              lang,
+            });
+          }
+          if (agreement.agreementType === 'PURCHASE') {
+            return buildPurchaseMessage({
+              sellerName: agreement.signerName,
+              vehicleLabel,
+              purchasePrice: agreement.dealAmount,
+              lang,
+            });
+          }
+          return buildSaleMessage({
+            customerName: agreement.signerName,
+            vehicleLabel,
+            salePrice: agreement.dealAmount,
+            pendingBalance: agreement.vehicle.salePendingBalance,
+            lang,
+          });
+        },
       });
     }
 

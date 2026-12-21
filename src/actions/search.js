@@ -14,7 +14,7 @@ export async function quickSearchVehicles(rawQuery) {
       return { success: false, error: 'Unauthorized', results: [] };
     }
 
-    const q = String(rawQuery || '').trim();
+    const q = String(rawQuery || '').trim().slice(0, 80);
     if (q.length < 2) {
       return { success: true, results: [] };
     }

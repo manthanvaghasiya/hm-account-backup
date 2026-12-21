@@ -4,6 +4,8 @@ import { getSession } from '@/lib/session';
 import { getFileBufferFromR2 } from '@/lib/r2Storage';
 import { generateVehicleDossierPdf } from '@/lib/pdfDossier';
 
+export const maxDuration = 60;
+
 export async function GET(request, context) {
   try {
     const session = await getSession();

@@ -55,6 +55,7 @@ export async function GET(request) {
         'Content-Type': 'application/octet-stream',
         'Content-Disposition': `attachment; filename="${key}"`,
         'Content-Length': response.ContentLength ? response.ContentLength.toString() : '',
+        'X-Content-Type-Options': 'nosniff',
         'ETag': response.ETag || '',
         'Cache-Control': 'private, no-cache, no-store, must-revalidate',
       },

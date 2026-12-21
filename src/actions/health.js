@@ -9,6 +9,12 @@ import { requireAdmin } from '@/lib/authGuard';
 import { ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { getDocsBucketName, getR2Client } from '@/lib/r2Storage';
 import { getConfiguredEsignProvider } from '@/lib/esign';
+import { getIstMonthBounds, getIstYearMonth } from '@/lib/monthHelper';
+import {
+  sendDealNotification,
+  getPreferredAutoChannel,
+  getAutoNotifyLang,
+} from '@/lib/messaging';
 
 
 
@@ -20,17 +26,14 @@ export async function getSystemHealthData(year, monthIndex) {
 
 
 
-    const d = new Date();
+    const istNow = getIstYearMonth();
+    const rawYear = year !== undefined ? Number(year) : istNow.year;
+    const rawMonthIndex = monthIndex !== undefined ? Number(monthIndex) : istNow.month;
 
-    const currentYear = year !== undefined ? Number(year) : d.getFullYear();
-
-    const currentMonthIndex = monthIndex !== undefined ? Number(monthIndex) : d.getMonth();
-
-
-
-    const startDate = new Date(currentYear, currentMonthIndex, 1);
-
-    const endDate = new Date(currentYear, currentMonthIndex + 1, 0, 23, 59, 59, 999);
+    const { startDate, endDate, year: currentYear, month: currentMonthIndex } = getIstMonthBounds(
+      rawYear,
+      rawMonthIndex
+    );
 
 
 
@@ -586,19 +589,41 @@ export async function getSystemHealthData(year, monthIndex) {
       const docsBucket = getDocsBucketName();
       let r2DocsReachable = false;
       let r2DocsError = null;
+      let r2DocsFileCount = 0;
+      let r2DocsBytes = 0;
       try {
         const docsClient = getR2Client();
-        await docsClient.send(
-          new ListObjectsV2Command({
-            Bucket: docsBucket,
-            Prefix: 'vehicles/',
-            MaxKeys: 1,
-          })
-        );
-        r2DocsReachable = true;
+        let continuationToken = undefined;
+        let pages = 0;
+        do {
+          const docsRes = await docsClient.send(
+            new ListObjectsV2Command({
+              Bucket: docsBucket,
+              Prefix: 'vehicles/',
+              MaxKeys: 1000,
+              ...(continuationToken ? { ContinuationToken: continuationToken } : {}),
+            })
+          );
+          r2DocsReachable = true;
+          for (const obj of docsRes.Contents || []) {
+            r2DocsFileCount += 1;
+            r2DocsBytes += Number(obj.Size || 0);
+          }
+          continuationToken = docsRes.IsTruncated ? docsRes.NextContinuationToken : undefined;
+          pages += 1;
+        } while (continuationToken && pages < 5);
       } catch (docsErr) {
         r2DocsError = docsErr?.message || 'Unable to access docs bucket';
       }
+
+      const r2DocsLimitGB = 10;
+      const r2DocsUsedMB = parseFloat((r2DocsBytes / (1024 * 1024)).toFixed(2));
+      const r2DocsPercentage = parseFloat(
+        (((r2DocsBytes / (1024 * 1024 * 1024)) / r2DocsLimitGB) * 100).toFixed(2)
+      );
+      const r2DocsWarning80 = r2DocsPercentage >= 80;
+      const autoNotifyChannel = getPreferredAutoChannel();
+      const autoNotifyLang = getAutoNotifyLang();
 
       const esignProvider = getConfiguredEsignProvider() || 'UNCONFIGURED';
       const isMockInProduction =
@@ -628,7 +653,7 @@ export async function getSystemHealthData(year, monthIndex) {
       // ───────────────────────────────────────────────
       // 4c. Digital Agreement & e-Sign Cost / Savings Meter (Informational Only)
       // ───────────────────────────────────────────────
-      const unitCostInr = Number(process.env.NEXT_PUBLIC_ESIGN_UNIT_COST || 25) || 25;
+      const unitCostInr = Math.max(1, Number(process.env.NEXT_PUBLIC_ESIGN_UNIT_COST || 25) || 25);
       const [
         monthAgreements,
         dealerPurchasesMonth,
@@ -1192,10 +1217,17 @@ export async function getSystemHealthData(year, monthIndex) {
           r2DocsBucket: docsBucket,
           r2DocsReachable,
           r2DocsError,
+          r2DocsFileCount,
+          r2DocsUsedMB,
+          r2DocsLimitGB,
+          r2DocsPercentage,
+          r2DocsWarning80,
           esignProvider,
           isMockInProduction,
           esignWebhookSecretConfigured,
           messagingMode,
+          autoNotifyChannel,
+          autoNotifyLang,
           failedMessageLogsCount,
           pendingAgreementsCount,
         },
@@ -1218,4 +1250,80 @@ export async function getSystemHealthData(year, monthIndex) {
     }
 
   }
+
+export async function getFailedMessageLogs() {
+  try {
+    await requireAdmin();
+    const rows = await prisma.messageLog.findMany({
+      where: { status: 'FAILED' },
+      orderBy: { createdAt: 'desc' },
+      take: 25,
+    });
+    return {
+      success: true,
+      logs: rows.map((r) => ({
+        id: r.id,
+        channel: r.channel,
+        eventType: r.eventType,
+        recipientMobile: r.recipientMobile,
+        referenceId: r.referenceId,
+        errorMessage: r.errorMessage || 'Unknown dispatch error',
+        message: r.payload?.message || '',
+        lang: r.payload?.lang || 'EN',
+        createdAt: r.createdAt ? r.createdAt.toISOString() : null,
+      })),
+    };
+  } catch (error) {
+    console.error('getFailedMessageLogs Error:', error);
+    return { success: false, error: error.message || 'Failed to load failed message logs.' };
+  }
+}
+
+export async function retryMessageLog(logId) {
+  try {
+    await requireAdmin();
+    if (!logId || typeof logId !== 'string') {
+      return { success: false, error: 'Valid logId is required.' };
+    }
+
+    const row = await prisma.messageLog.findUnique({ where: { id: logId } });
+    if (!row) {
+      return { success: false, error: 'Message log not found.' };
+    }
+    if (row.status !== 'FAILED') {
+      return { success: true, alreadyResolved: true };
+    }
+
+    const text = row.payload?.message || '';
+    if (!text) {
+      return { success: false, error: 'Original message text is missing; resend manually from the vehicle agreement.' };
+    }
+
+    const res = await sendDealNotification({
+      channel: row.channel,
+      eventType: row.eventType,
+      mobile: row.recipientMobile,
+      message: text,
+      lang: row.payload?.lang || 'EN',
+      referenceId: row.referenceId,
+      forceResend: true,
+    });
+
+    if (res.success) {
+      const outcome = res.isMock ? 'QUEUED (dry-run)' : 'SENT';
+      await prisma.messageLog.update({
+        where: { id: row.id },
+        data: {
+          status: 'RESOLVED',
+          errorMessage: `${row.errorMessage || 'Failed'} [Retried -> ${outcome}]`,
+        },
+      });
+    }
+
+    return res;
+  } catch (error) {
+    console.error('retryMessageLog Error:', error);
+    return { success: false, error: error.message || 'Retry failed.' };
+  }
+}
 

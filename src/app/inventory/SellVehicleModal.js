@@ -193,12 +193,12 @@ export default function SellVehicleModal({ inStock, accounts }) {
       return false;
     }
     const cleanMobile = customerMobile.trim();
-    if (salePartyType !== 'DEALER' && !/^[0-9]{10}$/.test(cleanMobile)) {
-      toast.error('Please enter a valid 10-digit Customer Mobile Number.');
+    if (salePartyType !== 'DEALER' && !/^[6-9]\d{9}$/.test(cleanMobile)) {
+      toast.error('Please enter a valid 10-digit Indian Customer Mobile Number (starting with 6-9).');
       return false;
     }
-    if (salePartyType === 'DEALER' && cleanMobile && !/^[0-9]{10}$/.test(cleanMobile)) {
-      toast.error('Please enter a valid 10-digit Dealer Mobile Number (or leave blank).');
+    if (salePartyType === 'DEALER' && cleanMobile && !/^[6-9]\d{9}$/.test(cleanMobile)) {
+      toast.error('Please enter a valid 10-digit Indian Dealer Mobile Number (or leave blank).');
       return false;
     }
     if (overpaidAmount > 0) {

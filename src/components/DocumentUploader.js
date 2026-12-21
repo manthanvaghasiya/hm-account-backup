@@ -107,6 +107,7 @@ export default function DocumentUploader({
   const [isUploading, setIsUploading] = useState(false);
   const [deletingKey, setDeletingKey] = useState(null);
   const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
 
   const handleFilesSelected = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -158,6 +159,9 @@ export default function DocumentUploader({
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
+      if (cameraInputRef.current) {
+        cameraInputRef.current.value = '';
+      }
     }
   };
 
@@ -208,6 +212,15 @@ export default function DocumentUploader({
         </select>
 
         <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleFilesSelected}
+          className="hidden"
+        />
+
+        <input
           ref={fileInputRef}
           type="file"
           multiple
@@ -216,25 +229,47 @@ export default function DocumentUploader({
           className="hidden"
         />
 
-        <button
-          type="button"
-          disabled={isUploading}
-          onClick={() => fileInputRef.current?.click()}
-          className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-700 font-bold text-xs transition-all disabled:opacity-60"
-        >
-          {isUploading ? (
-            <>
-              <Loader2 size={15} className="animate-spin" />
-              <span>Uploading to Cloud...</span>
-            </>
-          ) : (
-            <>
-              <Camera size={15} />
-              <Upload size={14} />
-              <span>Upload / Capture {selectedDocType}</span>
-            </>
-          )}
-        </button>
+        <div className="flex-1 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={isUploading}
+            onClick={() => cameraInputRef.current?.click()}
+            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 font-bold text-xs transition-all disabled:opacity-60"
+            title={`Open Rear Camera to snap ${selectedDocType}`}
+          >
+            {isUploading ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                <span>Saving...</span>
+              </>
+            ) : (
+              <>
+                <Camera size={15} />
+                <span>Snap Camera</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={isUploading}
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-700 font-bold text-xs transition-all disabled:opacity-60"
+            title={`Upload image or PDF for ${selectedDocType}`}
+          >
+            {isUploading ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                <span>Uploading...</span>
+              </>
+            ) : (
+              <>
+                <Upload size={14} />
+                <span>Upload / PDF</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {documents.length > 0 && (

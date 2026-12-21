@@ -11,9 +11,11 @@ import {
   deleteFileFromR2,
   isSafeDocumentKey,
 } from '@/lib/r2Storage';
-import { createEmbeddedEsignSession } from '@/lib/esign';
+import { createEmbeddedEsignSession, getConfiguredEsignProvider } from '@/lib/esign';
 import {
   sendDealNotification,
+  sendAutoDealNotification,
+  cleanTenDigitMobile,
   buildEsignLinkMessage,
   buildBookingTokenMessage,
   buildPurchaseMessage,
@@ -41,6 +43,9 @@ export async function generateVehicleAgreement({
   tokenId = null,
   agreementType = 'SALE',
   checklistDocs = null,
+  place = null,
+  rcDetails = null,
+  billBookDetails = null,
   forceRegenerate = false,
 }) {
   try {
@@ -145,15 +150,52 @@ export async function generateVehicleAgreement({
       ? vehicle.uploadedDocs.length
       : 0;
 
+    const cleanPlace = (place || '').toString().trim().slice(0, 48);
+    const cleanRcInput =
+      rcDetails && typeof rcDetails === 'object'
+        ? {
+            engineNumber: String(rcDetails.engineNumber || '').trim().toUpperCase().slice(0, 30),
+            chassisNumber: String(rcDetails.chassisNumber || '').trim().toUpperCase().slice(0, 30),
+            odometerKm: String(rcDetails.odometerKm || '').replace(/[^\d]/g, '').slice(0, 8),
+            color: String(rcDetails.color || '').trim().slice(0, 24),
+            fuelType: String(rcDetails.fuelType || '').trim().slice(0, 16),
+          }
+        : null;
+
+    const cleanBillInput =
+      billBookDetails && typeof billBookDetails === 'object'
+        ? {
+            partyAddress: String(billBookDetails.partyAddress || '').trim().slice(0, 120),
+            handoverTime: String(billBookDetails.handoverTime || '').trim().slice(0, 20),
+            commissionAmount: Math.max(
+              0,
+              parseFloat(String(billBookDetails.commissionAmount || '0').replace(/,/g, '')) || 0
+            ),
+            balanceDueDays: String(billBookDetails.balanceDueDays || '').replace(/[^\d]/g, '').slice(0, 3),
+          }
+        : null;
+
     // Create or reuse an unsigned DRAFT record first to obtain agreementId
     let agreementRecord;
-    if (existingMatching && ['DRAFT', 'FAILED', 'EXPIRED'].includes(existingMatching.status)) {
+    let resolvedPlace = cleanPlace || 'Surat, Gujarat';
+    let resolvedRcDetails = cleanRcInput || {};
+    let resolvedBillDetails = cleanBillInput || {};
+    const canReuseExisting =
+      existingMatching &&
+      (['DRAFT', 'FAILED', 'EXPIRED'].includes(existingMatching.status) ||
+        (forceRegenerate && existingMatching.status === 'PENDING_SIGN'));
+
+    if (canReuseExisting) {
       const prevTrail =
         existingMatching.auditTrail &&
         typeof existingMatching.auditTrail === 'object' &&
         !Array.isArray(existingMatching.auditTrail)
           ? existingMatching.auditTrail
           : {};
+      const wasPendingSign = existingMatching.status === 'PENDING_SIGN';
+      resolvedPlace = cleanPlace || prevTrail.place || 'Surat, Gujarat';
+      resolvedRcDetails = cleanRcInput || prevTrail.rcDetails || {};
+      resolvedBillDetails = cleanBillInput || prevTrail.billBookDetails || {};
       agreementRecord = await prisma.vehicleAgreement.update({
         where: { id: existingMatching.id },
         data: {
@@ -162,12 +204,17 @@ export async function generateVehicleAgreement({
           signerMobile: partyMobile,
           dealAmount: financials.totalAmount,
           checklistDocs: docsSnapshot,
+          ...(wasPendingSign ? { signingUrl: null, esignTransactionId: null } : {}),
           status: 'DRAFT',
           failureReason: null,
           auditTrail: {
             ...prevTrail,
+            place: resolvedPlace,
+            rcDetails: resolvedRcDetails,
+            billBookDetails: resolvedBillDetails,
             outdated: false,
             regeneratedAt: new Date().toISOString(),
+            ...(wasPendingSign ? { resetFromPendingSignAt: new Date().toISOString() } : {}),
           },
         },
       });
@@ -182,7 +229,13 @@ export async function generateVehicleAgreement({
           signerMobile: partyMobile,
           dealAmount: financials.totalAmount,
           checklistDocs: docsSnapshot,
+          esignProvider: getConfiguredEsignProvider() || 'LEEGALITY',
           status: 'DRAFT',
+          auditTrail: {
+            place: resolvedPlace,
+            ...(cleanRcInput ? { rcDetails: resolvedRcDetails } : {}),
+            ...(cleanBillInput ? { billBookDetails: resolvedBillDetails } : {}),
+          },
         },
       });
     }
@@ -192,8 +245,13 @@ export async function generateVehicleAgreement({
       agreementType,
       partyType,
       dealDate,
+      place: resolvedPlace,
       partyName,
       partyMobile,
+      partyAddress: resolvedBillDetails.partyAddress || '',
+      handoverTime: resolvedBillDetails.handoverTime || '',
+      commissionAmount: resolvedBillDetails.commissionAmount || 0,
+      balanceDueDays: resolvedBillDetails.balanceDueDays || '',
       vehicle: {
         id: vehicle.id,
         make: vehicle.make,
@@ -201,6 +259,7 @@ export async function generateVehicleAgreement({
         year: vehicle.year,
         registration: vehicle.registration,
       },
+      rcDetails: resolvedRcDetails,
       financials,
       checklistDocs: docsSnapshot,
       uploadedDocsCount,
@@ -292,32 +351,33 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
       const vehicleLabel = `${updated.vehicle.make} ${updated.vehicle.model}${
         updated.vehicle.registration ? ` (${updated.vehicle.registration})` : ''
       }`;
-      const msg =
-        updated.agreementType === 'BOOKING_TOKEN'
-          ? buildBookingTokenMessage({
-              customerName: updated.signerName,
-              vehicleLabel,
-              tokenAmount: updated.token?.amount || updated.dealAmount,
-              agreedSalePrice: updated.token?.agreedSalePrice,
-            })
-          : updated.agreementType === 'PURCHASE'
-          ? buildPurchaseMessage({
-              sellerName: updated.signerName,
-              vehicleLabel,
-              purchasePrice: updated.dealAmount,
-            })
-          : buildSaleMessage({
-              customerName: updated.signerName,
-              vehicleLabel,
-              salePrice: updated.dealAmount,
-              pendingBalance: updated.vehicle.salePendingBalance,
-            });
-      await sendDealNotification({
-        channel: 'SMS',
+      await sendAutoDealNotification({
         eventType: updated.agreementType,
         mobile: updated.signerMobile,
-        message: msg,
         referenceId: updated.id,
+        buildMessage: (lang) =>
+          updated.agreementType === 'BOOKING_TOKEN'
+            ? buildBookingTokenMessage({
+                customerName: updated.signerName,
+                vehicleLabel,
+                tokenAmount: updated.token?.amount || updated.dealAmount,
+                agreedSalePrice: updated.token?.agreedSalePrice,
+                lang,
+              })
+            : updated.agreementType === 'PURCHASE'
+            ? buildPurchaseMessage({
+                sellerName: updated.signerName,
+                vehicleLabel,
+                purchasePrice: updated.dealAmount,
+                lang,
+              })
+            : buildSaleMessage({
+                customerName: updated.signerName,
+                vehicleLabel,
+                salePrice: updated.dealAmount,
+                pendingBalance: updated.vehicle.salePendingBalance,
+                lang,
+              }),
       }).catch(() => {});
     }
 
@@ -359,7 +419,7 @@ export async function cancelOfflineSignedAgreement({ agreementId }) {
       where: { id: agreementId },
       data: {
         signedPdfKey: null,
-        esignProvider: 'LEEGALITY',
+        esignProvider: getConfiguredEsignProvider() || 'LEEGALITY',
         status: 'DRAFT',
         signedAt: null,
         failureReason: null,
@@ -416,6 +476,13 @@ export async function initiateInAppEsign({ agreementId }) {
     }
     if (!agreement.unsignedPdfKey) {
       return { success: false, error: 'Draft PDF has not been generated yet.' };
+    }
+    const provider = getConfiguredEsignProvider();
+    if ((provider === 'LEEGALITY' || provider === 'SIGNZY') && !cleanTenDigitMobile(agreement.signerMobile)) {
+      return {
+        success: false,
+        error: 'A valid 10-digit customer mobile number is required to start live Aadhaar e-Sign.',
+      };
     }
 
     const { buffer } = await getFileBufferFromR2(agreement.unsignedPdfKey);
@@ -511,7 +578,9 @@ export async function sendEsignLinkToCustomer({ agreementId, channel = 'WHATSAPP
       eventType: 'ESIGN_LINK',
       mobile: agreement.signerMobile,
       message,
+      lang,
       referenceId: agreement.id,
+      forceResend: true,
     });
 
     return {
@@ -574,7 +643,9 @@ export async function sendDealConfirmationNotification({ agreementId, channel = 
       eventType: agreement.agreementType,
       mobile: agreement.signerMobile,
       message,
+      lang,
       referenceId: agreement.id,
+      forceResend: true,
     });
   } catch (error) {
     console.error('Failed to send deal confirmation:', error);
@@ -603,9 +674,116 @@ export async function sendTransactionReceiptNotification({
       mobile,
       message,
       referenceId,
+      forceResend: true,
     });
   } catch (error) {
     console.error('Failed to dispatch receipt notification:', error);
     return { success: false, error: error.message || 'Failed to send notification.' };
+  }
+}
+
+/**
+ * Fetches all agreements + latest message logs + KPI summary for the /agreements Hub page.
+ */
+export async function getAllAgreementsHub() {
+  try {
+    await requireAdmin();
+
+    const [agreements, messageLogs] = await Promise.all([
+      prisma.vehicleAgreement.findMany({
+        include: {
+          vehicle: {
+            select: {
+              id: true,
+              make: true,
+              model: true,
+              year: true,
+              registration: true,
+              status: true,
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 250,
+      }),
+      prisma.messageLog.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        select: {
+          id: true,
+          referenceId: true,
+          channel: true,
+          eventType: true,
+          status: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    const logsByAgreement = new Map();
+    for (const log of messageLogs) {
+      if (!log.referenceId) continue;
+      if (!logsByAgreement.has(log.referenceId)) {
+        logsByAgreement.set(log.referenceId, []);
+      }
+      const list = logsByAgreement.get(log.referenceId);
+      if (list.length < 3) {
+        list.push({
+          id: log.id,
+          channel: log.channel,
+          eventType: log.eventType,
+          status: log.status,
+          createdAt: log.createdAt ? log.createdAt.toISOString() : null,
+        });
+      }
+    }
+
+    const unitCostInr = Math.max(1, Number(process.env.NEXT_PUBLIC_ESIGN_UNIT_COST || 25) || 25);
+    let signedCount = 0;
+    let pendingCount = 0;
+    let failedCount = 0;
+    let customerEsignCount = 0;
+    let dealerBypassCount = 0;
+
+    const items = agreements.map((a) => {
+      if (['COMPLETED', 'OFFLINE_SIGNED'].includes(a.status)) signedCount += 1;
+      if (a.status === 'PENDING_SIGN') pendingCount += 1;
+      if (['FAILED', 'EXPIRED'].includes(a.status)) failedCount += 1;
+      if (a.partyType === 'DEALER') {
+        dealerBypassCount += 1;
+      } else if (
+        a.esignProvider !== 'OFFLINE' &&
+        ['COMPLETED', 'PENDING_SIGN', 'CUSTOMER_SIGNED'].includes(a.status)
+      ) {
+        customerEsignCount += 1;
+      }
+
+      return {
+        ...serializeAgreement(a),
+        vehicle: a.vehicle || null,
+        vehicleLabel: a.vehicle
+          ? `${a.vehicle.make} ${a.vehicle.model}${a.vehicle.registration ? ` (${a.vehicle.registration})` : ''}`
+          : 'Vehicle',
+        messageLogs: logsByAgreement.get(a.id) || [],
+      };
+    });
+
+    return {
+      success: true,
+      agreements: items,
+      summary: {
+        total: items.length,
+        signedCount,
+        pendingCount,
+        failedCount,
+        unitCostInr,
+        estimatedSpendInr: customerEsignCount * unitCostInr,
+        dealerBypassCount,
+        estimatedSavedInr: dealerBypassCount * unitCostInr,
+      },
+    };
+  } catch (error) {
+    console.error('Failed to load agreements hub:', error);
+    return { success: false, error: error.message || 'Failed to load agreements hub.' };
   }
 }

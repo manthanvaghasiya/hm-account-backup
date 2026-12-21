@@ -35,17 +35,63 @@ services:
           name: hariram-motor-db-v2
           property: connectionString
       - key: JWT_SECRET_KEY
-        value: 8f9d4b6a2c1e7053e8fa912bc04d6e5a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e
+        sync: false
       - key: R2_ACCOUNT_ID
-        value: e8b26c99596c31f389173a28c7f375e9
+        sync: false
       - key: R2_BUCKET_NAME
         value: hariram-motor-backups
       - key: AWS_ACCESS_KEY_ID
-        value: 74ff9e7ca585bb7390919b1b291469fd
+        sync: false
       - key: AWS_SECRET_ACCESS_KEY
-        value: 98ef37b77434a3a2eec0d41d588f4d995d3b486cced89cb4a59bea472d4baa90
+        sync: false
       - key: AWS_DEFAULT_REGION
         value: auto
       - key: R2_S3_ENDPOINT
-        value: https://e8b26c99596c31f389173a28c7f375e9.r2.cloudflarestorage.com
+        sync: false
+      # --- Phase 2: App URL, Aadhaar e-Sign & Automated Notifications ---
+      # Values with sync: false are entered securely inside Render Dashboard (never committed to Git).
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: R2_DOCS_BUCKET_NAME
+        sync: false
+      - key: ESIGN_PROVIDER
+        sync: false
+      - key: NEXT_PUBLIC_ESIGN_UNIT_COST
+        value: "25"
+      - key: ESIGN_WEBHOOK_SECRET
+        sync: false
+      - key: LEEGALITY_AUTH_TOKEN
+        sync: false
+      - key: LEEGALITY_WORKFLOW_ID
+        sync: false
+      - key: LEEGALITY_BASE_URL
+        value: https://app1.leegality.com/api/v3.0
+      - key: LEEGALITY_COORD_ORIGIN
+        value: BOTTOM_LEFT
+      - key: SIGNZY_API_KEY
+        sync: false
+      - key: SIGNZY_BASE_URL
+        value: https://api-preproduction.signzy.app
+      - key: SIGNZY_COORD_ORIGIN
+        value: BOTTOM_LEFT
+      - key: AUTO_NOTIFY_CHANNEL
+        value: WHATSAPP
+      - key: AUTO_NOTIFY_LANG
+        value: EN
+      - key: WHATSAPP_CLOUD_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_WEBHOOK_URL
+        sync: false
+      - key: WHATSAPP_WEBHOOK_SECRET
+        sync: false
+      - key: MSG91_AUTH_KEY
+        sync: false
+      - key: MSG91_DEFAULT_TEMPLATE_ID
+        sync: false
+      - key: SMS_WEBHOOK_URL
+        sync: false
+      - key: SMS_WEBHOOK_SECRET
+        sync: false
 

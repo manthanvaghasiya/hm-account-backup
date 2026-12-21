@@ -6,21 +6,17 @@ import { getAllExpenses, getAllIncome } from './history';
 import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { requireAdmin } from '@/lib/authGuard';
 import { syncVehicleState } from './syncVehicle';
+import { getIstMonthBounds } from '@/lib/monthHelper';
 
 export async function getMonthlyProfitData(year, monthIndex) {
   try {
     await requireAdmin();
-    // Generate start and end dates for the selected month
-    let startDate = new Date(year, monthIndex, 1);
-    let endDate = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
-    
-    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-      const d = new Date();
-      startDate = new Date(d.getFullYear(), d.getMonth(), 1);
-      endDate = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-      year = d.getFullYear();
-      monthIndex = d.getMonth();
-    }
+    // Generate exact IST (Asia/Kolkata) month bounds regardless of server UTC timezone
+    const bounds = getIstMonthBounds(year, monthIndex);
+    const startDate = bounds.startDate;
+    const endDate = bounds.endDate;
+    year = bounds.year;
+    monthIndex = bounds.month;
 
     // 1. Fetch Sold Vehicles for the month
     const soldVehicles = await prisma.vehicle.findMany({

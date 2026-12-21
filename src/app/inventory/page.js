@@ -26,7 +26,7 @@ export default async function InventoryPage({ searchParams }) {
   const { year, month } = getEffectiveGlobalMonth(cookieStore);
   const meterStart = new Date(year, month, 1);
   const meterEnd = new Date(year, month + 1, 0, 23, 59, 59, 999);
-  const unitCostInr = Number(process.env.NEXT_PUBLIC_ESIGN_UNIT_COST || 25) || 25;
+  const unitCostInr = Math.max(1, Number(process.env.NEXT_PUBLIC_ESIGN_UNIT_COST || 25) || 25);
 
   const [{ inStock, sold, allCurrentStock }, { accounts }, vehicleModels, monthAgreements, dealerBuyCnt, dealerSellCnt, dealerTokCnt] = await Promise.all([
     getInventory(year, month),

@@ -9,7 +9,8 @@ import { requireAdmin, requireAuth } from '@/lib/authGuard';
 import { ZodError } from 'zod';
 import { AddVehicleSchema, SellVehicleSchema } from '@/lib/validations';
 import { toDecimal, math } from '@/lib/math';
-import { sendDealNotification, buildPurchaseMessage, buildSaleMessage } from '@/lib/messaging';
+import { sendAutoDealNotification, buildPurchaseMessage, buildSaleMessage } from '@/lib/messaging';
+import { deleteFileFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
 import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
 
 function safeParseJsonArray(raw) {
@@ -338,15 +339,17 @@ export async function addVehicle(formData) {
     }
 
     if (registration) {
-      const existingInStock = await prisma.vehicle.findFirst({
+      const normalizedTarget = normalizeRegKey(registration);
+      const inStockRegs = await prisma.vehicle.findMany({
         where: {
           status: 'IN_STOCK',
-          registration: {
-            equals: registration,
-            mode: 'insensitive'
-          }
-        }
+          registration: { not: null },
+        },
+        select: { id: true, registration: true },
       });
+      const existingInStock = inStockRegs.find(
+        (v) => normalizeRegKey(v.registration) === normalizedTarget
+      );
       if (existingInStock) {
         return { success: false, error: 'This registration number is already in stock.' };
       }
@@ -634,15 +637,15 @@ export async function addVehicle(formData) {
     revalidatePath('/inventory');
     revalidatePath('/rojmel');
 
-    // Non-blocking SMS confirmation for Dealer/Legacy purchases (Customer deals trigger after e-Sign to avoid duplicates)
+    // Non-blocking WhatsApp/SMS confirmation for Dealer/Legacy purchases (Customer deals trigger after e-Sign to avoid duplicates)
     if (sellerMobile && (purchasePartyType === 'DEALER' || isLegacy)) {
       const vehicleLabel = `${make} ${model}${registration ? ` (${registration})` : ''}`;
-      sendDealNotification({
-        channel: 'SMS',
+      sendAutoDealNotification({
         eventType: 'PURCHASE',
         mobile: sellerMobile,
-        message: buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice }),
         referenceId: createdVehicleId,
+        buildMessage: (lang) =>
+          buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice, lang }),
       }).catch(() => {});
     }
 
@@ -1001,22 +1004,23 @@ export async function sellVehicle(formData) {
     revalidatePath('/rojmel');
     revalidatePath('/accounts');
 
-    // Non-blocking SMS confirmation for Dealer sales (Customer deals trigger after e-Sign to avoid duplicates)
+    // Non-blocking WhatsApp/SMS confirmation for Dealer sales (Customer deals trigger after e-Sign to avoid duplicates)
     if (customerMobile && salePartyType === 'DEALER') {
       const vehicleLabel = `${soldVehicleSummary.make} ${soldVehicleSummary.model}${
         soldVehicleSummary.registration ? ` (${soldVehicleSummary.registration})` : ''
       }`;
-      sendDealNotification({
-        channel: 'SMS',
+      sendAutoDealNotification({
         eventType: 'SALE',
         mobile: customerMobile,
-        message: buildSaleMessage({
-          customerName,
-          vehicleLabel,
-          salePrice,
-          pendingBalance: pendingReceivable,
-        }),
         referenceId: vehicleId,
+        buildMessage: (lang) =>
+          buildSaleMessage({
+            customerName,
+            vehicleLabel,
+            salePrice,
+            pendingBalance: pendingReceivable,
+            lang,
+          }),
       }).catch(() => {});
     }
 
@@ -1120,7 +1124,7 @@ export async function updateVehicleSaleAction(formData) {
 
 export async function addRepairExpense(formData) {
   try {
-    await requireAuth();
+    await requireAdmin();
     const vehicleId = formData.get('vehicleId');
     const amount = Math.round(parseFloat((formData.get('amount') || '0').toString().replace(/,/g, '')) * 100) / 100;
     const description = formData.get('description')?.toString().trim();
@@ -1779,8 +1783,28 @@ export async function deleteVehicleAction(input) {
 
     if (!vehicleId) return { success: false, error: 'Vehicle ID is required' };
 
+    const r2KeysToDelete = new Set();
+
     await prisma.$transaction(async (tx) => {
-      const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
+      const vehicle = await tx.vehicle.findUnique({
+        where: { id: vehicleId },
+        include: {
+          agreements: {
+            select: { unsignedPdfKey: true, signedPdfKey: true },
+          },
+        },
+      });
+
+      if (vehicle) {
+        const vehicleDocs = Array.isArray(vehicle.uploadedDocs) ? vehicle.uploadedDocs : [];
+        for (const doc of vehicleDocs) {
+          if (isSafeDocumentKey(doc?.fileKey)) r2KeysToDelete.add(doc.fileKey);
+        }
+        for (const agr of vehicle.agreements || []) {
+          if (isSafeDocumentKey(agr?.unsignedPdfKey)) r2KeysToDelete.add(agr.unsignedPdfKey);
+          if (isSafeDocumentKey(agr?.signedPdfKey)) r2KeysToDelete.add(agr.signedPdfKey);
+        }
+      }
 
       // Find all linked expenses to delete their specific transactions
       const expenses = await tx.expense.findMany({
@@ -1788,11 +1812,17 @@ export async function deleteVehicleAction(input) {
       });
       const expenseIds = expenses.map(e => e.id);
 
-      // Find all linked tokens to delete their specific transactions
+      // Find all linked tokens to delete their specific transactions & collect R2 docs
       const tokens = await tx.vehicleToken.findMany({
         where: { vehicleId }
       });
       const tokenIds = tokens.map(t => t.id);
+      for (const tok of tokens) {
+        const tokDocs = Array.isArray(tok.uploadedDocs) ? tok.uploadedDocs : [];
+        for (const doc of tokDocs) {
+          if (isSafeDocumentKey(doc?.fileKey)) r2KeysToDelete.add(doc.fileKey);
+        }
+      }
 
       // Delete all linked transactions (purchase, sale, tokens, partnerships, AND expenses)
       const refIds = [vehicleId, ...expenseIds, ...tokenIds];
@@ -1831,11 +1861,22 @@ export async function deleteVehicleAction(input) {
         where: { vehicleId }
       });
 
-      // Delete the vehicle itself
+      // Delete the vehicle itself (cascades VehicleAgreement records)
       await tx.vehicle.delete({
         where: { id: vehicleId }
       });
     });
+
+    // Clean up associated Cloudflare R2 documents & agreement PDFs ONLY after DB commit succeeds
+    if (r2KeysToDelete.size > 0) {
+      const cleanupResults = await Promise.allSettled(
+        Array.from(r2KeysToDelete).map((key) => deleteFileFromR2(key))
+      );
+      const failedCount = cleanupResults.filter((r) => r.status === 'rejected').length;
+      if (failedCount > 0) {
+        console.warn(`deleteVehicleAction: ${failedCount}/${r2KeysToDelete.size} R2 objects could not be removed.`);
+      }
+    }
 
     revalidatePath('/inventory');
     revalidatePath('/history');

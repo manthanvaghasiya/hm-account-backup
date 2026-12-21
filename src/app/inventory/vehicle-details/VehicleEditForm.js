@@ -49,14 +49,15 @@ export default function VehicleEditForm({
       </div>
 
       <div className="flex flex-col gap-2">
-        <label className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Model Year</label>
+        <label className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Model Year (1980–2040)</label>
         <input 
-          type="number" 
+          type="text"
+          inputMode="numeric"
+          maxLength={4}
           name="year" 
           defaultValue={car.year || ''} 
-          placeholder="e.g. 2018"
-          min="1990"
-          max="2035"
+          onChange={(e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); }}
+          placeholder="e.g. 2022"
           className="w-full p-3 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500 bg-white font-bold text-sm" 
         />
       </div>

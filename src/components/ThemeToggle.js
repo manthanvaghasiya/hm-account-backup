@@ -3,15 +3,22 @@
 import { useState, useEffect } from 'react';
 import { Sun, Moon } from 'lucide-react';
 
-export default function ThemeToggle({ isExpanded = false, className = '' }) {
+export default function ThemeToggle({
+  isExpanded = false,
+  className = '',
+  variant = 'default',
+  onTooltipEnter,
+  onTooltipLeave,
+}) {
   const [theme, setTheme] = useState('light');
   const [mounted, setMounted] = useState(false);
+  const isSidebar = variant === 'sidebar';
 
   useEffect(() => {
     setMounted(true);
-    // Read initial theme from document class or localStorage
-    const isDark = document.documentElement.classList.contains('dark') || 
-                   localStorage.getItem('theme') === 'dark';
+    const isDark =
+      document.documentElement.classList.contains('dark') ||
+      localStorage.getItem('theme') === 'dark';
     const active = isDark ? 'dark' : 'light';
     setTheme(active);
 
@@ -55,42 +62,90 @@ export default function ThemeToggle({ isExpanded = false, className = '' }) {
       }
     } catch (e) {}
 
-    // Notify other toggle instances
     window.dispatchEvent(new CustomEvent('theme-change', { detail: { theme: nextTheme } }));
   };
 
   if (!mounted) {
     return (
-      <div className={`h-10 rounded-xl bg-slate-200 dark:bg-slate-800/40 animate-pulse ${isExpanded ? 'w-full' : 'w-10'} ${className}`} />
+      <div
+        className={`h-9 rounded-xl animate-pulse ${
+          isSidebar ? 'bg-white/[0.05]' : 'bg-slate-200 dark:bg-slate-800/40'
+        } ${isExpanded ? 'w-full' : 'w-full aspect-square max-h-10'} ${className}`}
+      />
     );
   }
 
   const isDark = theme === 'dark';
 
   if (!isExpanded) {
+    const label = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
     return (
       <button
         type="button"
         onClick={() => toggleTheme()}
-        title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-        aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-        className={`w-full aspect-square flex items-center justify-center rounded-xl transition-all duration-300 relative group cursor-pointer border ${
-          isDark 
-            ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-400 border-amber-400/20 shadow-[0_0_12px_rgba(251,191,36,0.15)]' 
-            : 'bg-white hover:bg-slate-100 text-indigo-600 border-slate-200 shadow-xs'
+        onMouseEnter={(e) => onTooltipEnter?.(e, isDark ? 'Light Mode' : 'Dark Mode', 'Appearance')}
+        onMouseLeave={onTooltipLeave}
+        onFocus={(e) => onTooltipEnter?.(e, isDark ? 'Light Mode' : 'Dark Mode', 'Appearance')}
+        onBlur={onTooltipLeave}
+        title={isSidebar ? undefined : label}
+        aria-label={label}
+        className={`w-full aspect-square max-h-10 flex items-center justify-center rounded-xl transition-all duration-200 relative group cursor-pointer border ${
+          isSidebar
+            ? isDark
+              ? 'bg-[#E5B53A]/[0.1] hover:bg-[#E5B53A]/[0.18] text-[#F4CD64] border-[#E5B53A]/25'
+              : 'bg-[#8B75D7]/[0.14] hover:bg-[#8B75D7]/[0.24] text-[#C4B5FD] border-[#8B75D7]/30'
+            : isDark
+              ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-400 border-amber-400/20 shadow-[0_0_12px_rgba(251,191,36,0.15)]'
+              : 'bg-white hover:bg-slate-100 text-indigo-600 border-slate-200 shadow-xs'
         } ${className}`}
       >
         {isDark ? (
-          <Sun size={18} className="transition-transform duration-300 group-hover:rotate-45 text-amber-400" />
+          <Sun size={16} className="transition-transform duration-300 group-hover:rotate-45" />
         ) : (
-          <Moon size={18} className="transition-transform duration-300 group-hover:-rotate-12 text-indigo-600" />
+          <Moon size={16} className="transition-transform duration-300 group-hover:-rotate-12" />
         )}
       </button>
     );
   }
 
+  if (isSidebar) {
+    return (
+      <div
+        className={`w-full bg-white/[0.035] border border-white/[0.07] p-0.5 rounded-xl flex items-center gap-0.5 ${className}`}
+      >
+        <button
+          type="button"
+          onClick={() => toggleTheme('light')}
+          className={`flex-1 py-1.5 px-2 rounded-[9px] text-[11px] font-semibold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
+            !isDark
+              ? 'bg-white/[0.14] text-amber-200 border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] border border-transparent'
+          }`}
+        >
+          <Sun size={12.5} className={!isDark ? 'text-[#F4CD64]' : ''} />
+          <span>Light</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleTheme('dark')}
+          className={`flex-1 py-1.5 px-2 rounded-[9px] text-[11px] font-semibold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
+            isDark
+              ? 'bg-gradient-to-r from-[#8B75D7] to-[#6366F1] text-white border border-white/[0.18] shadow-[0_2px_10px_rgba(139,117,215,0.4)]'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] border border-transparent'
+          }`}
+        >
+          <Moon size={12.5} className={isDark ? 'text-white' : ''} />
+          <span>Dark</span>
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className={`w-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-xl flex items-center gap-1 shadow-inner ${className}`}>
+    <div
+      className={`w-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-xl flex items-center gap-1 shadow-inner ${className}`}
+    >
       <button
         type="button"
         onClick={() => toggleTheme('light')}

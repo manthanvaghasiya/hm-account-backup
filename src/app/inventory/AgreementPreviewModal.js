@@ -108,6 +108,13 @@ export default function AgreementPreviewModal({
   const [qrState, setQrState] = useState({ url: '', dataUrl: '' });
   const [showQr, setShowQr] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [agreementPlace, setAgreementPlace] = useState('Surat, Gujarat');
+  const [placeEditedForId, setPlaceEditedForId] = useState(null);
+  const [showRcEditor, setShowRcEditor] = useState(false);
+  const [rcForm, setRcForm] = useState({ engineNumber: '', chassisNumber: '', odometerKm: '', color: '', fuelType: '' });
+  const [rcEditedForId, setRcEditedForId] = useState(null);
+  const [billForm, setBillForm] = useState({ partyAddress: '', handoverTime: '', commissionAmount: '', balanceDueDays: '' });
+  const [billEditedForId, setBillEditedForId] = useState(null);
 
   const agreementId = agreement?.id;
   const agreementStatus = agreement?.status;
@@ -263,19 +270,81 @@ export default function AgreementPreviewModal({
     }
   };
 
+  const currentPlace =
+    placeEditedForId === agreement?.id
+      ? agreementPlace
+      : agreement?.auditTrail?.place || 'Surat, Gujarat';
+
+  const savedRc = agreement?.auditTrail?.rcDetails || {};
+  const currentRc =
+    rcEditedForId === agreement?.id
+      ? rcForm
+      : {
+          engineNumber: savedRc.engineNumber || '',
+          chassisNumber: savedRc.chassisNumber || '',
+          odometerKm: savedRc.odometerKm || '',
+          color: savedRc.color || '',
+          fuelType: savedRc.fuelType || '',
+        };
+  const savedBill = agreement?.auditTrail?.billBookDetails || {};
+  const currentBill =
+    billEditedForId === agreement?.id
+      ? billForm
+      : {
+          partyAddress: savedBill.partyAddress || '',
+          handoverTime: savedBill.handoverTime || '',
+          commissionAmount: savedBill.commissionAmount ? String(savedBill.commissionAmount) : '',
+          balanceDueDays: savedBill.balanceDueDays || '',
+        };
+
+  const hasAnyRc = Boolean(
+    currentRc.engineNumber ||
+      currentRc.chassisNumber ||
+      currentRc.odometerKm ||
+      currentRc.color ||
+      currentRc.fuelType ||
+      currentBill.partyAddress ||
+      currentBill.handoverTime ||
+      currentBill.commissionAmount ||
+      currentBill.balanceDueDays
+  );
+
+  const updateRcField = (field, value) => {
+    setRcEditedForId(agreement.id);
+    setRcForm({ ...currentRc, [field]: value });
+  };
+
+  const updateBillField = (field, value) => {
+    setBillEditedForId(agreement.id);
+    setBillForm({ ...currentBill, [field]: value });
+  };
+
   const handleRefreshPdf = async () => {
+    if (
+      agreement?.status === 'PENDING_SIGN' &&
+      !confirm('This agreement already has an active signing link. Regenerating will replace that link and reset status to Draft. Continue?')
+    ) {
+      return;
+    }
     setIsRegenerating(true);
     try {
       const res = await generateVehicleAgreement({
         vehicleId: agreement.vehicleId,
         tokenId: agreement.tokenId,
         agreementType: agreement.agreementType,
+        place: currentPlace.trim() || 'Surat, Gujarat',
+        rcDetails: currentRc,
+        billBookDetails: currentBill,
         forceRegenerate: true,
       });
       if (res?.success && res.agreement) {
         setCacheBust((c) => c + 1);
+        setPlaceEditedForId(null);
+        setRcEditedForId(null);
+        setBillEditedForId(null);
+        setShowRcEditor(false);
         onAgreementUpdated?.(res.agreement);
-        toast.success('Agreement PDF refreshed');
+        toast.success('Agreement PDF updated & refreshed');
       } else {
         toast.error(res?.error || 'Could not refresh PDF');
       }
@@ -328,12 +397,18 @@ export default function AgreementPreviewModal({
   };
 
   const handleCopySigningUrl = async () => {
+    if (isStartingEsign) return;
     let url = agreement.signingUrl;
     if (!url) {
-      const res = await initiateInAppEsign({ agreementId: agreement.id });
-      if (res?.success && res.agreement) {
-        onAgreementUpdated?.(res.agreement);
-        url = res.signingUrl;
+      setIsStartingEsign(true);
+      try {
+        const res = await initiateInAppEsign({ agreementId: agreement.id });
+        if (res?.success && res.agreement) {
+          onAgreementUpdated?.(res.agreement);
+          url = res.signingUrl;
+        }
+      } finally {
+        setIsStartingEsign(false);
       }
     }
     if (url && navigator?.clipboard) {
@@ -445,6 +520,13 @@ export default function AgreementPreviewModal({
 
   const handleModalClose = () => {
     setPendingOfflineFile(null);
+    setViewMode('PDF');
+    setMobileTab('ACTIONS');
+    setShowRcEditor(false);
+    setPlaceEditedForId(null);
+    setRcEditedForId(null);
+    setBillEditedForId(null);
+    setCopiedLink(false);
     if (offlineInputRef.current) offlineInputRef.current.value = '';
     onClose?.();
   };
@@ -674,16 +756,30 @@ export default function AgreementPreviewModal({
 
               <div className="flex items-center gap-1.5 shrink-0">
                 {!isSigned && (
-                  <button
-                    type="button"
-                    disabled={isRegenerating}
-                    onClick={handleRefreshPdf}
-                    title="Refresh Draft PDF"
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-bold transition-colors disabled:opacity-50"
-                  >
-                    <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
-                    <span className="hidden sm:inline">Refresh</span>
-                  </button>
+                  <>
+                    <input
+                      type="text"
+                      value={currentPlace}
+                      maxLength={40}
+                      onChange={(e) => {
+                        setPlaceEditedForId(agreement.id);
+                        setAgreementPlace(e.target.value);
+                      }}
+                      placeholder="Surat, Gujarat"
+                      title="Agreement Place (default: Surat, Gujarat) — click Refresh to apply"
+                      className="hidden xl:block w-32 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={isRegenerating}
+                      onClick={handleRefreshPdf}
+                      title="Refresh Draft PDF"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-bold transition-colors disabled:opacity-50"
+                    >
+                      <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
+                      <span className="hidden sm:inline">Refresh</span>
+                    </button>
+                  </>
                 )}
                 <a
                   href={pdfUrl}
@@ -878,8 +974,9 @@ export default function AgreementPreviewModal({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
+                      disabled={isStartingEsign}
                       onClick={handleCopySigningUrl}
-                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5"
+                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
                     >
                       {copiedLink ? (
                         <>
@@ -1041,7 +1138,148 @@ export default function AgreementPreviewModal({
                     </button>
                   )}
                 </div>
+                {!isSigned && (
+                  <div className="xl:hidden pt-1 border-t border-slate-100 flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={currentPlace}
+                      maxLength={40}
+                      onChange={(e) => {
+                        setPlaceEditedForId(agreement.id);
+                        setAgreementPlace(e.target.value);
+                      }}
+                      placeholder="Agreement Place (Surat, Gujarat)"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={isRegenerating}
+                      onClick={handleRefreshPdf}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold shrink-0 disabled:opacity-50"
+                    >
+                      Apply Place
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {/* Legal RC Technical Details (Optional, zero-migration, stored on agreement auditTrail) */}
+              {!isSigned && (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowRcEditor((prev) => !prev)}
+                    className="flex items-center justify-between gap-2 text-left w-full"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] uppercase font-black tracking-wider text-slate-700 flex items-center gap-1.5">
+                        <FileText size={13} className="text-amber-600" />
+                        <span>RC &amp; Bill Book Details</span>
+                        {hasAnyRc && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold normal-case tracking-normal">
+                            Added
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-medium truncate mt-0.5">
+                        Address, Time, Commission, Engine &amp; Chassis
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-indigo-600 shrink-0">
+                      {showRcEditor ? 'Hide' : 'Edit'}
+                    </span>
+                  </button>
+
+                  {showRcEditor && (
+                    <div className="flex flex-col gap-2 pt-2 border-t border-slate-200/80">
+                      <input
+                        type="text"
+                        value={currentRc.engineNumber}
+                        onChange={(e) => updateRcField('engineNumber', e.target.value.toUpperCase())}
+                        placeholder="Engine Number (e.g. K12MN123456)"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold uppercase text-slate-800 outline-none focus:border-indigo-500"
+                      />
+                      <input
+                        type="text"
+                        value={currentRc.chassisNumber}
+                        onChange={(e) => updateRcField('chassisNumber', e.target.value.toUpperCase())}
+                        placeholder="Chassis Number (e.g. MA3EWB12S...)"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold uppercase text-slate-800 outline-none focus:border-indigo-500"
+                      />
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={currentRc.odometerKm}
+                          onChange={(e) => updateRcField('odometerKm', e.target.value.replace(/[^\d]/g, ''))}
+                          placeholder="KM Reading"
+                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                        />
+                        <input
+                          type="text"
+                          value={currentRc.color}
+                          onChange={(e) => updateRcField('color', e.target.value)}
+                          placeholder="Color"
+                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                        />
+                        <select
+                          value={currentRc.fuelType}
+                          onChange={(e) => updateRcField('fuelType', e.target.value)}
+                          className="px-1.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                        >
+                          <option value="">Fuel</option>
+                          <option value="Petrol">Petrol</option>
+                          <option value="Diesel">Diesel</option>
+                          <option value="CNG">CNG</option>
+                          <option value="Electric">Electric</option>
+                          <option value="Hybrid">Hybrid</option>
+                        </select>
+                      </div>
+                      <input
+                        type="text"
+                        value={currentBill.partyAddress}
+                        onChange={(e) => updateBillField('partyAddress', e.target.value)}
+                        placeholder="Buyer / Party Full Address (Village / City)"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                      />
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <input
+                          type="text"
+                          value={currentBill.handoverTime}
+                          onChange={(e) => updateBillField('handoverTime', e.target.value)}
+                          placeholder="Time (11:10 AM)"
+                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                        />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={currentBill.commissionAmount}
+                          onChange={(e) => updateBillField('commissionAmount', e.target.value.replace(/[^\d.,]/g, ''))}
+                          placeholder="Comm. (₹)"
+                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                        />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={currentBill.balanceDueDays}
+                          onChange={(e) => updateBillField('balanceDueDays', e.target.value.replace(/[^\d]/g, ''))}
+                          placeholder="Due Days"
+                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isRegenerating}
+                        onClick={handleRefreshPdf}
+                        className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                      >
+                        <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
+                        {isRegenerating ? 'Updating PDF...' : 'Save & Regenerate PDF'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Compact Quick Document Utilities (useful on mobile when Actions tab is active) */}
               <div className="lg:hidden grid grid-cols-3 gap-2">

@@ -1,8 +1,32 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import fs from 'fs/promises';
+import path from 'path';
 
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
 const MARGIN = 36;
+
+// Memory safety caps for Render free/starter tiers
+const MAX_DOSSIER_ATTACHMENTS = 20;
+const MAX_SINGLE_FILE_BYTES = 12 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 45 * 1024 * 1024;
+
+let cachedDossierLogo = null;
+async function loadBrandLogoBytes() {
+  if (cachedDossierLogo !== null) return cachedDossierLogo;
+  for (const filename of ['without_background_logo.png', 'icon-192.png']) {
+    try {
+      const logoPath = path.join(process.cwd(), 'public', filename);
+      const bytes = await fs.readFile(logoPath);
+      cachedDossierLogo = { bytes, isBanner: filename === 'without_background_logo.png' };
+      return cachedDossierLogo;
+    } catch {
+      // Try next fallback asset
+    }
+  }
+  cachedDossierLogo = false;
+  return cachedDossierLogo;
+}
 
 const CORE_DOCS = [
   'RC Book',
@@ -125,9 +149,16 @@ export async function generateVehicleDossierPdf({
     }
   }
 
-  // 2. Append uploaded KYC / RC / Insurance / NOC documents
+  // 2. Append uploaded KYC / RC / Insurance / NOC documents (with OOM safety caps)
   const uploadedDocs = Array.isArray(vehicle.uploadedDocs) ? vehicle.uploadedDocs : [];
-  for (let idx = 0; idx < uploadedDocs.length; idx++) {
+  let cumulativeBytes = 0;
+  const maxIdx = Math.min(uploadedDocs.length, MAX_DOSSIER_ATTACHMENTS);
+  if (uploadedDocs.length > MAX_DOSSIER_ATTACHMENTS) {
+    warnings.push(
+      `Attachment limit reached (${MAX_DOSSIER_ATTACHMENTS}); ${uploadedDocs.length - MAX_DOSSIER_ATTACHMENTS} extra file(s) skipped.`
+    );
+  }
+  for (let idx = 0; idx < maxIdx; idx++) {
     const doc = uploadedDocs[idx];
     if (!doc?.fileKey || typeof fetchFileBuffer !== 'function') {
       warnings.push(`Skipped upload #${idx + 1}: missing storage key.`);
@@ -140,6 +171,19 @@ export async function generateVehicleDossierPdf({
 
     try {
       const { buffer, contentType } = await fetchFileBuffer(doc.fileKey);
+      if (!buffer || buffer.length === 0) {
+        warnings.push(`Skipped "${docLabel}": empty file.`);
+        continue;
+      }
+      if (buffer.length > MAX_SINGLE_FILE_BYTES) {
+        warnings.push(`Skipped "${docLabel}": exceeds 12 MB safety cap.`);
+        continue;
+      }
+      if (cumulativeBytes + buffer.length > MAX_TOTAL_BYTES) {
+        warnings.push(`Stopped after reaching 45 MB dossier packet limit.`);
+        break;
+      }
+      cumulativeBytes += buffer.length;
       const effectiveMime = (contentType || mime || '').toLowerCase();
 
       if (isPdf || effectiveMime.includes('pdf')) {
@@ -223,13 +267,33 @@ export async function generateVehicleDossierPdf({
     height: 4,
     color: gold,
   });
-  coverPage.drawText('HARIRAM MOTORS', {
-    x: MARGIN,
-    y: A4_HEIGHT - 36,
-    size: 20,
-    font: fontBold,
-    color: rgb(1, 1, 1),
-  });
+  let logoDrawn = false;
+  try {
+    const logoAsset = await loadBrandLogoBytes();
+    if (logoAsset && logoAsset.bytes) {
+      const logoImg = await mergedPdf.embedPng(logoAsset.bytes);
+      const logoH = logoAsset.isBanner ? 34 : 30;
+      const logoW = logoH * (logoImg.width / logoImg.height);
+      coverPage.drawImage(logoImg, {
+        x: MARGIN,
+        y: A4_HEIGHT - 44,
+        width: logoW,
+        height: logoH,
+      });
+      logoDrawn = true;
+    }
+  } catch {
+    // Fallback cleanly to vector text wordmark
+  }
+  if (!logoDrawn) {
+    coverPage.drawText('HARIRAM MOTORS', {
+      x: MARGIN,
+      y: A4_HEIGHT - 36,
+      size: 20,
+      font: fontBold,
+      color: rgb(1, 1, 1),
+    });
+  }
   coverPage.drawText('Complete RTO & Vehicle Handover Dossier Packet', {
     x: MARGIN,
     y: A4_HEIGHT - 55,

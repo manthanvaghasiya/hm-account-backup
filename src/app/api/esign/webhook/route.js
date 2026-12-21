@@ -3,7 +3,7 @@ import prisma from '@/lib/prisma';
 import { verifyEsignWebhookSecret, fetchSignedPdfFromProvider } from '@/lib/esign';
 import { buildAgreementPdfKey, uploadFileToR2 } from '@/lib/r2Storage';
 import {
-  sendDealNotification,
+  sendAutoDealNotification,
   buildBookingTokenMessage,
   buildPurchaseMessage,
   buildSaleMessage,
@@ -14,6 +14,19 @@ function noStoreJson(data, status = 200) {
     status,
     headers: { 'Cache-Control': 'no-store' },
   });
+}
+
+function sanitizeMaskedAadhaar(raw) {
+  if (!raw) return null;
+  const digits = String(raw).replace(/[^\d]/g, '');
+  if (digits.length >= 4) {
+    return `XXXX-XXXX-${digits.slice(-4)}`;
+  }
+  const cleaned = String(raw).trim();
+  if (/^X{4}[- ]?X{4}[- ]?\d{4}$/i.test(cleaned)) {
+    return cleaned.toUpperCase().replace(/\s+/g, '-');
+  }
+  return null;
 }
 
 async function resolveSignedPdfBuffer(payload, agreement, transactionId) {
@@ -100,18 +113,32 @@ export async function POST(request) {
       });
     }
 
+    const prevTrail =
+      agreement.auditTrail &&
+      typeof agreement.auditTrail === 'object' &&
+      !Array.isArray(agreement.auditTrail)
+        ? agreement.auditTrail
+        : {};
+
     const rawStatus = String(
       payload?.status || payload?.event || payload?.data?.status || 'COMPLETED'
     ).toUpperCase();
 
     if (['FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED'].some((s) => rawStatus.includes(s))) {
       const nextStatus = rawStatus.includes('EXPIRED') ? 'EXPIRED' : 'FAILED';
+      const incomingTrail =
+        payload?.auditTrail && typeof payload.auditTrail === 'object' && !Array.isArray(payload.auditTrail)
+          ? payload.auditTrail
+          : { providerStatus: rawStatus, failedAt: new Date().toISOString() };
       await prisma.vehicleAgreement.update({
         where: { id: agreement.id },
         data: {
           status: nextStatus,
           failureReason: payload?.reason || payload?.message || `Provider status: ${rawStatus}`,
-          auditTrail: payload?.auditTrail || payload,
+          auditTrail: {
+            ...prevTrail,
+            ...incomingTrail,
+          },
         },
       });
       return noStoreJson({ success: true, status: nextStatus });
@@ -143,10 +170,20 @@ export async function POST(request) {
     });
 
     const maskedAadhaar =
-      payload?.maskedAadhaar ||
-      payload?.data?.maskedAadhaar ||
-      agreement.maskedAadhaar ||
-      null;
+      sanitizeMaskedAadhaar(
+        payload?.maskedAadhaar ||
+        payload?.data?.maskedAadhaar ||
+        agreement.maskedAadhaar
+      ) || null;
+
+    const completedTrail =
+      payload?.auditTrail && typeof payload.auditTrail === 'object' && !Array.isArray(payload.auditTrail)
+        ? payload.auditTrail
+        : {
+            provider: agreement.esignProvider,
+            transactionId: transactionId || agreement.esignTransactionId,
+            receivedAt: new Date().toISOString(),
+          };
 
     const updated = await prisma.vehicleAgreement.update({
       where: { id: agreement.id },
@@ -156,48 +193,49 @@ export async function POST(request) {
         status: 'COMPLETED',
         signedAt: new Date(),
         failureReason: null,
-        auditTrail: payload?.auditTrail || {
-          provider: agreement.esignProvider,
-          transactionId: transactionId || agreement.esignTransactionId,
-          receivedAt: new Date().toISOString(),
+        auditTrail: {
+          ...prevTrail,
+          ...completedTrail,
         },
       },
     });
 
-    // Best-effort automated deal SMS confirmation once signed
+    // Best-effort automated deal confirmation (WhatsApp primary, SMS fallback, deduplicated)
     if (agreement.signerMobile && agreement.vehicle) {
       const vehicleLabel = `${agreement.vehicle.make} ${agreement.vehicle.model}${
         agreement.vehicle.registration ? ` (${agreement.vehicle.registration})` : ''
       }`;
-      let msg = '';
-      if (agreement.agreementType === 'BOOKING_TOKEN') {
-        msg = buildBookingTokenMessage({
-          customerName: agreement.signerName,
-          vehicleLabel,
-          tokenAmount: agreement.token?.amount || agreement.dealAmount,
-          agreedSalePrice: agreement.token?.agreedSalePrice,
-        });
-      } else if (agreement.agreementType === 'PURCHASE') {
-        msg = buildPurchaseMessage({
-          sellerName: agreement.signerName,
-          vehicleLabel,
-          purchasePrice: agreement.dealAmount,
-        });
-      } else {
-        msg = buildSaleMessage({
-          customerName: agreement.signerName,
-          vehicleLabel,
-          salePrice: agreement.dealAmount,
-          pendingBalance: agreement.vehicle.salePendingBalance,
-        });
-      }
 
-      await sendDealNotification({
-        channel: 'SMS',
+      await sendAutoDealNotification({
         eventType: agreement.agreementType,
         mobile: agreement.signerMobile,
-        message: msg,
         referenceId: agreement.id,
+        buildMessage: (lang) => {
+          if (agreement.agreementType === 'BOOKING_TOKEN') {
+            return buildBookingTokenMessage({
+              customerName: agreement.signerName,
+              vehicleLabel,
+              tokenAmount: agreement.token?.amount || agreement.dealAmount,
+              agreedSalePrice: agreement.token?.agreedSalePrice,
+              lang,
+            });
+          }
+          if (agreement.agreementType === 'PURCHASE') {
+            return buildPurchaseMessage({
+              sellerName: agreement.signerName,
+              vehicleLabel,
+              purchasePrice: agreement.dealAmount,
+              lang,
+            });
+          }
+          return buildSaleMessage({
+            customerName: agreement.signerName,
+            vehicleLabel,
+            salePrice: agreement.dealAmount,
+            pendingBalance: agreement.vehicle.salePendingBalance,
+            lang,
+          });
+        },
       });
     }
 

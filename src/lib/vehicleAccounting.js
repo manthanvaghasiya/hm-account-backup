@@ -286,12 +286,14 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
   const partnerShares = [];
   if (profit !== null && vehicle.partnerships && vehicle.partnerships.length > 0) {
     for (const partnership of vehicle.partnerships) {
-      const pct = toDecimal(partnership.profitSharePercentage || 0).toNumber();
-      const profitShare = Math.round((profit * (pct / 100)) * 100) / 100;
+      const pct = toDecimal(partnership.profitSharePercentage || 0);
+      const profitShare = Number(
+        toDecimal(profit).times(pct).dividedBy(100).toFixed(2)
+      );
       partnerShares.push({
         partnershipId: partnership.id,
         partnerAccountId: partnership.partnerAccountId,
-        profitSharePercentage: pct,
+        profitSharePercentage: pct.toNumber(),
         profitShare
       });
     }

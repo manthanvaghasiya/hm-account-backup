@@ -3,19 +3,24 @@ import prisma from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { getFileStreamFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
 
+export const maxDuration = 60;
+
 export async function GET(request, context) {
   try {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') {
       return NextResponse.json(
         { error: 'Unauthorized: Admin access required.' },
-        { status: 401 }
+        { status: 401, headers: { 'Cache-Control': 'no-store' } }
       );
     }
 
     const { id } = await context.params;
-    if (!id) {
-      return NextResponse.json({ error: 'Agreement ID required.' }, { status: 400 });
+    if (!id || typeof id !== 'string' || id.length > 80) {
+      return NextResponse.json(
+        { error: 'Valid Agreement ID required.' },
+        { status: 400, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     const agreement = await prisma.vehicleAgreement.findUnique({

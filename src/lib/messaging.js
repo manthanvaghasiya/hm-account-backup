@@ -1,10 +1,44 @@
 import prisma from '@/lib/prisma';
 
+const DRY_RUN_DEDUPE_WINDOW_MS = 60 * 1000;
+
 export function cleanTenDigitMobile(phone) {
   const digits = (phone || '').toString().replace(/[^\d]/g, '');
   if (digits.length === 10) return digits;
   if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
   return null;
+}
+
+export function normalizeNotifyLang(lang) {
+  return String(lang || '').toUpperCase() === 'GU' ? 'GU' : 'EN';
+}
+
+export function getAutoNotifyLang() {
+  return normalizeNotifyLang(process.env.AUTO_NOTIFY_LANG || 'EN');
+}
+
+export function isWhatsAppLiveConfigured() {
+  return Boolean(
+    process.env.WHATSAPP_WEBHOOK_URL ||
+      (process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID)
+  );
+}
+
+export function isSmsLiveConfigured() {
+  return Boolean(process.env.SMS_WEBHOOK_URL || process.env.MSG91_AUTH_KEY);
+}
+
+/**
+ * Selects the default automated notification channel.
+ * Respects AUTO_NOTIFY_CHANNEL ('WHATSAPP' | 'SMS'), otherwise prefers WhatsApp
+ * when configured (or in dry-run) and falls back to SMS if only SMS is live.
+ */
+export function getPreferredAutoChannel() {
+  const forced = String(process.env.AUTO_NOTIFY_CHANNEL || '').trim().toUpperCase();
+  if (forced === 'SMS' || forced === 'WHATSAPP') return forced;
+  if (isWhatsAppLiveConfigured()) return 'WHATSAPP';
+  if (isSmsLiveConfigured()) return 'SMS';
+  return 'WHATSAPP';
 }
 
 export function buildWhatsAppShareUrl(phone, message) {
@@ -22,7 +56,7 @@ export function buildSmsDeepLink(phone, message) {
 export function buildBookingTokenMessage({ customerName, vehicleLabel, tokenAmount, agreedSalePrice, lang = 'EN' }) {
   const tokAmt = Number(tokenAmount || 0).toLocaleString('en-IN');
   const priceAmt = agreedSalePrice ? Number(agreedSalePrice).toLocaleString('en-IN') : null;
-  if (lang === 'GU') {
+  if (normalizeNotifyLang(lang) === 'GU') {
     const priceGu = priceAmt ? `નક્કી કરેલ કિંમત: ₹${priceAmt}. ` : '';
     return `નમસ્તે ${customerName || 'ગ્રાહક'}, હરિરામ મોટર્સ (${vehicleLabel}) માટે તમારું ₹${tokAmt} નું બુકિંગ ટોકન કન્ફર્મ થયેલ છે. ${priceGu}હરિરામ મોટર્સ, સુરત પર વિશ્વાસ મુકવા બદલ આભાર!`;
   }
@@ -32,7 +66,7 @@ export function buildBookingTokenMessage({ customerName, vehicleLabel, tokenAmou
 
 export function buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice, lang = 'EN' }) {
   const amt = Number(purchasePrice || 0).toLocaleString('en-IN');
-  if (lang === 'GU') {
+  if (normalizeNotifyLang(lang) === 'GU') {
     return `નમસ્તે ${sellerName || 'ગ્રાહક'}, હરિરામ મોટર્સ દ્વારા તમારી ગાડી ${vehicleLabel} ની ₹${amt} માં ખરીદીની નોંધ થઈ ગઈ છે. હરિરામ મોટર્સ, સુરત સાથે વ્યવહાર કરવા બદલ આભાર!`;
   }
   return `Namaste ${sellerName || 'Customer'}, Hariram Motors has recorded purchase of ${vehicleLabel} for Rs.${amt}. Thank you for dealing with Hariram Motors, Surat.`;
@@ -41,20 +75,22 @@ export function buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice, 
 export function buildSaleMessage({ customerName, vehicleLabel, salePrice, pendingBalance, lang = 'EN' }) {
   const amt = Number(salePrice || 0).toLocaleString('en-IN');
   const pendingNum = Number(pendingBalance || 0);
-  if (lang === 'GU') {
-    const pendingGu = pendingNum > 0
-      ? `બાકી રકમ / લોન: ₹${pendingNum.toLocaleString('en-IN')}. `
-      : 'પૂરું પેમેન્ટ જમા થયેલ છે. ';
+  if (normalizeNotifyLang(lang) === 'GU') {
+    const pendingGu =
+      pendingNum > 0
+        ? `બાકી રકમ / લોન: ₹${pendingNum.toLocaleString('en-IN')}. `
+        : 'પૂરું પેમેન્ટ જમા થયેલ છે. ';
     return `અભિનંદન ${customerName || 'ગ્રાહક'}! હરિરામ મોટર્સમાંથી ${vehicleLabel} (₹${amt}) ની તમારી ખરીદી કન્ફર્મ થયેલ છે. ${pendingGu}શુભ મુસાફરી!`;
   }
-  const pendingText = pendingNum > 0
-    ? `Pending/Loan: Rs.${pendingNum.toLocaleString('en-IN')}. `
-    : 'Full payment settled. ';
+  const pendingText =
+    pendingNum > 0
+      ? `Pending/Loan: Rs.${pendingNum.toLocaleString('en-IN')}. `
+      : 'Full payment settled. ';
   return `Congratulations ${customerName || 'Customer'}! Your purchase of ${vehicleLabel} (Rs.${amt}) from Hariram Motors is confirmed. ${pendingText}Happy Driving!`;
 }
 
 export function buildEsignLinkMessage({ signerName, vehicleLabel, agreementType, signingUrl, lang = 'EN' }) {
-  if (lang === 'GU') {
+  if (normalizeNotifyLang(lang) === 'GU') {
     const labelGu =
       agreementType === 'PURCHASE'
         ? 'ગાડી ખરીદી કરાર (Purchase Agreement)'
@@ -128,10 +164,51 @@ async function dispatchSmsApi({ mobile10, message, templateId, templateParams })
   return { provider: 'MOCK', providerMsgId: `mock-sms-${Date.now()}` };
 }
 
-async function dispatchWhatsAppApi({ mobile10, message, templateName, templateParams }) {
+export function buildMetaWhatsAppTemplatePayload({
+  mobile10,
+  message,
+  templateName,
+  templateParams,
+  lang = 'EN',
+}) {
+  const languageCode = normalizeNotifyLang(lang) === 'GU' ? 'gu' : 'en';
+  if (templateName) {
+    return {
+      messaging_product: 'whatsapp',
+      to: `91${mobile10}`,
+      type: 'template',
+      template: {
+        name: templateName,
+        language: { code: languageCode },
+        ...(Array.isArray(templateParams) && templateParams.length > 0
+          ? {
+              components: [
+                {
+                  type: 'body',
+                  parameters: templateParams.map((text) => ({
+                    type: 'text',
+                    text: String(text),
+                  })),
+                },
+              ],
+            }
+          : {}),
+      },
+    };
+  }
+  return {
+    messaging_product: 'whatsapp',
+    to: `91${mobile10}`,
+    type: 'text',
+    text: { body: message },
+  };
+}
+
+async function dispatchWhatsAppApi({ mobile10, message, templateName, templateParams, lang = 'EN' }) {
   const webhookUrl = process.env.WHATSAPP_WEBHOOK_URL;
   const metaToken = process.env.WHATSAPP_CLOUD_TOKEN;
   const metaPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const normalizedLang = normalizeNotifyLang(lang);
 
   if (webhookUrl) {
     const res = await fetch(webhookUrl, {
@@ -145,6 +222,7 @@ async function dispatchWhatsAppApi({ mobile10, message, templateName, templatePa
       body: JSON.stringify({
         mobile: `91${mobile10}`,
         message,
+        lang: normalizedLang,
         templateName,
         params: templateParams,
       }),
@@ -157,35 +235,13 @@ async function dispatchWhatsAppApi({ mobile10, message, templateName, templatePa
   }
 
   if (metaToken && metaPhoneId) {
-    const payload = templateName
-      ? {
-          messaging_product: 'whatsapp',
-          to: `91${mobile10}`,
-          type: 'template',
-          template: {
-            name: templateName,
-            language: { code: 'en' },
-            ...(Array.isArray(templateParams) && templateParams.length > 0
-              ? {
-                  components: [
-                    {
-                      type: 'body',
-                      parameters: templateParams.map((text) => ({
-                        type: 'text',
-                        text: String(text),
-                      })),
-                    },
-                  ],
-                }
-              : {}),
-          },
-        }
-      : {
-          messaging_product: 'whatsapp',
-          to: `91${mobile10}`,
-          type: 'text',
-          text: { body: message },
-        };
+    const payload = buildMetaWhatsAppTemplatePayload({
+      mobile10,
+      message,
+      templateName,
+      templateParams,
+      lang: normalizedLang,
+    });
 
     const res = await fetch(
       `https://graph.facebook.com/v20.0/${metaPhoneId}/messages`,
@@ -211,8 +267,28 @@ async function dispatchWhatsAppApi({ mobile10, message, templateName, templatePa
   return { provider: 'MOCK', providerMsgId: `mock-wa-${Date.now()}` };
 }
 
+async function findExistingSentLog({ channel, eventType, referenceId, crossChannel = false }) {
+  if (!referenceId || !eventType) return null;
+  const recentCutoff = new Date(Date.now() - DRY_RUN_DEDUPE_WINDOW_MS);
+  return prisma.messageLog.findFirst({
+    where: {
+      eventType,
+      referenceId,
+      ...(crossChannel ? {} : { channel }),
+      OR: [
+        { status: 'SENT' },
+        { status: 'QUEUED', createdAt: { gte: recentCutoff } },
+      ],
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, channel: true, status: true, provider: true },
+  });
+}
+
 /**
  * Dispatches an SMS or WhatsApp notification and records an audit entry in MessageLog.
+ * Deduplicates automatic calls by (channel, eventType, referenceId) when a SENT log exists
+ * (or a QUEUED dry-run log was created within the last 60s). Pass forceResend: true for manual retries.
  * Never throws; returns a manual fallback URL if live gateway credentials are not yet configured.
  */
 export async function sendDealNotification({
@@ -220,13 +296,18 @@ export async function sendDealNotification({
   eventType = 'GENERAL',
   mobile,
   message,
+  lang = 'EN',
   templateId = null,
   templateName = null,
   templateParams = null,
   referenceId = null,
+  dedupe = true,
+  crossChannelDedupe = false,
+  forceResend = false,
 }) {
   const mobile10 = cleanTenDigitMobile(mobile);
   const normalizedChannel = channel === 'WHATSAPP' ? 'WHATSAPP' : 'SMS';
+  const normalizedLang = normalizeNotifyLang(lang);
   const fallbackUrl =
     normalizedChannel === 'WHATSAPP'
       ? buildWhatsAppShareUrl(mobile, message)
@@ -241,14 +322,41 @@ export async function sendDealNotification({
   }
 
   try {
+    if (dedupe && !forceResend && referenceId) {
+      const existing = await findExistingSentLog({
+        channel: normalizedChannel,
+        eventType,
+        referenceId,
+        crossChannel: crossChannelDedupe,
+      });
+      if (existing) {
+        return {
+          success: true,
+          skippedDuplicate: true,
+          existingLogId: existing.id,
+          provider: existing.provider || existing.channel,
+          channel: existing.channel,
+          isMock: existing.status === 'QUEUED',
+          isDryRun: existing.status === 'QUEUED',
+          fallbackUrl,
+        };
+      }
+    }
+
     const result =
       normalizedChannel === 'WHATSAPP'
-        ? await dispatchWhatsAppApi({ mobile10, message, templateName, templateParams })
+        ? await dispatchWhatsAppApi({
+            mobile10,
+            message,
+            templateName,
+            templateParams,
+            lang: normalizedLang,
+          })
         : await dispatchSmsApi({ mobile10, message, templateId, templateParams });
 
     if (result.provider === 'MOCK') {
       console.info(
-        `[MESSAGING DRY_RUN] ${normalizedChannel} ${eventType} queued for ****${mobile10.slice(-4)} (gateway env not configured)`
+        `[MESSAGING DRY_RUN] ${normalizedChannel} ${eventType} (${normalizedLang}) queued for ****${mobile10.slice(-4)} (gateway env not configured)`
       );
     }
 
@@ -261,12 +369,13 @@ export async function sendDealNotification({
         provider: result.provider,
         providerMsgId: result.providerMsgId,
         status: result.provider === 'MOCK' ? 'QUEUED' : 'SENT',
-        payload: { message },
+        payload: { message, lang: normalizedLang },
       },
     });
 
     return {
       success: true,
+      channel: normalizedChannel,
       provider: result.provider,
       providerMsgId: result.providerMsgId,
       isMock: result.provider === 'MOCK',
@@ -284,7 +393,7 @@ export async function sendDealNotification({
           referenceId,
           provider: 'ERROR',
           status: 'FAILED',
-          payload: { message },
+          payload: { message, lang: normalizedLang },
           errorMessage: error.message || 'Dispatch failed',
         },
       })
@@ -292,8 +401,70 @@ export async function sendDealNotification({
 
     return {
       success: false,
+      channel: normalizedChannel,
       error: error.message || 'Notification failed.',
       fallbackUrl,
     };
   }
+}
+
+/**
+ * Automatic deal notification dispatcher:
+ * - Uses WhatsApp as the primary channel (configurable via AUTO_NOTIFY_CHANNEL)
+ * - Uses AUTO_NOTIFY_LANG (default 'EN', supports 'GU')
+ * - Strictly deduplicates across channels by (eventType, referenceId)
+ * - Automatically falls back to the secondary live channel if the primary gateway fails
+ */
+export async function sendAutoDealNotification({
+  eventType = 'GENERAL',
+  mobile,
+  message,
+  buildMessage = null,
+  lang = null,
+  templateId = null,
+  templateName = null,
+  templateParams = null,
+  referenceId = null,
+}) {
+  const resolvedLang = lang ? normalizeNotifyLang(lang) : getAutoNotifyLang();
+  const resolvedMessage = typeof buildMessage === 'function' ? buildMessage(resolvedLang) : message;
+  const primary = getPreferredAutoChannel();
+  const secondary = primary === 'WHATSAPP' ? 'SMS' : 'WHATSAPP';
+
+  const primaryRes = await sendDealNotification({
+    channel: primary,
+    eventType,
+    mobile,
+    message: resolvedMessage,
+    lang: resolvedLang,
+    templateId: primary === 'SMS' ? templateId : null,
+    templateName: primary === 'WHATSAPP' ? templateName : null,
+    templateParams,
+    referenceId,
+    dedupe: true,
+    crossChannelDedupe: true,
+  });
+
+  if (primaryRes.success || primaryRes.skippedDuplicate) {
+    return primaryRes;
+  }
+
+  const secondaryLive = secondary === 'WHATSAPP' ? isWhatsAppLiveConfigured() : isSmsLiveConfigured();
+  if (!secondaryLive) {
+    return primaryRes;
+  }
+
+  return sendDealNotification({
+    channel: secondary,
+    eventType,
+    mobile,
+    message: resolvedMessage,
+    lang: resolvedLang,
+    templateId: secondary === 'SMS' ? templateId : null,
+    templateName: secondary === 'WHATSAPP' ? templateName : null,
+    templateParams,
+    referenceId,
+    dedupe: true,
+    crossChannelDedupe: true,
+  });
 }

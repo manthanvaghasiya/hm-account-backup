@@ -264,6 +264,9 @@ export async function addExpense(formData) {
     const isStaff = session.role === 'STAFF';
 
     const expenseType = formData.get('expenseType'); // 'CAR_EXPENSE' or 'OFFICE_EXPENSE'
+    if (isStaff && expenseType === 'INCOME') {
+      return { success: false, error: 'Unauthorized: Staff cannot submit Income entries.' };
+    }
     const description = formData.get('description');
     const amount = Math.round(parseFloat((formData.get('amount') || '0').toString().replace(/,/g, '')) * 100) / 100 || 0;
     const date = new Date(formData.get('date') || Date.now());

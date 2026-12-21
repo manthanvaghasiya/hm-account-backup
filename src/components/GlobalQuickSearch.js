@@ -6,7 +6,12 @@ import { useRouter } from 'next/navigation';
 import { Search, X, CarFront, ArrowUpRight, Loader2 } from 'lucide-react';
 import { quickSearchVehicles } from '@/actions/search';
 
-export default function GlobalQuickSearch({ isExpanded = false, mobileCompact = false }) {
+export default function GlobalQuickSearch({
+  isExpanded = false,
+  mobileCompact = false,
+  onTooltipEnter,
+  onTooltipLeave,
+}) {
   const router = useRouter();
   const inputRef = useRef(null);
   const [mounted, setMounted] = useState(false);
@@ -79,13 +84,13 @@ export default function GlobalQuickSearch({ isExpanded = false, mobileCompact = 
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="flex flex-col items-center justify-center flex-1 py-1 relative group cursor-pointer gap-0.5"
+          className="flex flex-col items-center justify-center flex-1 pt-2 pb-1 relative group cursor-pointer gap-0.5"
           title="Quick Vehicle Search"
         >
-          <div className="transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400">
-            <Search size={20} />
+          <div className="transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 text-slate-500 dark:text-slate-400 group-active:scale-95 group-hover:text-[#8B75D7] dark:group-hover:text-[#C4B5FD]">
+            <Search size={19} strokeWidth={2.1} />
           </div>
-          <span className="text-[10px] font-bold tracking-wider uppercase text-slate-500 dark:text-slate-400">
+          <span className="text-[9.5px] font-bold tracking-[0.06em] uppercase text-slate-500 dark:text-slate-400">
             Search
           </span>
         </button>
@@ -93,18 +98,29 @@ export default function GlobalQuickSearch({ isExpanded = false, mobileCompact = 
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          title="Quick Search Vehicles (Ctrl+K)"
-          className={`w-full flex items-center gap-2.5 py-2.5 rounded-xl font-medium transition-all duration-200 border border-slate-800 bg-slate-900/70 hover:bg-slate-800/80 hover:border-indigo-500/40 text-slate-300 cursor-pointer ${
-            isExpanded ? 'px-3 justify-between' : 'px-0 justify-center'
+          onMouseEnter={(e) => !isExpanded && onTooltipEnter?.(e, 'Quick Search', 'Ctrl+K')}
+          onMouseLeave={onTooltipLeave}
+          onFocus={(e) => !isExpanded && onTooltipEnter?.(e, 'Quick Search', 'Ctrl+K')}
+          onBlur={onTooltipLeave}
+          aria-label="Quick Search Vehicles (Ctrl+K)"
+          className={`group w-full flex items-center rounded-xl transition-all duration-200 border border-white/[0.08] bg-white/[0.035] hover:bg-white/[0.065] hover:border-[#8B75D7]/50 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] cursor-pointer ${
+            isExpanded ? 'h-9 px-2.5 justify-between gap-2' : 'h-10 px-0 justify-center'
           }`}
         >
-          <div className="flex items-center gap-2.5">
-            <Search size={18} className="text-indigo-400 shrink-0" />
-            {isExpanded && <span className="text-xs font-bold whitespace-nowrap">Quick Search</span>}
+          <div className="flex items-center gap-2 min-w-0">
+            <Search
+              size={15}
+              className="text-[#A794EB] group-hover:text-[#C4B5FD] shrink-0 transition-transform duration-200 group-hover:scale-105"
+            />
+            {isExpanded && (
+              <span className="text-[12px] font-medium text-slate-400 group-hover:text-slate-200 whitespace-nowrap truncate transition-colors">
+                Quick search...
+              </span>
+            )}
           </div>
           {isExpanded && (
-            <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
-              Ctrl+K
+            <kbd className="text-[9.5px] font-mono font-semibold px-1.5 py-[2px] rounded-md bg-white/[0.06] text-slate-400 border border-white/[0.1] shrink-0 tracking-tight">
+              Ctrl K
             </kbd>
           )}
         </button>

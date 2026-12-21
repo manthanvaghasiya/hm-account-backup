@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import ThemeToggle from '@/components/ThemeToggle';
+import { getIstYearMonth, getIstMonthBounds } from '@/lib/monthHelper';
 
 export default async function Home() {
   const session = await getSession();
@@ -13,8 +14,8 @@ export default async function Home() {
     redirect('/expenses');
   }
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  const { year: istYear, month: istMonth } = getIstYearMonth(now);
+  const { startDate: monthStart, endDate: monthEnd } = getIstMonthBounds(istYear, istMonth);
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
   // Database-level aggregations and bounded recent sales query via Promise.all

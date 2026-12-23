@@ -7,15 +7,17 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import VehicleDetailsModal from './VehicleDetailsModal';
-import TransactionReceiptModal from '@/components/TransactionReceiptModal';
-import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
-import AgreementPreviewModal from './AgreementPreviewModal';
 import SoldVehicleMobileCard from './sold-history/SoldVehicleMobileCard';
 import SoldVehicleTableRow from './sold-history/SoldVehicleTableRow';
 import { generateVehicleAgreement } from '@/actions/agreements';
+
+const VehicleDetailsModal = dynamic(() => import('./VehicleDetailsModal'), { ssr: false });
+const TransactionReceiptModal = dynamic(() => import('@/components/TransactionReceiptModal'), { ssr: false });
+const SettleCustomerPendingModal = dynamic(() => import('@/components/SettleCustomerPendingModal'), { ssr: false });
+const AgreementPreviewModal = dynamic(() => import('./AgreementPreviewModal'), { ssr: false });
 
 export default function SoldHistoryClientList({ sold, accounts = [] }) {
   const router = useRouter();

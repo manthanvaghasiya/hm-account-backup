@@ -1,14 +1,16 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Search, Clock, BadgeCent, ChevronRight, AlertTriangle, CarFront, History, FileCheck2, Fingerprint, Loader2, ChevronDown, Coins } from 'lucide-react';
 import toast from 'react-hot-toast';
-import VehicleDetailsModal from './VehicleDetailsModal';
-import ReceiveTokenModal from './ReceiveTokenModal';
 import SoldHistoryClientList from './SoldHistoryClientList';
-import AgreementPreviewModal from './AgreementPreviewModal';
 import { generateVehicleAgreement } from '@/actions/agreements';
+
+const VehicleDetailsModal = dynamic(() => import('./VehicleDetailsModal'), { ssr: false });
+const ReceiveTokenModal = dynamic(() => import('./ReceiveTokenModal'), { ssr: false });
+const AgreementPreviewModal = dynamic(() => import('./AgreementPreviewModal'), { ssr: false });
 
 const AGREEMENT_STATUS_LABELS = {
   COMPLETED: 'Signed',

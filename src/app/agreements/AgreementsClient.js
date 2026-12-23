@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import {
   FileCheck2,
   Search,
@@ -22,7 +23,10 @@ import {
   sendDealConfirmationNotification,
 } from '@/actions/agreements';
 import { retryMessageLog } from '@/actions/health';
-import AgreementPreviewModal from '@/app/inventory/AgreementPreviewModal';
+
+const AgreementPreviewModal = dynamic(() => import('@/app/inventory/AgreementPreviewModal'), {
+  ssr: false,
+});
 
 const STATUS_BADGE = {
   DRAFT: 'bg-slate-100 text-slate-700 border-slate-200',

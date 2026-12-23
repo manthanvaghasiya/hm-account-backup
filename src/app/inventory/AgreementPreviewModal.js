@@ -41,49 +41,11 @@ import {
   sendDealConfirmationNotification,
 } from '@/actions/agreements';
 
-const TYPE_LABELS = {
-  PURCHASE: 'Vehicle Purchase Agreement',
-  SALE: 'Vehicle Sale & Delivery Agreement',
-  BOOKING_TOKEN: 'Advance Booking Token Receipt',
-};
-
-const STATUS_CONFIG = {
-  DRAFT: {
-    label: 'Draft',
-    className: 'bg-slate-100 text-slate-700 border-slate-200',
-    dot: 'bg-slate-400',
-  },
-  PENDING_SIGN: {
-    label: 'Waiting OTP',
-    className: 'bg-amber-50 text-amber-800 border-amber-200',
-    dot: 'bg-amber-500 animate-pulse',
-  },
-  CUSTOMER_SIGNED: {
-    label: 'Customer Signed',
-    className: 'bg-blue-50 text-blue-700 border-blue-200',
-    dot: 'bg-blue-500',
-  },
-  COMPLETED: {
-    label: 'Signed',
-    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    dot: 'bg-emerald-500',
-  },
-  OFFLINE_SIGNED: {
-    label: 'Offline Signed',
-    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    dot: 'bg-emerald-500',
-  },
-  FAILED: {
-    label: 'Failed',
-    className: 'bg-rose-50 text-rose-700 border-rose-200',
-    dot: 'bg-rose-500',
-  },
-  EXPIRED: {
-    label: 'Expired',
-    className: 'bg-slate-100 text-slate-500 border-slate-200',
-    dot: 'bg-slate-400',
-  },
-};
+import {
+  AGREEMENT_TYPE_LABELS as TYPE_LABELS,
+  AGREEMENT_STATUS_CONFIG as STATUS_CONFIG,
+  getSignerRoleBadgeMeta,
+} from './agreement-preview/agreementModalConfig';
 
 export default function AgreementPreviewModal({
   isOpen,
@@ -618,16 +580,14 @@ export default function AgreementPreviewModal({
                   <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dot}`} />
                   {statusInfo.label}
                 </span>
-                {isCustomerDeal && agreement.agreementType === 'PURCHASE' && (
-                  <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border bg-rose-50 text-rose-800 border-rose-200">
-                    Customer as Seller — વાહન વેચનાર (Top)
-                  </span>
-                )}
-                {isCustomerDeal && agreement.agreementType === 'SALE' && (
-                  <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-800 border-emerald-200">
-                    Customer as Buyer — વાહન લેનાર (Bottom)
-                  </span>
-                )}
+                {(() => {
+                  const roleBadge = getSignerRoleBadgeMeta(agreement.agreementType, isCustomerDeal);
+                  return roleBadge ? (
+                    <span className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${roleBadge.className}`}>
+                      {roleBadge.text}
+                    </span>
+                  ) : null;
+                })()}
               </div>
               <div className="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5 truncate">
                 {vehicleLabel && <span className="text-slate-700 font-semibold">{vehicleLabel}</span>}

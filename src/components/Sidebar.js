@@ -674,8 +674,8 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
           ))}
         </nav>
 
-        {/* Bottom Dock: Period Selector, Appearance Switch & Executive Profile */}
-        <div className="relative z-10 shrink-0 mt-auto pt-3 px-3 pb-3.5 border-t border-white/[0.07] bg-black/20 rounded-b-[22px] flex flex-col gap-2">
+        {/* Compact Bottom Dock: Inline Month Bar + Unified Profile / Theme / Sign Out */}
+        <div className="relative z-10 shrink-0 mt-auto pt-2 px-2.5 pb-2.5 border-t border-white/[0.07] bg-black/20 rounded-b-[22px] flex flex-col gap-1.5">
           <GlobalMonthSelector
             isExpanded={isDesktopExpanded}
             currentDate={globalMonth}
@@ -685,17 +685,19 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
             onTooltipLeave={handleTooltipLeave}
           />
 
-          <ThemeToggle
-            isExpanded={isDesktopExpanded}
-            variant="sidebar"
-            onTooltipEnter={handleTooltipEnter}
-            onTooltipLeave={handleTooltipLeave}
-          />
+          {!isDesktopExpanded && (
+            <ThemeToggle
+              isExpanded={false}
+              variant="sidebar"
+              onTooltipEnter={handleTooltipEnter}
+              onTooltipLeave={handleTooltipLeave}
+            />
+          )}
 
-          {/* User Identity Card */}
+          {/* Compact User Identity + Theme + Sign Out Row */}
           <div
             className={`rounded-xl bg-white/[0.035] border border-white/[0.07] transition-all duration-200 ${
-              isDesktopExpanded ? 'p-2 flex items-center gap-2.5' : 'p-1.5 flex flex-col items-center gap-1.5'
+              isDesktopExpanded ? 'px-2 py-1.5 flex items-center gap-2' : 'p-1.5 flex flex-col items-center gap-1.5'
             }`}
           >
             <div
@@ -703,47 +705,54 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
                 handleTooltipEnter(e, userName, `${role || 'USER'} · Online`)
               }
               onMouseLeave={handleTooltipLeave}
-              className="relative w-8 h-8 rounded-full bg-gradient-to-br from-[#8B75D7]/45 via-indigo-500/35 to-slate-800 border border-white/[0.18] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-inner select-none"
+              className="relative w-7 h-7 rounded-full bg-gradient-to-br from-[#8B75D7]/45 via-indigo-500/35 to-slate-800 border border-white/[0.18] text-white font-bold text-[11px] flex items-center justify-center shrink-0 shadow-inner select-none"
             >
               {userInitial}
-              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B0E18]" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#0B0E18]" />
             </div>
 
             {isDesktopExpanded && (
               <div className="min-w-0 flex-1">
-                <div className="text-[12.5px] font-semibold text-slate-100 truncate leading-tight">
+                <div className="text-[12px] font-semibold text-slate-100 truncate leading-tight">
                   {userName}
                 </div>
-                <div className="mt-0.5 flex items-center gap-1.5">
-                  <span
-                    className={`inline-flex items-center px-1.5 py-[1px] rounded text-[8.5px] font-bold uppercase tracking-[0.14em] border ${
-                      isAdmin
-                        ? 'bg-[#8B75D7]/18 text-[#C4B5FD] border-[#8B75D7]/30'
-                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
-                    }`}
-                  >
-                    {role || 'USER'}
-                  </span>
+                <div
+                  className={`text-[8.5px] font-bold uppercase tracking-[0.14em] leading-tight mt-0.5 ${
+                    isAdmin ? 'text-[#C4B5FD]' : 'text-emerald-300'
+                  }`}
+                >
+                  {role || 'USER'}
                 </div>
               </div>
             )}
 
-            <form action={logout} className={isDesktopExpanded ? 'shrink-0' : 'w-full'}>
-              <button
-                type="submit"
-                onMouseEnter={(e) => handleTooltipEnter(e, 'Sign Out', 'End session')}
-                onMouseLeave={handleTooltipLeave}
-                onFocus={(e) => handleTooltipEnter(e, 'Sign Out', 'End session')}
-                onBlur={handleTooltipLeave}
-                aria-label="Sign Out"
-                title={isDesktopExpanded ? 'Sign Out' : undefined}
-                className={`flex items-center justify-center rounded-lg border border-transparent text-slate-400 hover:bg-rose-500/15 hover:text-rose-400 hover:border-rose-500/30 transition-all duration-200 cursor-pointer ${
-                  isDesktopExpanded ? 'w-8 h-8' : 'w-full h-8'
-                }`}
-              >
-                <LogOut size={15} />
-              </button>
-            </form>
+            <div className={isDesktopExpanded ? 'flex items-center gap-1 shrink-0' : 'w-full'}>
+              {isDesktopExpanded && (
+                <ThemeToggle
+                  compact={true}
+                  variant="sidebar"
+                  onTooltipEnter={handleTooltipEnter}
+                  onTooltipLeave={handleTooltipLeave}
+                />
+              )}
+
+              <form action={logout} className={isDesktopExpanded ? 'shrink-0' : 'w-full'}>
+                <button
+                  type="submit"
+                  onMouseEnter={(e) => handleTooltipEnter(e, 'Sign Out', 'End session')}
+                  onMouseLeave={handleTooltipLeave}
+                  onFocus={(e) => handleTooltipEnter(e, 'Sign Out', 'End session')}
+                  onBlur={handleTooltipLeave}
+                  aria-label="Sign Out"
+                  title={isDesktopExpanded ? 'Sign Out' : undefined}
+                  className={`flex items-center justify-center rounded-lg border border-transparent text-slate-400 hover:bg-rose-500/15 hover:text-rose-400 hover:border-rose-500/30 transition-all duration-200 cursor-pointer ${
+                    isDesktopExpanded ? 'w-7 h-7' : 'w-full h-7'
+                  }`}
+                >
+                  <LogOut size={14} />
+                </button>
+              </form>
+            </div>
           </div>
         </div>
 

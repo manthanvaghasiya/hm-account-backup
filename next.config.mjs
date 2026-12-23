@@ -45,6 +45,15 @@ const withPWA = withPWAInit({
   disable: process.env.NODE_ENV === 'development',
   workboxOptions: {
     disableDevLogs: true,
+    runtimeCaching: [
+      {
+        urlPattern: /^https?:\/\/[^/]+\/(?:api|agreements|esign)(?:\/.*)?$/i,
+        handler: 'NetworkOnly',
+        options: {
+          cacheName: 'hariram-private-network-only',
+        },
+      },
+    ],
   },
 });
 

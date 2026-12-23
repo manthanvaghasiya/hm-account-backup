@@ -354,6 +354,10 @@ export default function AgreementPreviewModal({
   };
 
   const handleStartInAppEsign = async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast.error('You are offline. Reconnect before starting Aadhaar e-Sign.');
+      return;
+    }
     setIsStartingEsign(true);
     try {
       const res = await initiateInAppEsign({ agreementId: agreement.id });
@@ -370,6 +374,10 @@ export default function AgreementPreviewModal({
   };
 
   const handleSendLink = async (channel) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast.error('You are offline. Reconnect before sending signing links.');
+      return;
+    }
     setIsSendingLink(true);
     try {
       const res = await sendEsignLinkToCustomer({
@@ -433,6 +441,10 @@ export default function AgreementPreviewModal({
   const handleConfirmOfflineUpload = async () => {
     const file = pendingOfflineFile;
     if (!file) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast.error('You are offline. Reconnect before uploading the signed copy.');
+      return;
+    }
     setIsUploadingOffline(true);
     try {
       const body = new FormData();

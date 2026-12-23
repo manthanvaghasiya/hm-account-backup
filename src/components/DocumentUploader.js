@@ -112,6 +112,12 @@ export default function DocumentUploader({
   const handleFilesSelected = async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast.error('You are offline. Reconnect before uploading documents.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (cameraInputRef.current) cameraInputRef.current.value = '';
+      return;
+    }
 
     setIsUploading(true);
     const uploadedBatch = [];
@@ -167,6 +173,10 @@ export default function DocumentUploader({
 
   const handleRemove = async (doc) => {
     if (!doc?.fileKey) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast.error('You are offline. Reconnect before removing documents.');
+      return;
+    }
     setDeletingKey(doc.fileKey);
     try {
       const res = await fetch(`/api/uploads?key=${encodeURIComponent(doc.fileKey)}`, {

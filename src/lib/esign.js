@@ -81,23 +81,37 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
       process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0'
     }/sign/request`;
 
+    const isDualParty =
+      String(process.env.ESIGN_DUAL_PARTY || '').toLowerCase() === 'true' &&
+      Boolean(process.env.DEALER_SIGNER_MOBILE);
+    const dealerMobileClean = (process.env.DEALER_SIGNER_MOBILE || '')
+      .replace(/[^\d]/g, '')
+      .slice(-10);
+
+    const invitees = [
+      {
+        name: agreement.signerName,
+        phone: cleanMobile,
+        notify: false, // Suppress email/SMS — 100% no-email embedded in-app signing
+        appearances: [getProviderCoordinates(SIGNATURE_COORDINATES.party, 'LEEGALITY')],
+      },
+    ];
+    if (isDualParty && dealerMobileClean.length === 10) {
+      invitees.push({
+        name: process.env.DEALER_SIGNER_NAME || 'Hariram Motors (Authorised Signatory)',
+        phone: dealerMobileClean,
+        notify: false,
+        appearances: [getProviderCoordinates(SIGNATURE_COORDINATES.dealer, 'LEEGALITY')],
+      });
+    }
+
     const payload = {
       profileId: process.env.LEEGALITY_WORKFLOW_ID,
       file: {
         name: `${agreement.agreementType}-${agreement.id}.pdf`,
         file: pdfBuffer.toString('base64'),
       },
-      // Customer-only invitee (single Aadhaar OTP, zero email sent); Dealer signature box
-      // uses Authorised Stamp auto-imprinting in MOCK or static stamp overlay configured in workflow.
-      // To switch Dealer to dual-OTP later, add a 2nd invitee against SIGNATURE_COORDINATES.dealer.
-      invitees: [
-        {
-          name: agreement.signerName,
-          phone: cleanMobile,
-          notify: false, // Suppress email/SMS — embedded in-app signing
-          appearances: [getProviderCoordinates(SIGNATURE_COORDINATES.party, 'LEEGALITY')],
-        },
-      ],
+      invitees,
       irn: agreement.id,
       callbackUrl: webhookUrl,
     };

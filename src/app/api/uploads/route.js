@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import prisma from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import {
   buildVehicleDocKey,
@@ -145,6 +146,24 @@ export async function DELETE(request) {
 
     if (!key || !isSafeDocumentKey(key)) {
       return noStoreJson({ success: false, error: 'Invalid document key.' }, 400);
+    }
+
+    // Protect finalized legal agreements (COMPLETED / OFFLINE_SIGNED) from accidental deletion
+    const lockedAgreement = await prisma.vehicleAgreement.findFirst({
+      where: {
+        status: { in: ['COMPLETED', 'OFFLINE_SIGNED'] },
+        OR: [{ signedPdfKey: key }, { unsignedPdfKey: key }],
+      },
+      select: { id: true, status: true, agreementType: true },
+    });
+    if (lockedAgreement) {
+      return noStoreJson(
+        {
+          success: false,
+          error: `Protected legal record: cannot delete PDF attached to a ${lockedAgreement.status} ${lockedAgreement.agreementType} agreement.`,
+        },
+        409
+      );
     }
 
     await deleteFileFromR2(key);

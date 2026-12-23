@@ -80,65 +80,63 @@ export default function GlobalMonthSelector({
     return (
       <div
         suppressHydrationWarning
-        className={`rounded-xl p-2 transition-all duration-200 border ${
+        className={`h-[34px] rounded-xl px-1 flex items-center justify-between gap-1 transition-all duration-200 border ${
           isPresentMonth
             ? 'bg-white/[0.035] border-white/[0.07]'
-            : 'bg-[#E5B53A]/[0.07] border-[#E5B53A]/30 shadow-[0_0_20px_rgba(229,181,58,0.08)]'
+            : 'bg-[#E5B53A]/[0.09] border-[#E5B53A]/35 shadow-[0_0_16px_rgba(229,181,58,0.1)]'
         }`}
       >
-        <div className="flex items-center justify-between mb-1.5 px-1">
-          <div className="flex items-center gap-1.5">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isPresentMonth
-                  ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]'
-                  : 'bg-[#E5B53A] shadow-[0_0_6px_rgba(229,181,58,0.8)]'
-              }`}
-            />
-            <span className="text-[9.5px] font-semibold text-slate-400 uppercase tracking-[0.16em]">
-              {isPresentMonth ? 'Active Period' : 'Past Period'}
-            </span>
-          </div>
-          {!isPresentMonth && (
-            <button
-              type="button"
-              onClick={handleResetToPresent}
-              className="inline-flex items-center gap-1 text-[9.5px] font-bold text-[#F4CD64] hover:text-[#FFE08A] transition-colors bg-[#E5B53A]/15 hover:bg-[#E5B53A]/25 px-1.5 py-0.5 rounded-md border border-[#E5B53A]/30 cursor-pointer"
-            >
-              <RotateCcw size={9} />
-              Today
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={handlePrevMonth}
+          aria-label="Previous Month"
+          className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] rounded-lg transition-all cursor-pointer shrink-0"
+          title="Previous Month"
+        >
+          <ChevronLeft size={13} />
+        </button>
 
-        <div className="flex items-center justify-between bg-black/25 rounded-lg p-0.5 border border-white/[0.05]">
-          <button
-            type="button"
-            onClick={handlePrevMonth}
-            aria-label="Previous Month"
-            className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] rounded-md transition-all cursor-pointer"
-            title="Previous Month"
-          >
-            <ChevronLeft size={14} />
-          </button>
+        <div
+          className="flex items-center justify-center gap-1.5 min-w-0 flex-1"
+          title={isPresentMonth ? `Active period: ${monthName}` : `Viewing past period: ${monthName}`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              isPresentMonth
+                ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]'
+                : 'bg-[#E5B53A] shadow-[0_0_6px_rgba(229,181,58,0.85)]'
+            }`}
+          />
           <span
             suppressHydrationWarning
-            className={`text-[11.5px] font-bold uppercase tracking-[0.12em] select-none ${
+            className={`text-[11px] font-bold uppercase tracking-[0.1em] select-none truncate ${
               isPresentMonth ? 'text-slate-100' : 'text-[#F4CD64]'
             }`}
           >
             {monthName}
           </span>
-          <button
-            type="button"
-            onClick={handleNextMonth}
-            aria-label="Next Month"
-            className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] rounded-md transition-all cursor-pointer"
-            title="Next Month"
-          >
-            <ChevronRight size={14} />
-          </button>
+          {!isPresentMonth && (
+            <button
+              type="button"
+              onClick={handleResetToPresent}
+              title="Return to current month"
+              aria-label="Return to current month"
+              className="p-0.5 text-[#F4CD64] hover:text-[#FFE08A] hover:bg-[#E5B53A]/20 rounded transition-colors cursor-pointer shrink-0"
+            >
+              <RotateCcw size={10} />
+            </button>
+          )}
         </div>
+
+        <button
+          type="button"
+          onClick={handleNextMonth}
+          aria-label="Next Month"
+          className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] rounded-lg transition-all cursor-pointer shrink-0"
+          title="Next Month"
+        >
+          <ChevronRight size={13} />
+        </button>
       </div>
     );
   }

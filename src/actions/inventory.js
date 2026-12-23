@@ -1790,10 +1790,19 @@ export async function deleteVehicleAction(input) {
         where: { id: vehicleId },
         include: {
           agreements: {
-            select: { unsignedPdfKey: true, signedPdfKey: true },
+            select: { id: true, status: true, agreementType: true, unsignedPdfKey: true, signedPdfKey: true },
           },
         },
       });
+
+      const finalizedAgreements = (vehicle?.agreements || []).filter((a) =>
+        ['COMPLETED', 'OFFLINE_SIGNED'].includes(a.status)
+      );
+      if (finalizedAgreements.length > 0) {
+        throw new Error(
+          `Cannot delete vehicle: it has ${finalizedAgreements.length} finalized signed legal agreement PDF(s). Export/archive the Complete RTO Dossier first.`
+        );
+      }
 
       if (vehicle) {
         const vehicleDocs = Array.isArray(vehicle.uploadedDocs) ? vehicle.uploadedDocs : [];

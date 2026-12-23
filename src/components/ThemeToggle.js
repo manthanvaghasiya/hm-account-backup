@@ -5,6 +5,7 @@ import { Sun, Moon } from 'lucide-react';
 
 export default function ThemeToggle({
   isExpanded = false,
+  compact = false,
   className = '',
   variant = 'default',
   onTooltipEnter,
@@ -68,14 +69,47 @@ export default function ThemeToggle({
   if (!mounted) {
     return (
       <div
-        className={`h-9 rounded-xl animate-pulse ${
+        className={`rounded-lg animate-pulse ${
           isSidebar ? 'bg-white/[0.05]' : 'bg-slate-200 dark:bg-slate-800/40'
-        } ${isExpanded ? 'w-full' : 'w-full aspect-square max-h-10'} ${className}`}
+        } ${
+          compact
+            ? 'w-7 h-7 shrink-0'
+            : isExpanded
+              ? 'h-9 w-full rounded-xl'
+              : 'h-9 w-full aspect-square max-h-10 rounded-xl'
+        } ${className}`}
       />
     );
   }
 
   const isDark = theme === 'dark';
+
+  if (compact) {
+    const label = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+    return (
+      <button
+        type="button"
+        onClick={() => toggleTheme()}
+        onMouseEnter={(e) => onTooltipEnter?.(e, isDark ? 'Light Mode' : 'Dark Mode', 'Appearance')}
+        onMouseLeave={onTooltipLeave}
+        onFocus={(e) => onTooltipEnter?.(e, isDark ? 'Light Mode' : 'Dark Mode', 'Appearance')}
+        onBlur={onTooltipLeave}
+        title={label}
+        aria-label={label}
+        className={`w-7 h-7 shrink-0 flex items-center justify-center rounded-lg transition-all duration-200 cursor-pointer border ${
+          isSidebar
+            ? isDark
+              ? 'bg-[#E5B53A]/[0.1] hover:bg-[#E5B53A]/[0.2] text-[#F4CD64] border-[#E5B53A]/25'
+              : 'bg-white/[0.06] hover:bg-white/[0.12] text-[#C4B5FD] border-white/[0.1]'
+            : isDark
+              ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-400 border-amber-400/25'
+              : 'bg-white hover:bg-slate-100 text-indigo-600 border-slate-200 shadow-xs'
+        } ${className}`}
+      >
+        {isDark ? <Sun size={13.5} /> : <Moon size={13.5} />}
+      </button>
+    );
+  }
 
   if (!isExpanded) {
     const label = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';

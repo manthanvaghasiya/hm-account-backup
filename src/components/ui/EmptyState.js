@@ -1,5 +1,3 @@
-'use client';
-
 /**
  * Friendly empty-state panel with clear explanation and optional primary CTA.
  */

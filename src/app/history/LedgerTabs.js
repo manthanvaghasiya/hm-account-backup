@@ -194,72 +194,81 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
 
   return (
     <div className="flex flex-col gap-4 md:gap-8 mt-1 md:mt-2">
-      {/* Summary Cards acting as Toggle Buttons */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-4 md:gap-6">
+      {/* Compact Summary Cards acting as Toggle Buttons */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3">
         {/* Income Card Toggle */}
-        <div 
+        <div
           onClick={() => {
             setActiveTab('INCOME');
             setFilterType('ALL');
           }}
-          className={`rounded-xl p-2.5 sm:p-4 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden cursor-pointer transition-all duration-300 ease-out transform ${
-            activeTab === 'INCOME' 
-              ? 'bg-white dark:bg-slate-900 border-2 border-emerald-400 dark:border-emerald-500 shadow-[0_4px_20px_rgb(16,185,129,0.15)] scale-[1.01] md:scale-[1.02]' 
-              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 hover:shadow-md opacity-75 hover:opacity-100 scale-100'
+          className={`rounded-xl px-3 py-2.5 md:px-4 md:py-3 flex flex-row items-center justify-between gap-2 relative overflow-hidden cursor-pointer transition-all duration-200 ${
+            activeTab === 'INCOME'
+              ? 'bg-white dark:bg-slate-900 border-2 border-emerald-400 dark:border-emerald-500 shadow-sm'
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 opacity-80 hover:opacity-100'
           }`}
         >
-          {activeTab === 'INCOME' && <div className="absolute -right-4 -top-4 w-14 h-14 md:w-24 md:h-24 bg-emerald-50 dark:bg-emerald-950/40 rounded-full blur-lg md:blur-2xl opacity-100"></div>}
-          <div className="relative z-10 w-full text-left">
-            <p className={`text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>Total Income</p>
-            <h2 className={`text-[15px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200'}`}>₹{Number(totalIncome).toLocaleString('en-IN')}</h2>
+          <div className="relative z-10 min-w-0 flex-1 text-left">
+            <p className={`text-[9.5px] md:text-[10.5px] font-bold uppercase tracking-wider m-0 ${activeTab === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
+              Total Income
+            </p>
+            <h2 className={`num text-[15px] sm:text-lg md:text-2xl font-bold tracking-tight m-0 leading-tight mt-0.5 ${activeTab === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200'}`}>
+              ₹{Number(totalIncome).toLocaleString('en-IN')}
+            </h2>
             {soldVehicles && soldVehicles.length > 0 && (
-              <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-600/80 dark:text-emerald-400/80 mt-0.5 md:mt-1 block truncate">
+              <span className="num text-[9.5px] md:text-[10px] font-medium text-emerald-600/80 dark:text-emerald-400/80 mt-0.5 block truncate">
                 {soldVehicles.length} {soldVehicles.length === 1 ? 'car' : 'cars'} sold • Margin: ₹{soldVehicles.reduce((s, c) => s + c.grossProfit, 0).toLocaleString('en-IN')}
               </span>
             )}
           </div>
-          <div className={`hidden md:flex w-12 h-12 rounded-full items-center justify-center relative z-10 transition-colors flex-shrink-0 ${
+          <div className={`hidden md:flex w-9 h-9 rounded-lg items-center justify-center relative z-10 transition-colors shrink-0 ${
             activeTab === 'INCOME' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
           }`}>
-            <TrendingUp className="w-6 h-6" />
+            <TrendingUp className="w-[18px] h-[18px]" />
           </div>
         </div>
-        
+
         {/* Expense Card Toggle */}
-        <div 
+        <div
           onClick={() => {
             setActiveTab('EXPENSE');
             setFilterType('ALL');
           }}
-          className={`rounded-xl p-2.5 sm:p-4 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden cursor-pointer transition-all duration-300 ease-out transform ${
-            activeTab === 'EXPENSE' 
-              ? 'bg-white dark:bg-slate-900 border-2 border-red-400 dark:border-rose-500 shadow-[0_4px_20px_rgb(239,68,68,0.15)] scale-[1.01] md:scale-[1.02]' 
-              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-red-300 hover:shadow-md opacity-75 hover:opacity-100 scale-100'
+          className={`rounded-xl px-3 py-2.5 md:px-4 md:py-3 flex flex-row items-center justify-between gap-2 relative overflow-hidden cursor-pointer transition-all duration-200 ${
+            activeTab === 'EXPENSE'
+              ? 'bg-white dark:bg-slate-900 border-2 border-red-400 dark:border-rose-500 shadow-sm'
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-red-300 opacity-80 hover:opacity-100'
           }`}
         >
-          {activeTab === 'EXPENSE' && <div className="absolute -right-4 -top-4 w-14 h-14 md:w-24 md:h-24 bg-red-50 dark:bg-rose-950/40 rounded-full blur-lg md:blur-2xl opacity-100"></div>}
-          <div className="relative z-10 w-full text-left">
-            <p className={`text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 ${activeTab === 'EXPENSE' ? 'text-red-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>Total Expenses</p>
-            <h2 className={`text-[15px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${activeTab === 'EXPENSE' ? 'text-red-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200'}`}>₹{Number(totalExpenses).toLocaleString('en-IN')}</h2>
+          <div className="relative z-10 min-w-0 flex-1 text-left">
+            <p className={`text-[9.5px] md:text-[10.5px] font-bold uppercase tracking-wider m-0 ${activeTab === 'EXPENSE' ? 'text-red-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
+              Total Expenses
+            </p>
+            <h2 className={`num text-[15px] sm:text-lg md:text-2xl font-bold tracking-tight m-0 leading-tight mt-0.5 ${activeTab === 'EXPENSE' ? 'text-red-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200'}`}>
+              ₹{Number(totalExpenses).toLocaleString('en-IN')}
+            </h2>
           </div>
-          <div className={`hidden md:flex w-12 h-12 rounded-full items-center justify-center relative z-10 transition-colors flex-shrink-0 ${
+          <div className={`hidden md:flex w-9 h-9 rounded-lg items-center justify-center relative z-10 transition-colors shrink-0 ${
             activeTab === 'EXPENSE' ? 'bg-red-100 dark:bg-rose-950/60 text-red-600 dark:text-rose-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
           }`}>
-            <Receipt className="w-6 h-6" />
+            <Receipt className="w-[18px] h-[18px]" />
           </div>
         </div>
+
         {/* Net Profit Card (Desktop Only) */}
-        <div 
-          className="hidden md:flex rounded-xl p-3 md:p-6 flex-col md:flex-row items-start md:items-center justify-between relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm opacity-90 scale-100 cursor-default"
+        <div
+          className="hidden md:flex rounded-xl px-4 py-3 flex-row items-center justify-between gap-2 relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs cursor-default"
         >
-          <div className="relative z-10 w-full text-center md:text-left">
-            <p className="text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-0.5 md:mb-1 text-slate-500 dark:text-slate-400">Net Profit (Income - Expenses)</p>
-            <h2 className={`text-[17px] sm:text-xl md:text-3xl font-black tracking-tight m-0 ${netProfit >= 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-rose-600 dark:text-rose-400'}`}>
+          <div className="relative z-10 min-w-0 flex-1 text-left">
+            <p className="text-[10.5px] font-bold uppercase tracking-wider m-0 text-slate-500 dark:text-slate-400 truncate">
+              Net Profit (Income - Expenses)
+            </p>
+            <h2 className={`num text-2xl font-bold tracking-tight m-0 leading-tight mt-0.5 ${netProfit >= 0 ? 'text-[var(--erp-accent)]' : 'text-rose-600 dark:text-rose-400'}`}>
               {netProfit < 0 ? '-' : ''}₹{Math.abs(netProfit).toLocaleString('en-IN')}
             </h2>
           </div>
-          <div className={`hidden md:flex w-12 h-12 rounded-full items-center justify-center relative z-10 transition-colors flex-shrink-0 ${netProfit >= 0 ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'}`}>
-            <Wallet className="w-6 h-6" />
+          <div className={`flex w-9 h-9 rounded-lg items-center justify-center relative z-10 shrink-0 ${netProfit >= 0 ? 'bg-[var(--erp-accent-soft)] text-[var(--erp-accent)]' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'}`}>
+            <Wallet className="w-[18px] h-[18px]" />
           </div>
         </div>
       </div>

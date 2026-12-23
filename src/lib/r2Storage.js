@@ -6,6 +6,16 @@ import {
   DeleteObjectCommand,
   ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export const ALLOWED_UPLOAD_MIME_TYPES = new Set([
+  'image/webp',
+  'image/jpeg',
+  'image/png',
+  'application/pdf',
+]);
 
 const endpoint =
   process.env.R2_S3_ENDPOINT ||
@@ -37,6 +47,7 @@ export function getR2Client() {
     cachedClient = new S3Client({
       region: 'auto',
       endpoint,
+      maxAttempts: 2,
       credentials: {
         accessKeyId,
         secretAccessKey,
@@ -44,6 +55,76 @@ export function getR2Client() {
     });
   }
   return cachedClient;
+}
+
+/**
+ * Generates a short-lived presigned PUT URL for direct browser-to-R2 document uploads.
+ * Strictly enforces `vehicles/` key prefix, MIME allowlist, and 10 MB max size.
+ */
+export async function getPresignedUploadUrl({
+  key,
+  contentType,
+  contentLength,
+  expiresInSeconds = 180,
+}) {
+  if (!isSafeDocumentKey(key)) {
+    throw new Error('Invalid document storage key.');
+  }
+  const normalizedMime = String(contentType || '').toLowerCase() === 'image/jpg'
+    ? 'image/jpeg'
+    : String(contentType || '').toLowerCase().trim();
+  if (!ALLOWED_UPLOAD_MIME_TYPES.has(normalizedMime)) {
+    throw new Error('Unsupported file type. Upload WebP, JPEG, PNG, or PDF.');
+  }
+  const size = Number(contentLength || 0);
+  if (!Number.isFinite(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
+    throw new Error('File size must be between 1 byte and 10 MB.');
+  }
+  const ttl = Math.min(300, Math.max(60, Number(expiresInSeconds) || 180));
+  const client = getR2Client();
+  const bucket = getDocsBucketName();
+
+  const command = new PutObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    ContentType: normalizedMime,
+    ContentLength: Math.round(size),
+    CacheControl: 'private, max-age=31536000',
+  });
+
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn: ttl });
+  return {
+    uploadUrl,
+    key,
+    contentType: normalizedMime,
+    expiresIn: ttl,
+  };
+}
+
+/**
+ * Generates a short-lived presigned GET URL for fast private document viewing.
+ */
+export async function getPresignedDownloadUrl({
+  key,
+  expiresInSeconds = 300,
+  contentDisposition = '',
+  contentType = '',
+}) {
+  if (!isSafeDocumentKey(key)) {
+    throw new Error('Invalid document storage key.');
+  }
+  const ttl = Math.min(600, Math.max(60, Number(expiresInSeconds) || 300));
+  const client = getR2Client();
+  const bucket = getDocsBucketName();
+
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    ...(contentDisposition ? { ResponseContentDisposition: contentDisposition } : {}),
+    ...(contentType ? { ResponseContentType: contentType } : {}),
+  });
+
+  return getSignedUrl(client, command, { expiresIn: ttl });
 }
 
 /**

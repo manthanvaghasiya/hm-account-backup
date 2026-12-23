@@ -27,7 +27,7 @@ export async function GET(request) {
     if (!rawKey || !isSafeDocumentKey(rawKey)) {
       return NextResponse.json(
         { error: 'Invalid document key.' },
-        { status: 400 }
+        { status: 400, headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' } }
       );
     }
 
@@ -41,11 +41,18 @@ export async function GET(request) {
       ? 'attachment'
       : 'inline';
 
+    // Uploaded vehicle docs use unique timestamped immutable keys (not sensitive signed PDFs):
+    // private 5-minute browser cache eliminates redundant proxy fetches when reopening modals.
+    const isAgreementPdf = rawKey.includes('/agreements/');
+    const cacheControl = isAgreementPdf
+      ? 'private, no-cache, no-store, must-revalidate'
+      : 'private, max-age=300';
+
     const headers = {
       'Content-Type': safeContentType,
       'Content-Disposition': `${disposition}; filename="${filename}"`,
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+      'Cache-Control': cacheControl,
     };
     if (contentLength !== undefined && contentLength !== null) {
       headers['Content-Length'] = contentLength.toString();

@@ -103,6 +103,7 @@ export default function VehicleRepairsAndDocs({
   const [previewAgreement, setPreviewAgreement] = useState(null);
   const [selectedPacketIds, setSelectedPacketIds] = useState([]);
   const [isSharingPacket, setIsSharingPacket] = useState(false);
+  const [uploadState, setUploadState] = useState({ active: 0, total: 0 });
 
   const agreements = localAgreements ?? (Array.isArray(car?.agreements) ? car.agreements : []);
   const vehicleLabel = `${car?.make || ''} ${car?.model || ''} (${car?.registration || 'UNREG'})`.trim();
@@ -243,7 +244,7 @@ export default function VehicleRepairsAndDocs({
             <CloudUpload size={14} /> Uploaded KYC &amp; Vehicle Files
           </h3>
           <span className="text-[10px] font-bold uppercase tracking-widest bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full">
-            {uploadedDocs.length} Files
+            {uploadState.active > 0 ? `Uploading ${uploadState.active}...` : `${uploadedDocs.length} Files`}
           </span>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
@@ -251,6 +252,7 @@ export default function VehicleRepairsAndDocs({
             vehicleId={car.id}
             documents={uploadedDocs}
             onChange={(nextDocs) => onUploadedDocsChange?.(nextDocs)}
+            onUploadingChange={(_busy, meta) => setUploadState(meta || { active: 0, total: 0 })}
             stage="DETAILS"
             compact={true}
             onDocTypeUploaded={(docType) => {

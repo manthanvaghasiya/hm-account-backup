@@ -43,6 +43,8 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
   const router = useRouter();
   const [currentStep, setCurrentStep] = useState(1); // 1: Deal & Amount, 2: Docs & List, 3: PDF & e-Sign
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadState, setUploadState] = useState({ active: 0, total: 0 });
+  const isUploadingDocs = uploadState.active > 0;
   const [error, setError] = useState(null);
   const [duplicateWarning, setDuplicateWarning] = useState(null);
   const [customerName, setCustomerName] = useState('');
@@ -797,6 +799,7 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                       vehicleId={activeVehicleId}
                       documents={uploadedDocs}
                       onChange={setUploadedDocs}
+                      onUploadingChange={(_busy, meta) => setUploadState(meta || { active: 0, total: 0 })}
                       stage="TOKEN"
                       compact={false}
                     />
@@ -918,10 +921,12 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                 <button
                   type="submit"
                   form="token-form"
-                  disabled={isSubmitting || totalTokenAmount <= 0}
+                  disabled={isSubmitting || isUploadingDocs || totalTokenAmount <= 0}
                   className="px-6 py-2.5 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-600/20 transition-all active:scale-[0.98] disabled:opacity-50 flex items-center gap-2 text-xs sm:text-sm"
                 >
-                  {isSubmitting ? 'Saving...' : partyType === 'CUSTOMER' ? (
+                  {isUploadingDocs
+                    ? `Uploading (${Math.max(1, uploadState.total - uploadState.active + 1)}/${Math.max(1, uploadState.total)})...`
+                    : isSubmitting ? 'Saving...' : partyType === 'CUSTOMER' ? (
                     <>
                       Save &amp; Next: PDF &amp; e-Sign
                       <ArrowRight size={16} />

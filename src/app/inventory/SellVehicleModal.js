@@ -185,6 +185,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
   };
   
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadState, setUploadState] = useState({ active: 0, total: 0 });
+  const isUploadingDocs = uploadState.active > 0;
   const isSubmittingRef = useRef(false);
 
   const parseNumericAmount = (val) => parseFloat((val || '').toString().replace(/,/g, '')) || 0;
@@ -1188,6 +1190,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
                       vehicleId={selectedVehicleId}
                       documents={uploadedDocs}
                       onChange={setUploadedDocs}
+                      onUploadingChange={(_busy, meta) => setUploadState(meta || { active: 0, total: 0 })}
                       stage="SALE"
                       compact={false}
                     />
@@ -1304,10 +1307,12 @@ export default function SellVehicleModal({ inStock, accounts }) {
                     </button>
                     <button
                       type="submit"
-                      disabled={isSubmitting || !selectedVehicleId || inStock?.length === 0}
+                      disabled={isSubmitting || isUploadingDocs || !selectedVehicleId || inStock?.length === 0}
                       className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
-                      {isSubmitting ? 'Saving Sale...' : salePartyType === 'CUSTOMER' ? (
+                      {isUploadingDocs
+                        ? `Uploading (${Math.max(1, uploadState.total - uploadState.active + 1)}/${Math.max(1, uploadState.total)})...`
+                        : isSubmitting ? 'Saving Sale...' : salePartyType === 'CUSTOMER' ? (
                         <>
                           Save &amp; Next: PDF &amp; e-Sign
                           <ArrowRight size={18} />
@@ -1342,7 +1347,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
                       </button>
                       <button
                         type="button"
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || isUploadingDocs}
                         onClick={() => {
                           setWarningState('UDHARI_ACCEPTED');
                           handleSubmit(null, true);

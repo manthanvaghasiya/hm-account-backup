@@ -134,6 +134,21 @@ function buildHtml(logoDataUri) {
   .phone-cap.left { left: 42px; }
   .phone-cap.right { right: 42px; }
 
+  .mode-micro-pill {
+    position: absolute;
+    right: 40px;
+    top: 68px;
+    font-size: 8.8px;
+    font-weight: 800;
+    letter-spacing: 1.1px;
+    color: #fff;
+    background: rgba(0,0,0,0.28);
+    border: 1px solid rgba(255,255,255,0.45);
+    border-radius: 999px;
+    padding: 2px 10px 2.5px;
+    white-space: nowrap;
+  }
+
   /* Centered Maroon Pill Heading */
   .pill-title {
     position: absolute;
@@ -361,6 +376,7 @@ function buildHtml(logoDataUri) {
   </div>
   <span class="phone-cap right">Office / Inquiry</span>
   <div class="phone-pill right"></div>
+  <div class="mode-micro-pill">SALE / વેચાણ</div>
 
   <!-- Title Pill -->
   <div class="pill-title">વાહન વેચાણ ખત</div>

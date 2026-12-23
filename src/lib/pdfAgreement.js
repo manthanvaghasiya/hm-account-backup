@@ -26,7 +26,6 @@ const MARGIN = 34;
 const SHOWROOM = {
   name: 'HARIRAM MOTORS',
   tagline: 'SYMBOL OF TRUST',
-  phones: '+91 98245 72209  |  +91 99045 72208',
   address: 'Simada Canal, BRTS Rd, Surat, Gujarat 395006',
   hours: '10:00 AM - 8:00 PM',
 };
@@ -956,18 +955,18 @@ export async function generateAgreementPdfBuffer({
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
-  // Official Hariram Motors Luxury Palette (matches transparent logo + lavender MOTORS)
-  const obsidian = rgb(0.047, 0.059, 0.094); // #0C0F18
-  const lavender = rgb(0.545, 0.459, 0.843); // #8B75D7 (exact logo wordmark hue)
-  const lavenderDark = rgb(0.28, 0.21, 0.56); // Deep royal violet for print readability
-  const lavenderBg = rgb(0.955, 0.945, 0.992);
-  const gold = rgb(0.898, 0.71, 0.227);
-  const goldBg = rgb(0.992, 0.978, 0.935);
-  const slateDark = rgb(0.06, 0.09, 0.16);
-  const slateMuted = rgb(0.36, 0.42, 0.51);
-  const borderCol = rgb(0.81, 0.84, 0.89);
-  const bgLight = rgb(0.975, 0.98, 0.99);
-  const greenCol = rgb(0.06, 0.48, 0.24);
+  // Official Hariram Motors Stationery Palette (matched maroon/cream with SALE & PURCHASE bill books)
+  const obsidian = rgb(0.494, 0.122, 0.122); // #7E1F1F Deep Hariram Maroon
+  const lavender = rgb(0.608, 0.173, 0.173); // #9B2C2C Crimson Accent
+  const lavenderDark = rgb(0.48, 0.12, 0.12); // Rich maroon for readable print headings
+  const lavenderBg = rgb(0.992, 0.96, 0.937); // Soft warm cream tint
+  const gold = rgb(0.96, 0.84, 0.72); // Warm champagne highlight on maroon
+  const goldBg = rgb(0.992, 0.976, 0.957);
+  const slateDark = rgb(0.08, 0.1, 0.16);
+  const slateMuted = rgb(0.36, 0.34, 0.34);
+  const borderCol = rgb(0.76, 0.58, 0.56);
+  const bgLight = rgb(0.992, 0.976, 0.96); // Soft bill-book cream paper
+  const greenCol = rgb(0.04, 0.48, 0.24);
   const white = rgb(1, 1, 1);
 
   const CONTENT_W = A4_WIDTH - MARGIN * 2;
@@ -999,13 +998,14 @@ export async function generateAgreementPdfBuffer({
     color: lavender,
   });
 
-  // Top utility strip inside header: Official phone numbers & doc ref
-  page.drawText(`Ph: ${SHOWROOM.phones}`, {
+  // Top utility strip inside header: Shared env-configured showroom phones & doc ref
+  const sharedPhones = getShowroomPhones();
+  page.drawText(`Ph: ${sanitizeWinAnsi(sharedPhones.phone1)}  |  ${sanitizeWinAnsi(sharedPhones.phone2)}`, {
     x: MARGIN,
     y: A4_HEIGHT - 16,
     size: 7.4,
     font: fontBold,
-    color: rgb(0.84, 0.8, 0.98),
+    color: rgb(0.97, 0.87, 0.82),
   });
   const docRefStr = `Doc Ref: ${sanitizeWinAnsi(agreementId || 'DRAFT').slice(0, 18)}`;
   const docRefW = fontBold.widthOfTextAtSize(docRefStr, 7.4);

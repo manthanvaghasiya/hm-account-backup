@@ -8,6 +8,7 @@ const nextConfig = {
       './public/without_background_logo.png',
       './public/icon-192.png',
       './public/templates/sale-bg.png',
+      './public/templates/purchase-bg.png',
     ],
     '/api/vehicles/[id]/dossier': ['./public/without_background_logo.png', './public/icon-192.png'],
   },

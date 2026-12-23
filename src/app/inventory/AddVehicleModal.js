@@ -14,6 +14,10 @@ import {
   Fingerprint,
   RefreshCw,
   Check,
+  ChevronDown,
+  ChevronUp,
+  ScrollText,
+  CalendarClock,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PartyTypeToggle from '@/components/PartyTypeToggle';
@@ -22,6 +26,7 @@ import DealProgressStepper from '@/components/DealProgressStepper';
 import { cleanupPendingUploads } from '@/lib/shareHelper';
 import { generateVehicleAgreement } from '@/actions/agreements';
 import { getVehicleRegistrationHistory, lookupRepeatRegistration } from '@/actions/inventory';
+import { getWeekdayInfo } from '@/lib/saleBillBookLayout';
 import AgreementPreviewModal from './AgreementPreviewModal';
 
 function getLocalDateString() {
@@ -30,6 +35,28 @@ function getLocalDateString() {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function getLocalTimeString() {
+  return new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+}
+
+function computeDueDateInfo(baseDateStr, dueDaysStr) {
+  const days = parseInt(String(dueDaysStr || '').replace(/[^\d]/g, ''), 10);
+  if (!days || days <= 0) return null;
+  const base = baseDateStr && /^\d{4}-\d{2}-\d{2}$/.test(baseDateStr)
+    ? new Date(`${baseDateStr}T12:00:00`)
+    : new Date();
+  if (Number.isNaN(base.getTime())) return null;
+  const due = new Date(base.getTime());
+  due.setDate(due.getDate() + days);
+  const dd = String(due.getDate()).padStart(2, '0');
+  const mm = String(due.getMonth() + 1).padStart(2, '0');
+  return {
+    days,
+    formatted: `${dd}/${mm}/${due.getFullYear()}`,
+    weekday: getWeekdayInfo(due),
+  };
 }
 
 const REQUIRED_DOCS = [
@@ -59,12 +86,29 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const [repeatHistoryExpanded, setRepeatHistoryExpanded] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadState, setUploadState] = useState({ active: 0, total: 0 });
+  const isUploadingDocs = uploadState.active > 0;
   const [error, setError] = useState(null);
   const [receivedDocs, setReceivedDocs] = useState([]);
   const [uploadedDocs, setUploadedDocs] = useState([]);
   const [purchasePartyType, setPurchasePartyType] = useState('CUSTOMER');
   const [sellerName, setSellerName] = useState('');
   const [sellerMobile, setSellerMobile] = useState('');
+
+  // Gujarati Purchase Bill-Book (`વાહન ખરીદ ખત` + `દસ્તાવેજ અને કબ્જા નોટ`) — PDF metadata only
+  const [showPurchaseBillFields, setShowPurchaseBillFields] = useState(false);
+  const [sellerAddress, setSellerAddress] = useState('');
+  const [sellerCity, setSellerCity] = useState('');
+  const [vehicleColor, setVehicleColor] = useState('');
+  const [chassisNumber, setChassisNumber] = useState('');
+  const [chassisAsPerRc, setChassisAsPerRc] = useState(true);
+  const [engineNumber, setEngineNumber] = useState('');
+  const [engineAsPerRc, setEngineAsPerRc] = useState(true);
+  const [handoverTime, setHandoverTime] = useState(() => getLocalTimeString());
+  const [deductionAmount, setDeductionAmount] = useState('');
+  const [pendingDocsDueDays, setPendingDocsDueDays] = useState('');
+  const [docsNote, setDocsNote] = useState('');
+  const [useEnglishFallback, setUseEnglishFallback] = useState(false);
 
   const [purchasePrice, setPurchasePrice] = useState('');
   const [isLegacy, setIsLegacy] = useState(false);
@@ -229,12 +273,51 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const overpaidAmount = rawPendingBalance < 0 ? Math.abs(rawPendingBalance) : 0;
 
   const needsEsignStep = purchasePartyType === 'CUSTOMER' && !isLegacy;
+  const purchaseWeekdayInfo = getWeekdayInfo(purchaseDate);
+  const pendingDocsDueInfo = computeDueDateInfo(purchaseDate, pendingDocsDueDays);
+  const deductionNum = parseFloat((deductionAmount || '').replace(/,/g, '')) || 0;
+  const billNetPayable = Math.max(0, totalCost - deductionNum);
+  const billPaidTotal = totalFirmPaid + totalPartnerInv;
+  const billBalanceRemaining = Math.max(0, billNetPayable - billPaidTotal);
+
+  const buildPurchaseAgreementExtras = () => ({
+    place: sellerCity.trim() || 'Surat, Gujarat',
+    rcDetails: {
+      chassisNumber: chassisAsPerRc ? 'As per RC Book' : chassisNumber.trim(),
+      engineNumber: engineAsPerRc ? 'As per RC Book' : engineNumber.trim(),
+      color: vehicleColor.trim(),
+    },
+    billBookDetails: {
+      partyAddress: sellerAddress.trim(),
+      buyerCity: sellerCity.trim(),
+      handoverTime: handoverTime.trim(),
+      deliveryDate: purchaseDate || '',
+      deliveryTime: handoverTime.trim(),
+      deductionAmount: deductionNum > 0 ? deductionNum : 0,
+      balanceDueDays: pendingDocsDueDays.replace(/[^\d]/g, '').slice(0, 3),
+      docsNote: docsNote.trim(),
+      useEnglishFallback: Boolean(useEnglishFallback),
+    },
+  });
 
   const resetAllState = () => {
     setCurrentStep(1);
     setPurchasePrice('');
     setPurchaseDate(getLocalDateString());
     setLegacyPaidAmount('');
+    setShowPurchaseBillFields(false);
+    setSellerAddress('');
+    setSellerCity('');
+    setVehicleColor('');
+    setChassisNumber('');
+    setChassisAsPerRc(true);
+    setEngineNumber('');
+    setEngineAsPerRc(true);
+    setHandoverTime(getLocalTimeString());
+    setDeductionAmount('');
+    setPendingDocsDueDays('');
+    setDocsNote('');
+    setUseEnglishFallback(false);
     setFirmPayments([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
     setPartnerAccountId('');
     setPartnerInvestment('');
@@ -397,6 +480,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         vehicleId: savedVehicleInfo.id,
         agreementType: 'PURCHASE',
         checklistDocs: savedVehicleInfo.docsSnapshot || receivedDocs,
+        ...buildPurchaseAgreementExtras(),
       });
       if (agrRes?.success && agrRes.agreement) {
         setPreviewAgreement(agrRes.agreement);
@@ -508,6 +592,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
             vehicleId: createdVehicle.id,
             agreementType: 'PURCHASE',
             checklistDocs: docsSnapshot,
+            ...buildPurchaseAgreementExtras(),
           });
           if (agrRes?.success && agrRes.agreement) {
             setPreviewAgreement(agrRes.agreement);
@@ -638,6 +723,249 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                         />
                       </div>
                     </div>
+
+                    {/* Collapsible Gujarati Purchase Bill-Book Details (AUTO-HIDDEN in DEALER mode for speed) */}
+                    {needsEsignStep && (
+                      <div className="mt-1 rounded-2xl border border-rose-200/70 bg-white overflow-hidden shadow-sm">
+                        <button
+                          type="button"
+                          onClick={() => setShowPurchaseBillFields((v) => !v)}
+                          className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-rose-50/70 hover:bg-rose-50 transition-colors text-left cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-lg bg-rose-900/10 text-rose-900 flex items-center justify-center shrink-0">
+                              <ScrollText size={16} />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-black text-rose-950 tracking-tight truncate">
+                                Purchase Bill-Book &amp; Docs Note (વાહન ખરીદ ખત)
+                              </div>
+                              <div className="text-[11px] font-medium text-rose-800/80 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                {purchaseWeekdayInfo.combined && <span>Day: {purchaseWeekdayInfo.combined}</span>}
+                                <span>· {chassisAsPerRc && engineAsPerRc ? 'RC: As per RC Book' : 'Custom RC Specs'}</span>
+                                {deductionNum > 0 && <span className="num">· Deduct: ₹{deductionNum.toLocaleString('en-IN')}</span>}
+                                {useEnglishFallback && <span className="font-bold text-indigo-700">· EN Fallback</span>}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-bold text-rose-900">
+                            <span className="hidden sm:inline">{showPurchaseBillFields ? 'Hide' : 'Edit'}</span>
+                            {showPurchaseBillFields ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                          </div>
+                        </button>
+
+                        {showPurchaseBillFields && (
+                          <div className="p-4 flex flex-col gap-3.5 border-t border-rose-100">
+                            <p className="text-[11px] text-slate-600 bg-amber-50/80 border border-amber-200/70 rounded-xl px-3 py-2 font-medium leading-relaxed m-0">
+                              Tip: Enter dynamic names, cities &amp; addresses in <strong>English / Roman letters</strong> for crisp PDF print. All static Gujarati headings, checklist labels &amp; 6 rules print automatically.
+                            </p>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              <div className="sm:col-span-2">
+                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                                  Seller Full Address (સરનામું)
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={sellerAddress}
+                                  onChange={(e) => setSellerAddress(e.target.value)}
+                                  maxLength={140}
+                                  placeholder="House / Society, Area, Landmark (English)"
+                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white resize-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                                  City / District
+                                </label>
+                                <input
+                                  type="text"
+                                  value={sellerCity}
+                                  onChange={(e) => setSellerCity(e.target.value)}
+                                  maxLength={64}
+                                  placeholder="Surat, Gujarat"
+                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white min-h-[40px]"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                                  Handover Time (સમય)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={handoverTime}
+                                  onChange={(e) => setHandoverTime(e.target.value)}
+                                  maxLength={20}
+                                  placeholder="e.g. 11:30 AM"
+                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white min-h-[40px]"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                                  Auto Day of Week (વાર)
+                                </label>
+                                <div className="w-full px-3 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs font-bold text-emerald-900 min-h-[40px] flex items-center gap-2">
+                                  <CalendarClock size={14} className="text-emerald-700 shrink-0" />
+                                  <span>{purchaseWeekdayInfo.combined || 'Select Purchase Date'}</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              <div>
+                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                                  Color (કલર)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={vehicleColor}
+                                  onChange={(e) => setVehicleColor(e.target.value)}
+                                  maxLength={24}
+                                  placeholder="e.g. White / Grey"
+                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white min-h-[40px]"
+                                />
+                              </div>
+                              <div>
+                                <div className="flex items-center justify-between mb-1">
+                                  <label className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">Chassis No.</label>
+                                  <label className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 cursor-pointer select-none">
+                                    <input
+                                      type="checkbox"
+                                      checked={chassisAsPerRc}
+                                      onChange={(e) => setChassisAsPerRc(e.target.checked)}
+                                      className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                    />
+                                    As per RC
+                                  </label>
+                                </div>
+                                <input
+                                  type="text"
+                                  value={chassisAsPerRc ? 'As per RC Book' : chassisNumber}
+                                  disabled={chassisAsPerRc}
+                                  onChange={(e) => setChassisNumber(e.target.value.toUpperCase())}
+                                  maxLength={30}
+                                  placeholder="Enter Chassis No."
+                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white min-h-[40px] disabled:text-slate-500 disabled:bg-slate-100"
+                                />
+                              </div>
+                              <div>
+                                <div className="flex items-center justify-between mb-1">
+                                  <label className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">Engine No.</label>
+                                  <label className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 cursor-pointer select-none">
+                                    <input
+                                      type="checkbox"
+                                      checked={engineAsPerRc}
+                                      onChange={(e) => setEngineAsPerRc(e.target.checked)}
+                                      className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                    />
+                                    As per RC
+                                  </label>
+                                </div>
+                                <input
+                                  type="text"
+                                  value={engineAsPerRc ? 'As per RC Book' : engineNumber}
+                                  disabled={engineAsPerRc}
+                                  onChange={(e) => setEngineNumber(e.target.value.toUpperCase())}
+                                  maxLength={30}
+                                  placeholder="Enter Engine No."
+                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white min-h-[40px] disabled:text-slate-500 disabled:bg-slate-100"
+                                />
+                              </div>
+                            </div>
+
+                            {/* 5-Row Purchase Financial Preview (display-only Deduction/Loan Closure) */}
+                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col gap-2">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-[11px] font-black uppercase tracking-wider text-rose-900">
+                                  5-Row Purchase Bill-Book Preview
+                                </span>
+                                <span className="text-[10px] font-semibold text-slate-500">
+                                  Deduction / Loan is PDF display-only (zero ledger impact)
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                                <div className="bg-white rounded-lg border border-slate-200 p-2">
+                                  <div className="text-[10px] font-bold text-slate-500">Price (ખરીદ)</div>
+                                  <div className="font-black text-slate-900 num mt-0.5">₹{totalCost.toLocaleString('en-IN')}</div>
+                                </div>
+                                <div className="bg-white rounded-lg border border-rose-200 p-2">
+                                  <label className="text-[10px] font-bold text-rose-700 block">Deduct / Loan</label>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={deductionAmount}
+                                    onChange={(e) => setDeductionAmount(formatIndianNumber(e.target.value))}
+                                    placeholder="0"
+                                    className="w-full text-xs font-black text-rose-900 outline-none bg-transparent num mt-0.5"
+                                  />
+                                </div>
+                                <div className="bg-rose-50/80 rounded-lg border border-rose-200 p-2">
+                                  <div className="text-[10px] font-bold text-rose-800">Net (કુલ)</div>
+                                  <div className="font-black text-rose-950 num mt-0.5">₹{billNetPayable.toLocaleString('en-IN')}</div>
+                                </div>
+                                <div className="bg-emerald-50/80 rounded-lg border border-emerald-200 p-2">
+                                  <div className="text-[10px] font-bold text-emerald-700">Paid / Token</div>
+                                  <div className="font-black text-emerald-900 num mt-0.5">₹{billPaidTotal.toLocaleString('en-IN')}</div>
+                                </div>
+                                <div className="bg-amber-50/80 rounded-lg border border-amber-200 p-2 col-span-2 sm:col-span-1">
+                                  <div className="text-[10px] font-bold text-amber-800">Balance (બાકી)</div>
+                                  <div className="font-black text-amber-950 num mt-0.5">₹{billBalanceRemaining.toLocaleString('en-IN')}</div>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Pending Docs / NOC Window & Custom Note */}
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                              <div>
+                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                                  Pending Docs / NOC Days
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={pendingDocsDueDays}
+                                  onChange={(e) => setPendingDocsDueDays(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
+                                  placeholder="e.g. 15"
+                                  className="w-full p-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 min-h-[38px] num"
+                                />
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                                  Checklist / Pending Docs Note (Optional)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={docsNote}
+                                  onChange={(e) => setDocsNote(e.target.value)}
+                                  maxLength={120}
+                                  placeholder="e.g. Bank NOC & Form 35 pending; hold balance till verified"
+                                  className="w-full p-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 min-h-[38px]"
+                                />
+                              </div>
+                            </div>
+                            {pendingDocsDueInfo && (
+                              <div className="text-[11px] font-bold text-rose-900 bg-rose-50 border border-rose-200/80 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 flex-wrap">
+                                <span>NOC / Docs due in {pendingDocsDueInfo.days} day(s): {pendingDocsDueInfo.formatted}</span>
+                                <span>{pendingDocsDueInfo.weekday.combined}</span>
+                              </div>
+                            )}
+
+                            <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={useEnglishFallback}
+                                onChange={(e) => setUseEnglishFallback(e.target.checked)}
+                                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                              />
+                              Print English fallback layout instead of Gujarati bill book
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -1081,6 +1409,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                       <DocumentUploader
                         documents={uploadedDocs}
                         onChange={setUploadedDocs}
+                        onUploadingChange={(_busy, meta) => setUploadState(meta || { active: 0, total: 0 })}
                         stage="PURCHASE"
                         onDocTypeUploaded={(docType) => {
                           if (REQUIRED_DOCS.includes(docType)) {
@@ -1204,10 +1533,12 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                     </button>
                     <button
                       type="submit"
-                      disabled={isSubmitting}
+                      disabled={isSubmitting || isUploadingDocs}
                       className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-sm transition-all focus:ring-4 focus:ring-indigo-500/20 disabled:opacity-70 flex items-center justify-center gap-2"
                     >
-                      {isSubmitting ? 'Saving...' : needsEsignStep ? (
+                      {isUploadingDocs
+                        ? `Uploading (${Math.max(1, uploadState.total - uploadState.active + 1)}/${Math.max(1, uploadState.total)})...`
+                        : isSubmitting ? 'Saving...' : needsEsignStep ? (
                         <>
                           Save &amp; Next: PDF &amp; e-Sign
                           <ArrowRight size={18} />

@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { shareDocumentWithFallback } from '@/lib/shareHelper';
+import { uploadDocumentToCloud } from '@/lib/uploadClient';
 import {
   generateVehicleAgreement,
   initiateInAppEsign,
@@ -486,21 +487,17 @@ export default function AgreementPreviewModal({
     }
     setIsUploadingOffline(true);
     try {
-      const body = new FormData();
-      body.append('file', file);
-      body.append('vehicleId', agreement.vehicleId);
-      body.append('docType', `${agreement.agreementType}-Offline-Signed`);
-
-      const upRes = await fetch('/api/uploads', { method: 'POST', body });
-      const upData = await upRes.json();
-      if (!upRes.ok || !upData?.success) {
-        toast.error(upData?.error || 'Upload failed');
-        return;
-      }
+      const { document: uploadedDoc } = await uploadDocumentToCloud({
+        file,
+        vehicleId: agreement.vehicleId,
+        docType: `${agreement.agreementType}-Offline-Signed`,
+        preset: 'hd',
+        stage: 'OFFLINE_SIGNED',
+      });
 
       const saveRes = await saveOfflineSignedAgreement({
         agreementId: agreement.id,
-        signedFileKey: upData.document.fileKey,
+        signedFileKey: uploadedDoc.fileKey,
       });
       if (saveRes?.success && saveRes.agreement) {
         setPendingOfflineFile(null);
@@ -512,6 +509,8 @@ export default function AgreementPreviewModal({
       } else {
         toast.error(saveRes?.error || 'Could not save offline signed agreement');
       }
+    } catch (err) {
+      toast.error(err?.message || 'Upload failed');
     } finally {
       setIsUploadingOffline(false);
       if (offlineInputRef.current) offlineInputRef.current.value = '';
@@ -619,6 +618,16 @@ export default function AgreementPreviewModal({
                   <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dot}`} />
                   {statusInfo.label}
                 </span>
+                {isCustomerDeal && agreement.agreementType === 'PURCHASE' && (
+                  <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border bg-rose-50 text-rose-800 border-rose-200">
+                    Customer as Seller — વાહન વેચનાર (Top)
+                  </span>
+                )}
+                {isCustomerDeal && agreement.agreementType === 'SALE' && (
+                  <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-800 border-emerald-200">
+                    Customer as Buyer — વાહન લેનાર (Bottom)
+                  </span>
+                )}
               </div>
               <div className="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5 truncate">
                 {vehicleLabel && <span className="text-slate-700 font-semibold">{vehicleLabel}</span>}

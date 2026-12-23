@@ -181,6 +181,11 @@ export async function generateVehicleAgreement({
               0,
               parseFloat(String(billBookDetails.commissionAmount || '0').replace(/,/g, '')) || 0
             ),
+            deductionAmount: Math.max(
+              0,
+              parseFloat(String(billBookDetails.deductionAmount || '0').replace(/,/g, '')) || 0
+            ),
+            docsNote: String(billBookDetails.docsNote || '').trim().slice(0, 120),
             balanceDueDays: String(billBookDetails.balanceDueDays || '').replace(/[^\d]/g, '').slice(0, 3),
             useEnglishFallback: Boolean(billBookDetails.useEnglishFallback),
           }
@@ -251,7 +256,7 @@ export async function generateVehicleAgreement({
       });
     }
 
-    // Fetch real recorded sale payments & applied tokens for `સોદો કરનારનો હિસાબ`
+    // Fetch real recorded payments for SALE (`સોદો કરનારનો હિસાબ`) or PURCHASE (`ચુકવણીની વિગત`)
     let paymentHistory = [];
     if (agreementType === 'SALE') {
       const saleTxs = await prisma.transaction.findMany({
@@ -277,6 +282,22 @@ export async function generateVehicleAgreement({
           amount: Number(t.amount || 0),
         })),
       ].sort((a, b) => new Date(a.date) - new Date(b.date));
+    } else if (agreementType === 'PURCHASE') {
+      const purchaseTxs = await prisma.transaction.findMany({
+        where: {
+          referenceId: vehicle.id,
+          category: 'VEHICLE_PURCHASE',
+          type: 'DEBIT',
+          account: { type: { in: ['CASH', 'BANK'] } },
+        },
+        orderBy: { date: 'asc' },
+        select: { date: true, transactionMode: true, amount: true },
+      });
+      paymentHistory = purchaseTxs.map((t) => ({
+        date: t.date,
+        mode: t.transactionMode || 'CASH',
+        amount: Number(t.amount || 0),
+      }));
     }
 
     const pdfBuffer = await generateAgreementPdfBuffer({
@@ -295,6 +316,8 @@ export async function generateVehicleAgreement({
       deliveryDate: resolvedBillDetails.deliveryDate || null,
       deliveryTime: resolvedBillDetails.deliveryTime || '',
       commissionAmount: resolvedBillDetails.commissionAmount || 0,
+      deductionAmount: resolvedBillDetails.deductionAmount || 0,
+      docsNote: resolvedBillDetails.docsNote || '',
       balanceDueDays: resolvedBillDetails.balanceDueDays || '',
       useEnglishFallback: Boolean(resolvedBillDetails.useEnglishFallback),
       vehicle: {

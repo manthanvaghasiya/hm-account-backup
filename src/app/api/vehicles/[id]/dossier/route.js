@@ -7,12 +7,16 @@ import { generateVehicleDossierPdf } from '@/lib/pdfDossier';
 export const maxDuration = 60;
 
 export async function GET(request, context) {
+  const errHeaders = {
+    'Cache-Control': 'no-store, private',
+    'X-Content-Type-Options': 'nosniff',
+  };
   try {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') {
       return NextResponse.json(
         { error: 'Unauthorized: Admin access required.' },
-        { status: 401, headers: { 'Cache-Control': 'no-store' } }
+        { status: 401, headers: errHeaders }
       );
     }
 
@@ -20,7 +24,7 @@ export async function GET(request, context) {
     if (!id || typeof id !== 'string' || id.length > 80) {
       return NextResponse.json(
         { error: 'Valid vehicleId is required.' },
-        { status: 400, headers: { 'Cache-Control': 'no-store' } }
+        { status: 400, headers: errHeaders }
       );
     }
 
@@ -36,7 +40,7 @@ export async function GET(request, context) {
     if (!vehicle) {
       return NextResponse.json(
         { error: 'Vehicle not found.' },
-        { status: 404, headers: { 'Cache-Control': 'no-store' } }
+        { status: 404, headers: errHeaders }
       );
     }
 

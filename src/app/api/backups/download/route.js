@@ -1,41 +1,35 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
-import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
+import { getR2Client } from '@/lib/r2Storage';
 
-const endpoint = process.env.R2_S3_ENDPOINT || 
-  process.env.R2_ENDPOINT || 
-  (process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : '');
-
-const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID || '';
-const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY || '';
 const bucket = process.env.R2_BUCKET_NAME || 'hariram-motor-backups';
 
-function getR2Client() {
-  if (!accessKeyId || !secretAccessKey || !endpoint) {
-    throw new Error('Cloudflare R2 backup storage credentials are not properly configured.');
-  }
-  return new S3Client({
-    region: 'auto',
-    endpoint,
-    credentials: {
-      accessKeyId,
-      secretAccessKey,
-    },
-  });
+function privateError(error, status) {
+  return NextResponse.json(
+    { error },
+    {
+      status,
+      headers: {
+        'Cache-Control': 'no-store, private',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    }
+  );
 }
 
 export async function GET(request) {
   try {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized: Admin access required to download database snapshots.' }, { status: 401 });
+      return privateError('Unauthorized: Admin access required to download database snapshots.', 401);
     }
 
     const { searchParams } = new URL(request.url);
     const key = searchParams.get('key');
 
     if (!key || !/^backup-[\w.-]+\.dump$/.test(key)) {
-      return NextResponse.json({ error: 'Invalid snapshot key format.' }, { status: 400 });
+      return privateError('Invalid snapshot key format.', 400);
     }
 
     const r2Client = getR2Client();
@@ -61,7 +55,7 @@ export async function GET(request) {
       },
     });
   } catch (error) {
-    console.error('Error downloading backup from R2:', error);
-    return NextResponse.json({ error: 'Failed to retrieve backup file from secure storage.' }, { status: 500 });
+    console.error('Error downloading backup from R2:', error?.message || 'Unknown error');
+    return privateError('Failed to retrieve backup file from secure storage.', 500);
   }
 }

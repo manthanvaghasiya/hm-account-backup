@@ -46,7 +46,10 @@ function matchesMagicBytes(buffer, mimeType) {
 function noStoreJson(data, status = 200) {
   return NextResponse.json(data, {
     status,
-    headers: { 'Cache-Control': 'no-store' },
+    headers: {
+      'Cache-Control': 'no-store, private',
+      'X-Content-Type-Options': 'nosniff',
+    },
   });
 }
 

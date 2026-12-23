@@ -20,17 +20,26 @@ export async function syncVehicleState(tx, vehicleId) {
     include: { account: true }
   });
 
-  // Also fetch orphan Profit Share transactions that missed referenceId (scoped by registration when available)
-  const orphanTxs = await tx.transaction.findMany({
-    where: {
-      referenceId: null,
-      AND: [
-        { description: { contains: `for ${vehicle.make} ${vehicle.model}` } },
-        ...(vehicle.registration ? [{ description: { contains: vehicle.registration } }] : []),
-      ],
-    },
-    include: { account: true }
-  });
+  // Also fetch orphan Profit Share transactions that missed referenceId
+  // Repeat buy-back guard: ONLY match by registration when this registration has a single Vehicle row
+  const sameRegCount = vehicle.registration
+    ? await tx.vehicle.count({
+        where: { registration: { equals: vehicle.registration, mode: 'insensitive' } },
+      })
+    : 0;
+  const orphanTxs =
+    !vehicle.registration || sameRegCount === 1
+      ? await tx.transaction.findMany({
+          where: {
+            referenceId: null,
+            AND: [
+              { description: { contains: `for ${vehicle.make} ${vehicle.model}` } },
+              ...(vehicle.registration ? [{ description: { contains: vehicle.registration } }] : []),
+            ],
+          },
+          include: { account: true },
+        })
+      : [];
 
   for (const orphan of orphanTxs) {
     const isShare = orphan.description.startsWith('Auto-Entry: Profit Share') || orphan.description.startsWith('Auto-Entry: Loss Share');

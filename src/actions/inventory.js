@@ -1849,18 +1849,26 @@ export async function deleteVehicleAction(input) {
         }
       });
 
-      // Clean up orphan share transactions that missed referenceId (scoped by registration when available)
+      // Clean up orphan share transactions that missed referenceId
+      // Repeat buy-back guard: ONLY delete orphan registration matches if this is the sole Vehicle row with that reg
       if (vehicle) {
-        await tx.transaction.deleteMany({
-          where: {
-            referenceId: null,
-            AND: [
-              { OR: [{ description: { startsWith: 'Auto-Entry: Profit Share' } }, { description: { startsWith: 'Auto-Entry: Loss Share' } }] },
-              { description: { contains: `for ${vehicle.make} ${vehicle.model}` } },
-              ...(vehicle.registration ? [{ description: { contains: vehicle.registration } }] : [])
-            ]
-          }
-        });
+        const sameRegCount = vehicle.registration
+          ? await tx.vehicle.count({
+              where: { registration: { equals: vehicle.registration, mode: 'insensitive' } },
+            })
+          : 0;
+        if (!vehicle.registration || sameRegCount === 1) {
+          await tx.transaction.deleteMany({
+            where: {
+              referenceId: null,
+              AND: [
+                { OR: [{ description: { startsWith: 'Auto-Entry: Profit Share' } }, { description: { startsWith: 'Auto-Entry: Loss Share' } }] },
+                { description: { contains: `for ${vehicle.make} ${vehicle.model}` } },
+                ...(vehicle.registration ? [{ description: { contains: vehicle.registration } }] : [])
+              ]
+            }
+          });
+        }
       }
 
       // Delete all linked tokens

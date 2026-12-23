@@ -7,11 +7,16 @@ export const maxDuration = 60;
 
 export async function GET(request, context) {
   try {
+    const errHeaders = {
+      'Cache-Control': 'no-store, private',
+      'X-Content-Type-Options': 'nosniff',
+    };
+
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') {
       return NextResponse.json(
         { error: 'Unauthorized: Admin access required.' },
-        { status: 401, headers: { 'Cache-Control': 'no-store' } }
+        { status: 401, headers: errHeaders }
       );
     }
 
@@ -19,7 +24,7 @@ export async function GET(request, context) {
     if (!id || typeof id !== 'string' || id.length > 80) {
       return NextResponse.json(
         { error: 'Valid Agreement ID required.' },
-        { status: 400, headers: { 'Cache-Control': 'no-store' } }
+        { status: 400, headers: errHeaders }
       );
     }
 
@@ -33,12 +38,12 @@ export async function GET(request, context) {
     });
 
     if (!agreement) {
-      return NextResponse.json({ error: 'Agreement not found.' }, { status: 404 });
+      return NextResponse.json({ error: 'Agreement not found.' }, { status: 404, headers: errHeaders });
     }
 
     const pdfKey = agreement.signedPdfKey || agreement.unsignedPdfKey;
     if (!pdfKey || !isSafeDocumentKey(pdfKey)) {
-      return NextResponse.json({ error: 'Agreement PDF not available yet.' }, { status: 404 });
+      return NextResponse.json({ error: 'Agreement PDF not available yet.' }, { status: 404, headers: errHeaders });
     }
 
     const { searchParams } = new URL(request.url);

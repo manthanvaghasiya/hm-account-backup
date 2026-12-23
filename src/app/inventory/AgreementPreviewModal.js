@@ -292,8 +292,9 @@ export default function AgreementPreviewModal({
   const savedBill = agreement?.auditTrail?.billBookDetails || {};
   const currentBill =
     billEditedForId === agreement?.id
-      ? billForm
+      ? { ...savedBill, ...billForm }
       : {
+          ...savedBill,
           partyAddress: savedBill.partyAddress || '',
           handoverTime: savedBill.handoverTime || '',
           commissionAmount: savedBill.commissionAmount ? String(savedBill.commissionAmount) : '',

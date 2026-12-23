@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { SIGNATURE_COORDINATES } from '@/lib/pdfAgreement';
+import { getSignatureCoordinates } from '@/lib/pdfAgreement';
 
 const A4_HEIGHT = 841.89;
 
@@ -92,6 +92,7 @@ export async function createEmbeddedEsignSession({
 }) {
   const provider = getConfiguredEsignProvider();
   const resolvedDealerSignMode = getDealerSignMode(dealerSignMode);
+  const coords = getSignatureCoordinates(agreement.agreementType);
   const cleanMobile = (agreement.signerMobile || '').replace(/[^\d]/g, '').slice(-10);
   const webhookUrl = `${baseUrl}/api/esign/webhook`;
 
@@ -112,7 +113,7 @@ export async function createEmbeddedEsignSession({
         name: agreement.signerName,
         phone: cleanMobile,
         notify: false, // Suppress email/SMS — 100% no-email embedded in-app signing
-        appearances: [getProviderCoordinates(SIGNATURE_COORDINATES.party, 'LEEGALITY')],
+        appearances: [getProviderCoordinates(coords.party, 'LEEGALITY')],
       },
     ];
     if (isDualParty && dealerMobileClean.length === 10) {
@@ -120,7 +121,7 @@ export async function createEmbeddedEsignSession({
         name: process.env.DEALER_SIGNER_NAME || 'Hariram Motors (Authorised Signatory)',
         phone: dealerMobileClean,
         notify: false,
-        appearances: [getProviderCoordinates(SIGNATURE_COORDINATES.dealer, 'LEEGALITY')],
+        appearances: [getProviderCoordinates(coords.dealer, 'LEEGALITY')],
       });
     }
 
@@ -172,7 +173,7 @@ export async function createEmbeddedEsignSession({
       signerName: agreement.signerName,
       signerMobile: cleanMobile,
       sendEmail: false,
-      coordinates: getProviderCoordinates(SIGNATURE_COORDINATES.party, 'SIGNZY'),
+      coordinates: getProviderCoordinates(coords.party, 'SIGNZY'),
       referenceId: agreement.id,
       webhookUrl,
       redirectUrl: `${baseUrl}/inventory?esign_done=${agreement.id}`,
@@ -230,7 +231,14 @@ export async function createEmbeddedEsignSession({
  */
 export async function applyAadhaarVerificationStamp(
   pdfBuffer,
-  { signerName, maskedAadhaar, signedAt, transactionId, provider = 'MOCK' }
+  {
+    signerName,
+    maskedAadhaar,
+    signedAt,
+    transactionId,
+    provider = 'MOCK',
+    agreementType = 'PURCHASE',
+  }
 ) {
   const pdfDoc = await PDFDocument.load(pdfBuffer);
   const pages = pdfDoc.getPages();
@@ -243,8 +251,15 @@ export async function applyAadhaarVerificationStamp(
   const dark = rgb(0.06, 0.09, 0.16);
   const navy = rgb(0.05, 0.29, 0.41);
 
-  const pBox = SIGNATURE_COORDINATES.party;
-  const dBox = SIGNATURE_COORDINATES.dealer;
+  const coords = getSignatureCoordinates(agreementType);
+  const pBox = coords.party;
+  const dBox = coords.dealer;
+  const isCompactBox = pBox.width < 160;
+  const padX = isCompactBox ? 5 : 8;
+  const headSz = isCompactBox ? 5.2 : 7.3;
+  const nameSz = isCompactBox ? 6.2 : 8.2;
+  const metaSz = isCompactBox ? 5.1 : 7;
+  const refSz = isCompactBox ? 4.8 : 6.8;
   const timeStr = new Date(signedAt || Date.now()).toLocaleString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -257,82 +272,102 @@ export async function applyAadhaarVerificationStamp(
 
   // Party e-Sign Stamp
   page.drawRectangle({
-    x: pBox.x + 2,
-    y: pBox.y + 2,
-    width: pBox.width - 4,
-    height: pBox.height - 4,
+    x: pBox.x + 1.5,
+    y: pBox.y + 1.5,
+    width: pBox.width - 3,
+    height: pBox.height - 3,
     color: bg,
     borderColor: green,
-    borderWidth: 1.2,
+    borderWidth: 1,
   });
 
+  const maxChars = isCompactBox ? 44 : 52;
   const safeName = String(signerName || 'Customer')
     .replace(/[^\x20-\x7E]/g, ' ')
-    .slice(0, 32);
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxChars);
   const safeAadhaar = String(maskedAadhaar || 'XXXX-XXXX-0000')
     .replace(/[^\x20-\x7E]/g, '')
     .slice(0, 20);
   const safeTx = String(transactionId || '')
     .replace(/[^\x20-\x7E]/g, '')
-    .slice(0, 28);
+    .slice(0, isCompactBox ? 26 : 34);
 
-  page.drawText(`[VERIFIED] AADHAAR OTP e-SIGN (${provider})`, {
-    x: pBox.x + 8,
-    y: pBox.y + pBox.height - 15,
-    size: 7.3,
-    font: fontBold,
-    color: green,
-  });
-  page.drawText(`Signed by: ${safeName}`, {
-    x: pBox.x + 8,
-    y: pBox.y + pBox.height - 28,
-    size: 8.2,
+  const signedLine = `Signed: ${safeName}`;
+  const maxSignedWidth = pBox.width - padX * 2 - 2;
+  let fittedNameSz = nameSz;
+  while (fittedNameSz > 4.4 && fontBold.widthOfTextAtSize(signedLine, fittedNameSz) > maxSignedWidth) {
+    fittedNameSz -= 0.25;
+  }
+
+  page.drawText(
+    isCompactBox ? `[VERIFIED] e-SIGN (${provider})` : `[VERIFIED] AADHAAR OTP e-SIGN (${provider})`,
+    {
+      x: pBox.x + padX,
+      y: pBox.y + pBox.height - (isCompactBox ? 11 : 15),
+      size: headSz,
+      font: fontBold,
+      color: green,
+    }
+  );
+  page.drawText(signedLine, {
+    x: pBox.x + padX,
+    y: pBox.y + pBox.height - (isCompactBox ? 21 : 28),
+    size: fittedNameSz,
     font: fontBold,
     color: dark,
   });
-  page.drawText(`Aadhaar: ${safeAadhaar} | ${timeStr} IST`, {
-    x: pBox.x + 8,
-    y: pBox.y + pBox.height - 41,
-    size: 7,
+  page.drawText(`${safeAadhaar}`, {
+    x: pBox.x + padX,
+    y: pBox.y + pBox.height - (isCompactBox ? 31 : 41),
+    size: metaSz,
+    font: fontRegular,
+    color: dark,
+  });
+  page.drawText(`${timeStr} IST`, {
+    x: pBox.x + padX,
+    y: pBox.y + (isCompactBox ? 13 : 19),
+    size: metaSz,
     font: fontRegular,
     color: dark,
   });
   page.drawText(`Ref: ${safeTx}`, {
-    x: pBox.x + 8,
-    y: pBox.y + 8,
-    size: 6.8,
+    x: pBox.x + padX,
+    y: pBox.y + (isCompactBox ? 5 : 8),
+    size: refSz,
     font: fontRegular,
     color: navy,
   });
 
   // Dealer Authorised Signatory Auto-Stamp
   page.drawRectangle({
-    x: dBox.x + 2,
-    y: dBox.y + 2,
-    width: dBox.width - 4,
-    height: dBox.height - 4,
+    x: dBox.x + 1.5,
+    y: dBox.y + 1.5,
+    width: dBox.width - 3,
+    height: dBox.height - 3,
     color: rgb(0.95, 0.98, 1),
     borderColor: navy,
-    borderWidth: 1.2,
+    borderWidth: 1,
   });
-  page.drawText('DIGITALLY VERIFIED BY DEALER', {
-    x: dBox.x + 8,
-    y: dBox.y + dBox.height - 15,
-    size: 7.3,
+  page.drawText(isCompactBox ? 'DEALER VERIFIED' : 'DIGITALLY VERIFIED BY DEALER', {
+    x: dBox.x + padX,
+    y: dBox.y + dBox.height - (isCompactBox ? 11 : 15),
+    size: headSz,
     font: fontBold,
     color: navy,
   });
-  page.drawText('HARIRAM MOTORS (Authorised Stamp)', {
-    x: dBox.x + 8,
-    y: dBox.y + dBox.height - 29,
-    size: 8.2,
+  page.drawText(isCompactBox ? 'HARIRAM MOTORS (Stamp)' : 'HARIRAM MOTORS (Authorised Stamp)', {
+    x: dBox.x + padX,
+    y: dBox.y + dBox.height - (isCompactBox ? 22 : 29),
+    size: nameSz,
     font: fontBold,
     color: dark,
   });
-  page.drawText(`Timestamp: ${timeStr} IST`, {
-    x: dBox.x + 8,
-    y: dBox.y + 10,
-    size: 7.2,
+  page.drawText(`${timeStr} IST`, {
+    x: dBox.x + padX,
+    y: dBox.y + (isCompactBox ? 7 : 10),
+    size: metaSz,
     font: fontRegular,
     color: dark,
   });

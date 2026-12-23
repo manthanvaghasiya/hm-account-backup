@@ -125,6 +125,7 @@ export async function POST(request) {
       signedAt,
       transactionId,
       provider: 'MOCK-SANDBOX',
+      agreementType: agreement.agreementType,
     });
 
     const signedPdfKey = buildAgreementPdfKey({

@@ -170,13 +170,19 @@ export async function generateVehicleAgreement({
     const cleanBillInput =
       billBookDetails && typeof billBookDetails === 'object'
         ? {
-            partyAddress: String(billBookDetails.partyAddress || '').trim().slice(0, 120),
+            partyAddress: String(billBookDetails.partyAddress || '').trim().slice(0, 140),
+            buyerCity: String(billBookDetails.buyerCity || '').trim().slice(0, 64),
+            sellerName: String(billBookDetails.sellerName || '').trim().slice(0, 64),
+            sellerMobile: String(billBookDetails.sellerMobile || '').replace(/[^\d]/g, '').slice(0, 10),
             handoverTime: String(billBookDetails.handoverTime || '').trim().slice(0, 20),
+            deliveryDate: billBookDetails.deliveryDate ? String(billBookDetails.deliveryDate).slice(0, 10) : '',
+            deliveryTime: String(billBookDetails.deliveryTime || '').trim().slice(0, 20),
             commissionAmount: Math.max(
               0,
               parseFloat(String(billBookDetails.commissionAmount || '0').replace(/,/g, '')) || 0
             ),
             balanceDueDays: String(billBookDetails.balanceDueDays || '').replace(/[^\d]/g, '').slice(0, 3),
+            useEnglishFallback: Boolean(billBookDetails.useEnglishFallback),
           }
         : null;
 
@@ -245,6 +251,34 @@ export async function generateVehicleAgreement({
       });
     }
 
+    // Fetch real recorded sale payments & applied tokens for `સોદો કરનારનો હિસાબ`
+    let paymentHistory = [];
+    if (agreementType === 'SALE') {
+      const saleTxs = await prisma.transaction.findMany({
+        where: {
+          referenceId: vehicle.id,
+          category: 'VEHICLE_SALE',
+          type: 'CREDIT',
+          account: { type: { in: ['CASH', 'BANK'] } },
+        },
+        orderBy: { date: 'asc' },
+        select: { date: true, transactionMode: true, amount: true },
+      });
+      const appliedTokens = (vehicle.tokens || []).filter((t) => t.status === 'APPLIED');
+      paymentHistory = [
+        ...appliedTokens.map((t) => ({
+          date: t.date,
+          mode: 'TOKEN',
+          amount: Number(t.amount || 0),
+        })),
+        ...saleTxs.map((t) => ({
+          date: t.date,
+          mode: t.transactionMode || 'CASH',
+          amount: Number(t.amount || 0),
+        })),
+      ].sort((a, b) => new Date(a.date) - new Date(b.date));
+    }
+
     const pdfBuffer = await generateAgreementPdfBuffer({
       agreementId: agreementRecord.id,
       agreementType,
@@ -254,9 +288,15 @@ export async function generateVehicleAgreement({
       partyName,
       partyMobile,
       partyAddress: resolvedBillDetails.partyAddress || '',
+      buyerCity: resolvedBillDetails.buyerCity || '',
+      sellerName: resolvedBillDetails.sellerName || '',
+      sellerMobile: resolvedBillDetails.sellerMobile || '',
       handoverTime: resolvedBillDetails.handoverTime || '',
+      deliveryDate: resolvedBillDetails.deliveryDate || null,
+      deliveryTime: resolvedBillDetails.deliveryTime || '',
       commissionAmount: resolvedBillDetails.commissionAmount || 0,
       balanceDueDays: resolvedBillDetails.balanceDueDays || '',
+      useEnglishFallback: Boolean(resolvedBillDetails.useEnglishFallback),
       vehicle: {
         id: vehicle.id,
         make: vehicle.make,
@@ -266,6 +306,7 @@ export async function generateVehicleAgreement({
       },
       rcDetails: resolvedRcDetails,
       financials,
+      paymentHistory,
       checklistDocs: docsSnapshot,
       uploadedDocsCount,
     });

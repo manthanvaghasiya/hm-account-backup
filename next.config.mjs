@@ -4,7 +4,11 @@ import withPWAInit from '@ducanh2912/next-pwa';
 const nextConfig = {
   turbopack: {},
   outputFileTracingIncludes: {
-    '/api/agreements/[id]/pdf': ['./public/without_background_logo.png', './public/icon-192.png'],
+    '/api/agreements/[id]/pdf': [
+      './public/without_background_logo.png',
+      './public/icon-192.png',
+      './public/templates/sale-bg.png',
+    ],
     '/api/vehicles/[id]/dossier': ['./public/without_background_logo.png', './public/icon-192.png'],
   },
   experimental: {

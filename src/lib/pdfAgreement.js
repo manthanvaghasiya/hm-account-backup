@@ -3,6 +3,13 @@ import QRCode from 'qrcode';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
+import {
+  SALE_PX_SLOTS,
+  SALE_SIGNATURE_COORDINATES,
+  pxBoxToPdfBox,
+  getShowroomPhones,
+  getWeekdayInfo,
+} from './saleBillBookLayout.js';
 
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
@@ -28,6 +35,326 @@ export const SIGNATURE_COORDINATES = {
   party: { page: 1, x: 42, y: 62, width: 230, height: 68 },
   dealer: { page: 1, x: 323, y: 62, width: 230, height: 68 },
 };
+
+/**
+ * Returns exact e-Sign signature box coordinates per agreement type.
+ * SALE uses the stacked LEFT column of Hariram Motors' Gujarati bill book
+ * (Seller/dealer TOP, Buyer/party BOTTOM). PURCHASE & BOOKING_TOKEN keep side-by-side boxes.
+ */
+export function getSignatureCoordinates(agreementType = 'SALE') {
+  if (agreementType === 'SALE') {
+    return SALE_SIGNATURE_COORDINATES;
+  }
+  return SIGNATURE_COORDINATES;
+}
+
+let cachedSaleBgBytes = null;
+async function loadSaleBgBytes() {
+  if (cachedSaleBgBytes !== null) return cachedSaleBgBytes;
+  try {
+    const bgPath = path.join(process.cwd(), 'public', 'templates', 'sale-bg.png');
+    cachedSaleBgBytes = await fs.readFile(bgPath);
+    return cachedSaleBgBytes;
+  } catch {
+    cachedSaleBgBytes = false;
+    return cachedSaleBgBytes;
+  }
+}
+
+function formatInrPlain(amount) {
+  const num = Number(amount || 0);
+  if (!Number.isFinite(num)) return '0';
+  return `${Math.round(num).toLocaleString('en-IN')}/-`;
+}
+
+function formatNumericDate(d) {
+  const parsed = d ? new Date(d) : new Date();
+  const safe = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  return safe.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
+function drawFittedText(page, text, slotPx, font, size, color, { align = 'left', yOffsetPt = 4, maxWidthShrink = true } = {}) {
+  const clean = sanitizeWinAnsi(text);
+  if (!clean) return;
+  const box = pxBoxToPdfBox(slotPx);
+  let fontSize = size;
+  let w = font.widthOfTextAtSize(clean, fontSize);
+  if (maxWidthShrink && w > box.width - 4) {
+    fontSize = Math.max(5.5, (fontSize * (box.width - 4)) / w);
+    w = font.widthOfTextAtSize(clean, fontSize);
+  }
+  let x = box.x + 2;
+  if (align === 'right') x = box.x + box.width - w - 3;
+  if (align === 'center') x = box.x + (box.width - w) / 2;
+  page.drawText(clean, {
+    x,
+    y: box.y + yOffsetPt,
+    size: fontSize,
+    font,
+    color,
+  });
+}
+
+async function renderGujaratiSaleBillBookPdf({
+  agreementId,
+  partyType,
+  dealDate,
+  place,
+  partyName,
+  partyMobile,
+  partyAddress,
+  buyerCity,
+  sellerName,
+  sellerMobile,
+  handoverTime,
+  deliveryDate,
+  deliveryTime,
+  commissionAmount,
+  balanceDueDays,
+  vehicle,
+  rcDetails,
+  financials,
+  paymentHistory,
+  checklistDocs,
+}) {
+  const bgBytes = await loadSaleBgBytes();
+  if (!bgBytes) return null;
+
+  const pdfDoc = await PDFDocument.create();
+  const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
+  const bgImg = await pdfDoc.embedPng(bgBytes);
+  page.drawImage(bgImg, { x: 0, y: 0, width: A4_WIDTH, height: A4_HEIGHT });
+
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+  const ink = rgb(0.08, 0.1, 0.16);
+  const maroon = rgb(0.545, 0.149, 0.149);
+  const muted = rgb(0.32, 0.36, 0.44);
+  const white = rgb(1, 1, 1);
+
+  const S = SALE_PX_SLOTS;
+  const phones = getShowroomPhones();
+
+  // Header Phones (env-configurable without re-rendering PNG)
+  drawFittedText(page, phones.phone1, S.phone1, fontBold, 9.2, white, { align: 'center', yOffsetPt: 6.5 });
+  drawFittedText(page, phones.phone2, S.phone2, fontBold, 9.2, white, { align: 'center', yOffsetPt: 6.5 });
+
+  // Deal Metadata
+  const dateDisplay = formatNumericDate(dealDate);
+  const { weekday: dealDayEn, timeStr: dealTimeStr } = formatDayAndTime(dealDate, handoverTime);
+  const resolvedSeller = sanitizeWinAnsi(sellerName || 'Hariram Motors') || 'Hariram Motors';
+  const resolvedSellerMobile = sanitizeWinAnsi(sellerMobile || '');
+  const resolvedBuyerCity = sanitizeWinAnsi(buyerCity || place || 'Surat, Gujarat');
+  const rc = rcDetails && typeof rcDetails === 'object' ? rcDetails : {};
+  const makeModel = sanitizeWinAnsi(`${vehicle?.make || ''} ${vehicle?.model || ''}`.trim());
+  const regNo = sanitizeWinAnsi(vehicle?.registration || 'UNREGISTERED').toUpperCase();
+  const modelYear = vehicle?.year ? String(vehicle.year) : '';
+  const chassisVal = sanitizeWinAnsi(rc.chassisNumber || 'As per RC Book').trim() || 'As per RC Book';
+  const engineVal = sanitizeWinAnsi(rc.engineNumber || 'As per RC Book').trim() || 'As per RC Book';
+  const colorVal = sanitizeWinAnsi(rc.color || '-').trim() || '-';
+
+  // Row 1: Mobiles
+  drawFittedText(page, partyMobile || '-', S.buyerMobile, fontBold, 9.5, ink, { yOffsetPt: 3.5 });
+  if (resolvedSellerMobile) {
+    drawFittedText(page, resolvedSellerMobile, S.sellerMobile, fontBold, 9.5, ink, { yOffsetPt: 3.5 });
+  }
+
+  // Row 2: Names & Multi-line Address
+  drawFittedText(page, partyName || '-', S.buyerName, fontBold, 9.5, ink, { yOffsetPt: 3.5 });
+  drawFittedText(page, resolvedSeller, S.sellerName, fontBold, 9.2, ink, { yOffsetPt: 3.5 });
+
+  const addrBox = pxBoxToPdfBox(S.buyerAddress);
+  const addrLines = wrapText(partyAddress || resolvedBuyerCity || '-', fontRegular, 8.2, addrBox.width - 4).slice(0, 2);
+  addrLines.forEach((line, idx) => {
+    page.drawText(line, {
+      x: addrBox.x + 2,
+      y: addrBox.y + addrBox.height - 13 - idx * 17,
+      size: 8.2,
+      font: fontRegular,
+      color: ink,
+    });
+  });
+
+  // Row 3: 3 Framed Pills (Reg No, Model Year, Date)
+  drawFittedText(page, regNo, S.regNo, fontBold, 10, ink, { align: 'center', yOffsetPt: 5 });
+  drawFittedText(page, modelYear || '-', S.modelYear, fontBold, 10, ink, { align: 'center', yOffsetPt: 5 });
+  drawFittedText(page, dateDisplay, S.dealDate, fontBold, 9.8, ink, { align: 'center', yOffsetPt: 5 });
+
+  // Sale Declaration Slots
+  drawFittedText(page, makeModel || '-', S.make, fontBold, 9, ink, { yOffsetPt: 3 });
+  drawFittedText(page, chassisVal, S.chassisNo, fontBold, 8.8, ink, { yOffsetPt: 3 });
+  drawFittedText(page, colorVal, S.color, fontBold, 9, ink, { yOffsetPt: 3 });
+  drawFittedText(page, engineVal, S.engineNo, fontBold, 8.8, ink, { yOffsetPt: 3 });
+  drawFittedText(page, partyName || '-', S.declBuyerName, fontBold, 9.2, ink, { yOffsetPt: 3 });
+  drawFittedText(page, resolvedBuyerCity, S.declBuyerCity, fontRegular, 8.8, ink, { yOffsetPt: 3 });
+  drawFittedText(page, dateDisplay, S.declDate, fontBold, 8.8, ink, { align: 'center', yOffsetPt: 3 });
+  drawFittedText(page, dealDayEn, S.declDay, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
+  drawFittedText(page, dealTimeStr, S.declTime, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
+
+  // Subtle helper text inside unsigned stacked signature boxes (will be stamped cleanly by e-Sign)
+  const sellerPdfBox = pxBoxToPdfBox(S.sellerSignBox);
+  const buyerPdfBox = pxBoxToPdfBox(S.buyerSignBox);
+  page.drawText(wrapText(resolvedSeller, fontRegular, 6.2, sellerPdfBox.width - 10)[0] || '', {
+    x: sellerPdfBox.x + 5,
+    y: sellerPdfBox.y + 4.5,
+    size: 6.2,
+    font: fontRegular,
+    color: muted,
+  });
+  page.drawText(wrapText(partyName || 'Buyer', fontRegular, 6.2, buyerPdfBox.width - 10)[0] || '', {
+    x: buyerPdfBox.x + 5,
+    y: buyerPdfBox.y + 4.5,
+    size: 6.2,
+    font: fontRegular,
+    color: muted,
+  });
+
+  // CENTER: 5-Row Price Table (display-only commissionAmount; zero ledger mutation)
+  const salePriceNum = Math.max(0, Number(financials?.totalAmount || 0));
+  const commNum = Math.max(0, Number(commissionAmount || 0) || 0);
+  const totalDealNum = salePriceNum + commNum;
+  const advanceNum = Math.max(0, Number(financials?.paidAmount || 0));
+  const balanceNum = Math.max(0, totalDealNum - advanceNum);
+
+  drawFittedText(page, formatInrPlain(salePriceNum), S.tblSalePrice, fontBold, 9.5, ink, { align: 'right', yOffsetPt: 6.5 });
+  drawFittedText(page, formatInrPlain(commNum), S.tblCommission, fontBold, 9.5, ink, { align: 'right', yOffsetPt: 6.5 });
+  drawFittedText(page, formatInrPlain(totalDealNum), S.tblTotal, fontBold, 9.8, maroon, { align: 'right', yOffsetPt: 6.5 });
+  drawFittedText(page, formatInrPlain(advanceNum), S.tblAdvance, fontBold, 9.5, rgb(0.04, 0.45, 0.22), { align: 'right', yOffsetPt: 6.5 });
+  drawFittedText(page, formatInrPlain(balanceNum), S.tblBalance, fontBold, 9.8, maroon, { align: 'right', yOffsetPt: 6.5 });
+
+  // RIGHT: Auto-generated Payment & Installment History (`સોદો કરનારનો હિસાબ`)
+  const ledgerBox = pxBoxToPdfBox(S.paymentLedgerBox);
+  const rows = Array.isArray(paymentHistory) ? paymentHistory : [];
+  if (rows.length > 0) {
+    let ry = ledgerBox.y + ledgerBox.height - 10;
+    const colDate = ledgerBox.x + 3;
+    const colMode = ledgerBox.x + 41;
+    const colPaidRight = ledgerBox.x + 114;
+    const colBalRight = ledgerBox.x + ledgerBox.width - 4;
+
+    page.drawText('Date', { x: colDate, y: ry, size: 6.1, font: fontBold, color: muted });
+    page.drawText('Mode', { x: colMode, y: ry, size: 6.1, font: fontBold, color: muted });
+    const paidHdr = 'Paid';
+    page.drawText(paidHdr, { x: colPaidRight - fontBold.widthOfTextAtSize(paidHdr, 6.1), y: ry, size: 6.1, font: fontBold, color: muted });
+    const balHdr = 'Bal.';
+    page.drawText(balHdr, { x: colBalRight - fontBold.widthOfTextAtSize(balHdr, 6.1), y: ry, size: 6.1, font: fontBold, color: muted });
+    ry -= 3;
+    page.drawLine({
+      start: { x: ledgerBox.x + 2, y: ry },
+      end: { x: ledgerBox.x + ledgerBox.width - 2, y: ry },
+      thickness: 0.5,
+      color: rgb(0.75, 0.65, 0.65),
+    });
+    ry -= 9;
+
+    let runningBal = totalDealNum;
+    for (const p of rows.slice(0, 6)) {
+      const pAmt = Math.max(0, Number(p.amount || 0));
+      runningBal = Math.max(0, runningBal - pAmt);
+      const fullDate = formatNumericDate(p.date);
+      const pDate = /^\d{2}\/\d{2}\/\d{4}$/.test(fullDate)
+        ? `${fullDate.slice(0, 6)}${fullDate.slice(8, 10)}`
+        : fullDate.slice(0, 8);
+      const pMode = sanitizeWinAnsi(p.mode || 'CASH').toUpperCase().slice(0, 6);
+      const pAmtText = Math.round(pAmt).toLocaleString('en-IN');
+      const rBalText = Math.round(runningBal).toLocaleString('en-IN');
+      page.drawText(pDate, { x: colDate, y: ry, size: 6.0, font: fontRegular, color: ink });
+      page.drawText(pMode, { x: colMode, y: ry, size: 5.9, font: fontBold, color: muted });
+      page.drawText(pAmtText, {
+        x: colPaidRight - fontBold.widthOfTextAtSize(pAmtText, 6.0),
+        y: ry,
+        size: 6.0,
+        font: fontBold,
+        color: rgb(0.04, 0.45, 0.22),
+      });
+      page.drawText(rBalText, {
+        x: colBalRight - fontRegular.widthOfTextAtSize(rBalText, 6.0),
+        y: ry,
+        size: 6.0,
+        font: fontRegular,
+        color: ink,
+      });
+      ry -= 12.5;
+      if (ry < ledgerBox.y + 8) break;
+    }
+  } else {
+    page.drawText('Total Payable:', { x: ledgerBox.x + 6, y: ledgerBox.y + ledgerBox.height - 14, size: 7, font: fontRegular, color: muted });
+    page.drawText(formatInrPlain(totalDealNum), { x: ledgerBox.x + 6, y: ledgerBox.y + ledgerBox.height - 25, size: 8, font: fontBold, color: ink });
+    page.drawText('Advance Paid:', { x: ledgerBox.x + 6, y: ledgerBox.y + ledgerBox.height - 40, size: 7, font: fontRegular, color: muted });
+    page.drawText(formatInrPlain(advanceNum), { x: ledgerBox.x + 6, y: ledgerBox.y + ledgerBox.height - 51, size: 8, font: fontBold, color: rgb(0.04, 0.45, 0.22) });
+    page.drawText('Balance Remaining:', { x: ledgerBox.x + 6, y: ledgerBox.y + ledgerBox.height - 66, size: 7, font: fontRegular, color: muted });
+    page.drawText(formatInrPlain(balanceNum), { x: ledgerBox.x + 6, y: ledgerBox.y + ledgerBox.height - 78, size: 8.5, font: fontBold, color: maroon });
+  }
+
+  // Delivery Note (`ડિલીવરી નોટ`)
+  const resolvedDelivDate = deliveryDate || dealDate;
+  const { timeStr: delivTimeStr } = formatDayAndTime(resolvedDelivDate, deliveryTime || handoverTime);
+  drawFittedText(page, resolvedSeller, S.delivPartyName, fontBold, 9, ink, { yOffsetPt: 3 });
+  drawFittedText(page, formatNumericDate(resolvedDelivDate), S.delivDate, fontBold, 8.8, ink, { align: 'center', yOffsetPt: 3 });
+  drawFittedText(page, delivTimeStr, S.delivTime, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
+
+  const dueDaysNum = parseInt(String(balanceDueDays || '').replace(/[^\d]/g, ''), 10);
+  if (dueDaysNum > 0) {
+    const baseD = resolvedDelivDate ? new Date(resolvedDelivDate) : new Date();
+    const dueObj = Number.isNaN(baseD.getTime()) ? new Date() : new Date(baseD.getTime());
+    dueObj.setDate(dueObj.getDate() + dueDaysNum);
+    const { en: dueDayEn } = getWeekdayInfo(dueObj);
+    drawFittedText(page, String(dueDaysNum), S.delivDueDays, fontBold, 9.2, maroon, { align: 'center', yOffsetPt: 3 });
+    drawFittedText(page, formatNumericDate(dueObj), S.delivDueDate, fontBold, 8.8, maroon, { align: 'center', yOffsetPt: 3 });
+    drawFittedText(page, dueDayEn, S.delivDueDay, fontBold, 8.6, maroon, { align: 'center', yOffsetPt: 3 });
+  }
+
+  // Non-sensitive verification QR (STRICTLY zero phone, zero price, zero IDs)
+  try {
+    const shortId = String(agreementId || 'DRAFT').slice(0, 12);
+    const qrUrl = `HariramMotors|SALE|${shortId}|${regNo.replace(/[^A-Z0-9]/g, '')}`;
+    const qrDataUrl = await QRCode.toDataURL(qrUrl, {
+      margin: 1,
+      width: 140,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#5b1414', light: '#fdf9f4' },
+    });
+    const qrBytes = Buffer.from(qrDataUrl.split(',')[1], 'base64');
+    const qrImg = await pdfDoc.embedPng(qrBytes);
+    const qrBox = pxBoxToPdfBox(S.qr);
+    page.drawImage(qrImg, { x: qrBox.x, y: qrBox.y, width: qrBox.width, height: qrBox.height });
+  } catch {}
+
+  // Tamper-Evident Audit Footer Strip (ASCII/WinAnsi safe)
+  const shortRef = sanitizeWinAnsi(agreementId || 'DRAFT').slice(0, 12);
+  const hashPayload = JSON.stringify({
+    id: String(agreementId || 'DRAFT'),
+    type: 'SALE',
+    partyType,
+    partyName: sanitizeWinAnsi(partyName || ''),
+    reg: regNo,
+    total: totalDealNum,
+    paid: advanceNum,
+    pending: balanceNum,
+    docs: [...(Array.isArray(checklistDocs) ? checklistDocs : [])].sort(),
+  });
+  const shortHash = crypto.createHash('sha256').update(hashPayload).digest('hex').slice(0, 12).toUpperCase();
+  const auditBox = pxBoxToPdfBox(S.auditStrip);
+  page.drawText(
+    sanitizeWinAnsi(`Ref: ${shortRef} | SALE (GU Bill Book) | SHA256: ${shortHash} | System-Verified`),
+    {
+      x: auditBox.x,
+      y: auditBox.y + 4,
+      size: 6.1,
+      font: fontRegular,
+      color: muted,
+    }
+  );
+
+  const bytes = await pdfDoc.save();
+  return Buffer.from(bytes);
+}
 
 const ALL_DOCS = [
   'RC Book',
@@ -191,15 +518,49 @@ export async function generateAgreementPdfBuffer({
   partyName,
   partyMobile,
   partyAddress = '',
+  buyerCity = '',
+  sellerName = '',
+  sellerMobile = '',
   handoverTime = '',
+  deliveryDate = null,
+  deliveryTime = '',
   balanceDueDays = '',
   commissionAmount = 0,
+  useEnglishFallback = false,
   vehicle = {},
   rcDetails = null,
   financials = {},
+  paymentHistory = [],
   checklistDocs = [],
   uploadedDocsCount = 0,
 }) {
+  // Default SALE agreements to Hariram Motors' authentic Gujarati Bill-Book overlay template
+  if (agreementType === 'SALE' && !useEnglishFallback) {
+    const guPdf = await renderGujaratiSaleBillBookPdf({
+      agreementId,
+      partyType,
+      dealDate,
+      place,
+      partyName,
+      partyMobile,
+      partyAddress,
+      buyerCity,
+      sellerName,
+      sellerMobile,
+      handoverTime,
+      deliveryDate,
+      deliveryTime,
+      commissionAmount,
+      balanceDueDays,
+      vehicle,
+      rcDetails,
+      financials,
+      paymentHistory,
+      checklistDocs,
+    });
+    if (guPdf) return guPdf;
+  }
+
   const cfg = AGREEMENT_CONFIG[agreementType] || AGREEMENT_CONFIG.SALE;
   const safeChecklistDocs = Array.isArray(checklistDocs) ? checklistDocs : [];
   const safePlace = sanitizeWinAnsi(place || 'Surat, Gujarat').slice(0, 36) || 'Surat, Gujarat';

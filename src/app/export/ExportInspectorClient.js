@@ -711,15 +711,15 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
             </div>
 
             <div className="flex items-center gap-2.5 sm:gap-3.5">
-              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-800 text-white flex items-center justify-center shadow-md shadow-indigo-600/20 border border-indigo-500/30 shrink-0">
-                <Eye size={18} className="sm:w-6 sm:h-6" />
+              <div className="w-10 h-10 rounded-xl bg-[var(--erp-accent-soft)] border border-[var(--erp-accent-border)] text-[var(--erp-accent)] flex items-center justify-center shrink-0">
+                <Eye size={19} />
               </div>
               <div>
-                <h1 className="text-lg sm:text-2xl md:text-3xl font-black tracking-tight text-slate-900 dark:text-slate-100 m-0 leading-tight">
-                  Transaction Inspector & Exporter
+                <h1 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.025em] text-[var(--erp-text-primary)] m-0 leading-tight">
+                  Export &amp; Audit Center
                 </h1>
-                <p className="text-[11px] sm:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium mt-0.5">
-                  Audit, inspect, and verify all live financial entries prior to export.
+                <p className="text-[12px] sm:text-sm text-[var(--erp-text-muted)] m-0 mt-0.5">
+                  Inspect live transactions, vehicles, agreements &amp; message logs before exporting for CA review.
                 </p>
               </div>
             </div>

@@ -2,8 +2,24 @@ import prisma from '@/lib/prisma';
 import Link from 'next/link';
 import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
-import ThemeToggle from '@/components/ThemeToggle';
 import { getIstYearMonth, getIstMonthBounds } from '@/lib/monthHelper';
+import {
+  TrendingUp,
+  Wrench,
+  Building2,
+  Wallet,
+  Plus,
+  Car,
+  Receipt,
+  CheckCircle2,
+  FileWarning,
+  Fingerprint,
+  BookmarkCheck,
+  FileCheck2,
+  ArrowUpRight,
+} from 'lucide-react';
+import { PageHeader, Card, KpiCard, StatusBadge, EmptyState } from '@/components/ui';
+import DashboardSnapshotChart from './DashboardSnapshotChart';
 
 export default async function Home() {
   const session = await getSession();
@@ -17,6 +33,10 @@ export default async function Home() {
   const { year: istYear, month: istMonth } = getIstYearMonth(now);
   const { startDate: monthStart, endDate: monthEnd } = getIstMonthBounds(istYear, istMonth);
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const activeMonthLabel = new Date(istYear, istMonth, 1).toLocaleString('en-IN', {
+    month: 'long',
+    year: 'numeric',
+  });
 
   // Database-level aggregations and bounded recent sales query via Promise.all
   const [
@@ -144,352 +164,434 @@ export default async function Home() {
   const missingKeyDocsCount = missingKeyDocsVehicles.length;
   const missingKeyDocsPreview = missingKeyDocsVehicles.slice(0, 4);
 
-  // Aggregate calculations computed at database level
+  // Aggregate calculations computed at database level (unchanged math)
   const totalCarProfit = Number(carProfitAgg._sum.profit || 0);
   const totalOfficeExpenses = Number(officeExpensesAgg._sum.amount || 0);
   const totalCarExpenses = Number(carExpensesAgg._sum.amount || 0);
 
-  // Compute partner share deduction strictly from vehicles with partnerships
   let totalPartnerPayouts = 0;
-  soldVehiclesWithPartners.forEach(v => {
+  soldVehiclesWithPartners.forEach((v) => {
     if (v.partnerships && v.partnerships.length > 0) {
       const pft = Number(v.profit || 0);
-      v.partnerships.forEach(p => {
+      v.partnerships.forEach((p) => {
         const payout = pft * (Number(p.profitSharePercentage) / 100);
         if (payout > 0) totalPartnerPayouts += payout;
       });
     }
   });
 
-  // Our Net Car Profit (After paying partners)
   const ourCarProfit = totalCarProfit - totalPartnerPayouts;
-
-  // TRUE NET PROFIT
   const trueNetProfit = ourCarProfit - totalOfficeExpenses;
+  const actionCount = pendingEsignCount + missingKeyDocsCount;
+  const inStockCount = inStockForDocCheck.length;
 
   return (
-    <div className="w-full max-w-7xl mx-auto p-4 md:p-8 flex flex-col gap-4 md:gap-8 text-slate-900 dark:text-slate-100">
-      <div className="flex flex-col md:flex-row md:justify-between items-start md:items-end gap-3 md:gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 md:pb-5">
-        <div className="flex items-center justify-between w-full md:w-auto">
-          <div>
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-2">
-              Executive Dashboard
-            </h1>
-            <p className="text-slate-500 dark:text-slate-400 font-medium">
-              Real-time financial overview and True Net Profit calculation.
-            </p>
+    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-5 sm:gap-6">
+      {/* Greeting & Quick Action Bar */}
+      <PageHeader
+        title="Showroom Overview"
+        subtitle={`Hariram Motors · ${activeMonthLabel} · Live deal, document & profit snapshot.`}
+        badge={<StatusBadge status="IN_STOCK" label={`${inStockCount} in stock`} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/inventory"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-[var(--erp-accent)] hover:bg-[var(--erp-accent-hover)] text-white dark:text-[#0b0f17] text-xs font-semibold transition-colors shadow-xs whitespace-nowrap"
+            >
+              <Plus size={14} />
+              Buy Vehicle
+            </Link>
+            <Link
+              href="/inventory"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-[var(--erp-surface)] hover:bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-primary)] text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <Car size={14} />
+              Inventory
+            </Link>
+            <Link
+              href="/expenses"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-[var(--erp-surface)] hover:bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-primary)] text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <Receipt size={14} />
+              + Daily Entry
+            </Link>
           </div>
-          <div className="md:hidden shrink-0">
-            <ThemeToggle compact={true} />
-          </div>
-        </div>
+        }
+      />
+
+      {/* Executive KPI Grid (Strictly real DB aggregates) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <KpiCard
+          label="Gross Car Profit"
+          value={`₹${totalCarProfit.toLocaleString('en-IN')}`}
+          sublabel="Before partner & office costs"
+          info="Total profit earned across all sold cars (sale price minus purchase price and car repairs), before partner shares and office overhead."
+          icon={TrendingUp}
+          tone="info"
+          href="/profit"
+        />
+        <KpiCard
+          label="Car Expenses"
+          value={`₹${totalCarExpenses.toLocaleString('en-IN')}`}
+          sublabel="Repair & showroom prep"
+          info="Sum of all recorded vehicle-specific repair, servicing, and reconditioning expenses."
+          icon={Wrench}
+          tone="accent"
+          href="/expenses"
+        />
+        <KpiCard
+          label="Office Expenses"
+          value={`₹${totalOfficeExpenses.toLocaleString('en-IN')}`}
+          sublabel="Showroom running costs"
+          info="Rent, salaries, electricity, tea/hospitality, and other non-vehicle operating expenses."
+          icon={Building2}
+          tone="danger"
+          href="/expenses"
+        />
+        <KpiCard
+          label="True Net Profit"
+          value={`${trueNetProfit < 0 ? '-' : ''}₹${Math.abs(trueNetProfit).toLocaleString('en-IN')}`}
+          sublabel={
+            totalPartnerPayouts > 0
+              ? `After ₹${Math.round(totalPartnerPayouts).toLocaleString('en-IN')} partner share`
+              : 'Net showroom earnings'
+          }
+          info="Final firm profit: Gross Car Profit minus Partner Profit Shares minus Office Expenses."
+          icon={Wallet}
+          tone={trueNetProfit >= 0 ? 'success' : 'danger'}
+          href="/profit"
+        />
       </div>
 
-      {/* Showroom Action Center */}
-      <div className="glass-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 flex flex-col gap-3.5 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
-            <h2 className="m-0 text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900 dark:text-slate-100">
-              Showroom Action Center
-            </h2>
-          </div>
-          <Link
-            href="/inventory"
-            className="shrink-0 text-xs font-bold px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors self-start sm:self-center"
-          >
-            Open Vehicle Khata →
-          </Link>
-        </div>
+      {/* Visual Insights Row: Chart + Action Needed */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+        <Card
+          className="lg:col-span-7"
+          title="Financial Snapshot"
+          subtitle="All-time profit bridge across trading margin, repairs, partners, and office overhead"
+          headerAction={
+            <Link
+              href="/profit"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--erp-accent)] hover:underline whitespace-nowrap"
+            >
+              Open Profit Engine
+              <ArrowUpRight size={13} />
+            </Link>
+          }
+        >
+          <DashboardSnapshotChart
+            grossProfit={totalCarProfit}
+            partnerPayouts={totalPartnerPayouts}
+            carExpenses={totalCarExpenses}
+            officeExpenses={totalOfficeExpenses}
+            trueNetProfit={trueNetProfit}
+          />
+        </Card>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Link
-            href="/inventory?filter=PENDING_ESIGN"
-            className={`p-3 rounded-xl border transition-all hover:shadow-sm flex flex-col justify-between ${
-              pendingEsignCount > 0
-                ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70'
-                : 'bg-slate-50/80 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-              Pending Customer e-Signs
-            </span>
-            <div className="text-2xl font-black text-amber-700 dark:text-amber-400 mt-1">
-              {pendingEsignCount}
-            </div>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-              Tap to review →
-            </span>
-          </Link>
+        <Card
+          className="lg:col-span-5"
+          title="Action Needed"
+          subtitle="Real pending deals, documents, and bookings"
+          headerAction={
+            actionCount > 0 ? (
+              <StatusBadge status="PENDING" label={`${actionCount} open`} size="xs" />
+            ) : (
+              <StatusBadge status="COMPLETED" label="Clear" size="xs" />
+            )
+          }
+        >
+          <div className="flex flex-col gap-2.5">
+            {actionCount === 0 && (
+              <div className="rounded-xl p-3.5 bg-[var(--erp-success-soft)] border border-[var(--erp-success-border)] flex items-center gap-3">
+                <CheckCircle2 size={20} className="text-[var(--erp-success)] shrink-0" />
+                <div>
+                  <div className="text-[13px] font-semibold text-[var(--erp-text-primary)]">
+                    All Caught Up
+                  </div>
+                  <div className="text-xs text-[var(--erp-text-muted)]">
+                    Zero pending e-Signs or missing key documents.
+                  </div>
+                </div>
+              </div>
+            )}
 
-          <Link
-            href="/inventory?filter=MISSING_DOCS"
-            className={`p-3 rounded-xl border transition-all hover:shadow-sm flex flex-col justify-between ${
-              missingKeyDocsCount > 0
-                ? 'bg-rose-50/90 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/70'
-                : 'bg-slate-50/80 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300">
-              Missing Key Docs (RC/ID/Ins)
-            </span>
-            <div className="text-2xl font-black text-rose-700 dark:text-rose-400 mt-1">
-              {missingKeyDocsCount}
-            </div>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-              In-stock vehicles →
-            </span>
-          </Link>
-
-          <Link
-            href="/inventory?filter=BOOKED"
-            className="p-3 rounded-xl border bg-blue-50/80 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/70 transition-all hover:shadow-sm flex flex-col justify-between"
-          >
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
-                Active Booking Tokens
-              </span>
-              {staleTokensCount > 0 && (
-                <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500 text-white">
-                  {staleTokensCount} &gt;7d
+            <div className="grid grid-cols-2 gap-2.5">
+              <Link
+                href="/inventory?filter=PENDING_ESIGN"
+                className="group p-3 rounded-xl border border-[var(--erp-border)] hover:border-[var(--erp-warning-border)] bg-[var(--erp-surface-subtle)]/60 hover:bg-[var(--erp-warning-soft)]/50 transition-colors flex flex-col gap-1"
+              >
+                <div className="flex items-center justify-between text-[var(--erp-warning)]">
+                  <Fingerprint size={15} />
+                  <span className="num text-xl font-bold leading-none">{pendingEsignCount}</span>
+                </div>
+                <span className="text-xs font-semibold text-[var(--erp-text-primary)] mt-1">
+                  Waiting e-Sign
                 </span>
-              )}
-            </div>
-            <div className="text-2xl font-black text-blue-700 dark:text-blue-400 mt-1">
-              {activeTokensCount}
-            </div>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-              {staleTokensCount > 0 ? `${staleTokensCount} token(s) older than 7 days` : 'All bookings recent'}
-            </span>
-          </Link>
+                <span className="text-[11px] text-[var(--erp-text-muted)]">Customer OTP</span>
+              </Link>
 
-          <Link
-            href="/inventory"
-            className="p-3 rounded-xl border bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 transition-all hover:shadow-sm flex flex-col justify-between"
-          >
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-              Agreements Signed (Month)
-            </span>
-            <div className="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-1">
-              {signedThisMonthCount}
-            </div>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-              Aadhaar + Offline signed
-            </span>
-          </Link>
-        </div>
-
-        {(pendingEsignCount > 0 || missingKeyDocsCount > 0) && (
-          <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-col gap-2">
-            {pendingEsignCount > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
-                  Awaiting OTP:
+              <Link
+                href="/inventory?filter=MISSING_DOCS"
+                className="group p-3 rounded-xl border border-[var(--erp-border)] hover:border-[var(--erp-danger-border)] bg-[var(--erp-surface-subtle)]/60 hover:bg-[var(--erp-danger-soft)]/50 transition-colors flex flex-col gap-1"
+              >
+                <div className="flex items-center justify-between text-[var(--erp-danger)]">
+                  <FileWarning size={15} />
+                  <span className="num text-xl font-bold leading-none">{missingKeyDocsCount}</span>
+                </div>
+                <span className="text-xs font-semibold text-[var(--erp-text-primary)] mt-1">
+                  Missing Docs
                 </span>
-                {pendingEsignList.map((agr) => (
+                <span className="text-[11px] text-[var(--erp-text-muted)]">RC / ID / Ins</span>
+              </Link>
+
+              <Link
+                href="/inventory?filter=BOOKED"
+                className="group p-3 rounded-xl border border-[var(--erp-border)] hover:border-[var(--erp-info-border)] bg-[var(--erp-surface-subtle)]/60 hover:bg-[var(--erp-info-soft)]/50 transition-colors flex flex-col gap-1"
+              >
+                <div className="flex items-center justify-between text-[var(--erp-info)]">
+                  <BookmarkCheck size={15} />
+                  <span className="num text-xl font-bold leading-none">{activeTokensCount}</span>
+                </div>
+                <span className="text-xs font-semibold text-[var(--erp-text-primary)] mt-1">
+                  Active Tokens
+                </span>
+                <span className="text-[11px] text-[var(--erp-text-muted)]">
+                  {staleTokensCount > 0 ? `${staleTokensCount} older than 7d` : 'All recent'}
+                </span>
+              </Link>
+
+              <Link
+                href="/agreements"
+                className="group p-3 rounded-xl border border-[var(--erp-border)] hover:border-[var(--erp-success-border)] bg-[var(--erp-surface-subtle)]/60 hover:bg-[var(--erp-success-soft)]/50 transition-colors flex flex-col gap-1"
+              >
+                <div className="flex items-center justify-between text-[var(--erp-success)]">
+                  <FileCheck2 size={15} />
+                  <span className="num text-xl font-bold leading-none">{signedThisMonthCount}</span>
+                </div>
+                <span className="text-xs font-semibold text-[var(--erp-text-primary)] mt-1">
+                  Signed (Month)
+                </span>
+                <span className="text-[11px] text-[var(--erp-text-muted)]">e-Sign &amp; offline</span>
+              </Link>
+            </div>
+
+            {(pendingEsignList.length > 0 || missingKeyDocsPreview.length > 0) && (
+              <div className="pt-2.5 border-t border-[var(--erp-border)] flex flex-col gap-1.5">
+                {pendingEsignList.slice(0, 2).map((agr) => (
                   <Link
                     key={agr.id}
                     href="/inventory?filter=PENDING_ESIGN"
-                    className="text-[11px] font-semibold bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-lg hover:bg-amber-100/70 transition-colors"
+                    className="px-2.5 py-2 rounded-lg bg-[var(--erp-warning-soft)]/60 border border-[var(--erp-warning-border)]/70 flex items-center justify-between gap-2 text-xs hover:bg-[var(--erp-warning-soft)] transition-colors"
                   >
-                    {agr.vehicle?.make} {agr.vehicle?.model} ({agr.vehicle?.registration || 'UNREG'}) · {agr.signerName}
+                    <span className="font-medium text-[var(--erp-text-primary)] truncate">
+                      {agr.vehicle?.make} {agr.vehicle?.model} · {agr.signerName}
+                    </span>
+                    <span className="num text-[10px] font-semibold uppercase text-[var(--erp-warning)] shrink-0">
+                      {agr.vehicle?.registration || 'UNREG'}
+                    </span>
                   </Link>
                 ))}
-              </div>
-            )}
-            {missingKeyDocsCount > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold text-rose-800 dark:text-rose-300 uppercase tracking-wider">
-                  Missing Key Docs:
-                </span>
-                {missingKeyDocsPreview.map((veh) => (
+                {missingKeyDocsPreview.slice(0, 2).map((veh) => (
                   <Link
                     key={veh.id}
                     href={`/inventory?vehicleId=${encodeURIComponent(veh.id)}`}
-                    className="text-[11px] font-semibold bg-white dark:bg-slate-900 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded-lg hover:bg-rose-50 transition-colors"
+                    className="px-2.5 py-2 rounded-lg bg-[var(--erp-danger-soft)]/60 border border-[var(--erp-danger-border)]/70 flex items-center justify-between gap-2 text-xs hover:bg-[var(--erp-danger-soft)] transition-colors"
                   >
-                    {veh.make} {veh.model} ({veh.registration || 'UNREG'})
+                    <span className="font-medium text-[var(--erp-text-primary)] truncate">
+                      {veh.make} {veh.model} (Docs pending)
+                    </span>
+                    <span className="num text-[10px] font-semibold uppercase text-[var(--erp-danger)] shrink-0">
+                      {veh.registration || 'UNREG'}
+                    </span>
                   </Link>
                 ))}
               </div>
             )}
           </div>
-        )}
+        </Card>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-        <div className="glass-card interactive-card p-6 rounded-2xl border-l-4 border-l-blue-500 flex flex-col justify-center">
-          <div className="text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Total Gross Profit</div>
-          <div className="text-2xl md:text-3xl font-black text-blue-500">₹{totalCarProfit.toLocaleString('en-IN')}</div>
-        </div>
-
-        <div className="glass-card interactive-card p-6 rounded-2xl border-l-4 border-l-purple-500 flex flex-col justify-center">
-          <div className="text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Car Expenses</div>
-          <div className="text-2xl md:text-3xl font-black text-purple-500">₹{totalCarExpenses.toLocaleString('en-IN')}</div>
-        </div>
-
-        <div className="glass-card interactive-card p-6 rounded-2xl border-l-4 border-l-red-500 flex flex-col justify-center">
-          <div className="text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Office Expenses</div>
-          <div className="text-2xl md:text-3xl font-black text-red-500">₹{totalOfficeExpenses.toLocaleString('en-IN')}</div>
-        </div>
-
-        <div className="glass-card interactive-card p-6 rounded-2xl border-l-4 border-l-emerald-500 flex flex-col justify-center">
-          <div className="text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">True Net Profit</div>
-          <div className="text-3xl md:text-4xl font-black text-emerald-500">₹{trueNetProfit.toLocaleString('en-IN')}</div>
-        </div>
-      </div>
-
-      {/* Sold Vehicles Breakdown */}
-      <div className="glass-card rounded-2xl shadow-sm overflow-hidden flex flex-col mt-4">
-        <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 m-0">Recent Sales Breakdown</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Showing latest 15 sales • View complete history in Profit Engine</p>
-          </div>
-          <Link href="/profit" className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 flex items-center gap-1 self-start sm:self-auto">
-            Full Profit Ledger →
+      {/* Recent Sales Activity Feed */}
+      <Card
+        title="Recent Sales Breakdown"
+        subtitle="Latest 15 sold vehicles · View full history in Profit Engine"
+        padding="none"
+        headerAction={
+          <Link
+            href="/profit"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--erp-accent)] hover:underline whitespace-nowrap"
+          >
+            Full Profit Ledger
+            <ArrowUpRight size={13} />
           </Link>
-        </div>
-
-        <div className="w-full">
-          {/* Mobile Card Layout */}
-          <div className="flex flex-col gap-4 p-4 md:hidden bg-slate-50/30 dark:bg-slate-900/40">
-            {recentSoldVehicles.map(car => {
-              const totalExp = car.expenses.reduce((sum, e) => sum + Number(e.amount), 0);
-              const cost = Number(car.purchasePrice) + totalExp;
-              const hasPartner = car.partnerships && car.partnerships.length > 0;
-
-              return (
-                <div key={car.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm flex flex-col gap-3">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <div className="font-bold text-primary flex items-center gap-2">
-                        {car.make} {car.model}{car.year ? ` (${car.year})` : ''} ({car.registration})
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        Sold: {car.saleDate ? new Date(car.saleDate).toLocaleDateString('en-GB') : '-'}
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-sm">
-                      {car.registration || 'UNREG'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-y-3 pt-3 border-t border-slate-100 dark:border-slate-800 mt-1">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block mb-1">Total Cost</span>
-                      <span className="text-slate-700 dark:text-slate-300 font-medium">₹{cost.toLocaleString('en-IN')}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block mb-1">Sale Price</span>
-                      <span className="font-bold text-slate-900 dark:text-slate-100">₹{Number(car.salePrice).toLocaleString('en-IN')}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block mb-1">Gross Profit</span>
-                      <span className="font-bold text-blue-500">₹{Number(car.profit).toLocaleString('en-IN')}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block mb-1">Partner Split</span>
-                      {hasPartner ? (
-                        <div className="flex flex-col gap-1">
-                          {car.partnerships.map(p => (
-                            <div key={p.id} className="text-xs">
-                              <span className="font-bold text-purple-500">{p.partnerAccount.name}</span>
-                              <span className="font-bold text-red-500 ml-1">
-                                -₹{(Number(car.profit) * (Number(p.profitSharePercentage) / 100)).toLocaleString('en-IN')}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-slate-400 dark:text-slate-500 font-medium text-[10px] uppercase tracking-wider block mt-1">No Partner</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-            {recentSoldVehicles.length === 0 && (
-              <div className="py-8 text-center text-slate-500 dark:text-slate-400 font-medium text-sm">
-                No vehicles sold yet.
-              </div>
-            )}
+        }
+      >
+        {recentSoldVehicles.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={Car}
+              title="No vehicles sold yet"
+              description="Once you record a vehicle sale, revenue, cost, profit, and partner splits appear here automatically."
+              compact
+            />
           </div>
-
-          {/* Desktop Table Layout */}
-          <div className="hidden md:block w-full overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
-                  <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">Date Sold</th>
-                  <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Vehicle</th>
-                  <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Total Cost</th>
-                  <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Sale Price</th>
-                  <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Gross Profit</th>
-                  <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Partner Split</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {recentSoldVehicles.map(car => {
-                  const totalExp = car.expenses.reduce((sum, e) => sum + Number(e.amount), 0);
-                  const cost = Number(car.purchasePrice) + totalExp;
-                  const hasPartner = car.partnerships && car.partnerships.length > 0;
-
-                  return (
-                    <tr key={car.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors group">
-                      <td className="py-4 px-6 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                        {car.saleDate ? new Date(car.saleDate).toLocaleDateString('en-GB') : '-'}
-                      </td>
-                      <td className="py-4 px-6">
-                        <div className="font-bold text-primary flex items-center gap-2">
-                          {car.make} {car.model}{car.year ? ` (${car.year})` : ''} ({car.registration})
-                          <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-sm">
-                            {car.registration || 'UNREG'}
-                          </span>
+        ) : (
+          <>
+            {/* Mobile Card Feed */}
+            <div className="md:hidden divide-y divide-[var(--erp-border)]">
+              {recentSoldVehicles.map((car) => {
+                const totalExp = car.expenses.reduce((sum, e) => sum + Number(e.amount), 0);
+                const cost = Number(car.purchasePrice) + totalExp;
+                const pft = Number(car.profit || 0);
+                const hasPartner = car.partnerships && car.partnerships.length > 0;
+                return (
+                  <div key={car.id} className="p-4 flex flex-col gap-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border text-xs font-bold ${
+                            pft >= 0
+                              ? 'bg-[var(--erp-success-soft)] border-[var(--erp-success-border)] text-[var(--erp-success)]'
+                              : 'bg-[var(--erp-danger-soft)] border-[var(--erp-danger-border)] text-[var(--erp-danger)]'
+                          }`}
+                        >
+                          {pft >= 0 ? '↗' : '↙'}
                         </div>
-                      </td>
-                      <td className="py-4 px-6 text-sm text-slate-700 dark:text-slate-300 font-medium text-right whitespace-nowrap">
-                        ₹{cost.toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-4 px-6 text-sm font-bold text-slate-900 dark:text-slate-100 text-right whitespace-nowrap">
-                        ₹{Number(car.salePrice).toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-4 px-6 text-sm font-bold text-blue-500 text-right whitespace-nowrap">
-                        ₹{Number(car.profit).toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-4 px-6 text-sm">
-                        {hasPartner ? (
-                          <div className="flex flex-col gap-1">
-                            {car.partnerships.map(p => (
-                              <div key={p.id} className="text-xs">
-                                <span className="font-bold text-purple-500">{p.partnerAccount.name}</span>
-                                <span className="text-slate-500 dark:text-slate-400 ml-1">({Number(p.profitSharePercentage)}%):</span>
-                                <span className="font-bold text-red-500 ml-1">
-                                  -₹{(Number(car.profit) * (Number(p.profitSharePercentage) / 100)).toLocaleString('en-IN')}
-                                </span>
-                              </div>
-                            ))}
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold text-[var(--erp-text-primary)] truncate">
+                            {car.make} {car.model}
+                            {car.year ? ` (${car.year})` : ''}
                           </div>
-                        ) : (
-                          <span className="text-slate-400 dark:text-slate-500 font-medium text-[10px] uppercase tracking-wider">No Partner</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-                {recentSoldVehicles.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500 dark:text-slate-400 font-medium text-sm">
-                      No vehicles sold yet. Start selling to see profits!
-                    </td>
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            <span className="num text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-secondary)]">
+                              {car.registration || 'UNREG'}
+                            </span>
+                            <span className="num text-[11px] text-[var(--erp-text-muted)]">
+                              {car.saleDate ? new Date(car.saleDate).toLocaleDateString('en-GB') : '-'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className={`num text-sm font-bold ${pft >= 0 ? 'text-[var(--erp-success)]' : 'text-[var(--erp-danger)]'}`}>
+                          {pft >= 0 ? '+' : '-'}₹{Math.abs(pft).toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[10px] text-[var(--erp-text-muted)]">Profit</div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--erp-border)] text-xs">
+                      <div>
+                        <span className="text-[var(--erp-text-muted)] block text-[10px] uppercase font-semibold">Cost</span>
+                        <span className="num font-medium text-[var(--erp-text-secondary)]">₹{cost.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[var(--erp-text-muted)] block text-[10px] uppercase font-semibold">Sale Price</span>
+                        <span className="num font-semibold text-[var(--erp-text-primary)]">₹{Number(car.salePrice || 0).toLocaleString('en-IN')}</span>
+                      </div>
+                    </div>
+
+                    {hasPartner && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {car.partnerships.map((p) => (
+                          <span
+                            key={p.id}
+                            className="num inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--erp-accent-soft)] text-[var(--erp-accent)] border border-[var(--erp-accent-border)]"
+                          >
+                            {p.partnerAccount.name} ({Number(p.profitSharePercentage)}%): -₹
+                            {(pft * (Number(p.profitSharePercentage) / 100)).toLocaleString('en-IN')}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[var(--erp-surface-subtle)]/70 border-b border-[var(--erp-border)]">
+                    <th className="py-3 px-5 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider whitespace-nowrap">Date Sold</th>
+                    <th className="py-3 px-5 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider">Vehicle</th>
+                    <th className="py-3 px-5 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider text-right whitespace-nowrap">Total Cost</th>
+                    <th className="py-3 px-5 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider text-right whitespace-nowrap">Sale Price</th>
+                    <th className="py-3 px-5 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider text-right whitespace-nowrap">Gross Profit</th>
+                    <th className="py-3 px-5 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider">Partner Split</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+                </thead>
+                <tbody className="divide-y divide-[var(--erp-border)]">
+                  {recentSoldVehicles.map((car) => {
+                    const totalExp = car.expenses.reduce((sum, e) => sum + Number(e.amount), 0);
+                    const cost = Number(car.purchasePrice) + totalExp;
+                    const pft = Number(car.profit || 0);
+                    const hasPartner = car.partnerships && car.partnerships.length > 0;
+                    return (
+                      <tr key={car.id} className="hover:bg-[var(--erp-surface-subtle)]/50 transition-colors">
+                        <td className="py-3.5 px-5 num text-xs font-medium text-[var(--erp-text-muted)] whitespace-nowrap">
+                          {car.saleDate ? new Date(car.saleDate).toLocaleDateString('en-GB') : '-'}
+                        </td>
+                        <td className="py-3.5 px-5">
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className={`w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                                pft >= 0
+                                  ? 'bg-[var(--erp-success-soft)] text-[var(--erp-success)]'
+                                  : 'bg-[var(--erp-danger-soft)] text-[var(--erp-danger)]'
+                              }`}
+                            >
+                              {pft >= 0 ? '↗' : '↙'}
+                            </span>
+                            <span className="text-[13px] font-semibold text-[var(--erp-text-primary)] whitespace-nowrap">
+                              {car.make} {car.model}
+                              {car.year ? ` (${car.year})` : ''}
+                            </span>
+                            <span className="num text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--erp-surface-subtle)] text-[var(--erp-text-secondary)] border border-[var(--erp-border)]">
+                              {car.registration || 'UNREG'}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-5 num text-[13px] text-[var(--erp-text-secondary)] text-right whitespace-nowrap">
+                          ₹{cost.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3.5 px-5 num text-[13px] font-semibold text-[var(--erp-text-primary)] text-right whitespace-nowrap">
+                          ₹{Number(car.salePrice || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className={`py-3.5 px-5 num text-[13px] font-bold text-right whitespace-nowrap ${pft >= 0 ? 'text-[var(--erp-success)]' : 'text-[var(--erp-danger)]'}`}>
+                          {pft >= 0 ? '+' : '-'}₹{Math.abs(pft).toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3.5 px-5 text-xs">
+                          {hasPartner ? (
+                            <div className="flex flex-col gap-0.5">
+                              {car.partnerships.map((p) => (
+                                <div key={p.id} className="num whitespace-nowrap">
+                                  <span className="font-semibold text-[var(--erp-accent)]">
+                                    {p.partnerAccount.name}
+                                  </span>
+                                  <span className="text-[var(--erp-text-muted)] ml-1">
+                                    ({Number(p.profitSharePercentage)}%)
+                                  </span>
+                                  <span className="font-semibold text-[var(--erp-danger)] ml-1.5">
+                                    -₹{(pft * (Number(p.profitSharePercentage) / 100)).toLocaleString('en-IN')}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-[var(--erp-text-muted)] text-[11px]">No partner</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </Card>
     </div>
   );
 }

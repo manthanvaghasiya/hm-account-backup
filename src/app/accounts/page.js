@@ -13,7 +13,7 @@ import EditProfitShareModal from './EditProfitShareModal';
 import EditAccountPhoneModal from './EditAccountPhoneModal';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 import CustomerAccountsSection from './CustomerAccountsSection';
-import ThemeToggle from '@/components/ThemeToggle';
+import { PageHeader, Card } from '@/components/ui';
 
 export default async function AccountsPage() {
   const session = await getSession();
@@ -72,37 +72,104 @@ export default async function AccountsPage() {
   // Only show Uchak accounts that have a non-zero balance
   const uchakAccounts = accounts?.filter(a => a.type === 'UCHAK' && Number(a.balance) !== 0) || [];
 
+  // Real Liquidity / Balance Composition (strictly from live account balances)
+  const totalCashLiquid = cashAccounts.reduce((s, a) => s + Math.max(0, Number(a.currentBalance || 0)), 0);
+  const totalBankLiquid = bankAccounts.reduce((s, a) => s + Math.max(0, Number(a.currentBalance || 0)), 0);
+  const totalAgentBal = agentAccounts.reduce((s, a) => s + Math.abs(Number(a.currentBalance || 0)), 0);
+  const totalCustomerBal = customerAccounts.reduce((s, a) => s + Math.abs(Number(a.currentBalance || 0)), 0);
+  const compositionTotal = totalCashLiquid + totalBankLiquid + totalAgentBal + totalCustomerBal;
+  const pct = (v) => (compositionTotal > 0 ? (v / compositionTotal) * 100 : 0);
+
   return (
-    <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 pt-1 md:p-8 flex flex-col gap-4 md:gap-8 text-slate-900 dark:text-white pb-32 md:pb-8">
-      {/* Top Header Bar */}
-      <div className="flex flex-col md:flex-row md:justify-between items-start md:items-end gap-3 md:gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 md:pb-5 mb-1 md:mb-8 sticky top-0 bg-slate-50/95 dark:bg-[#0b0f19]/95 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-3 px-3 sm:-mx-4 sm:px-4 md:mx-0 md:px-0 transition-colors">
-        <div className="flex items-center justify-between w-full md:w-auto">
-          <div>
-            <div className="flex items-center gap-2.5 sm:gap-3 mb-1">
-              <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shadow-sm shrink-0">
-                <Landmark size={18} className="md:w-5 md:h-5" />
+    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-5 sm:gap-6 text-[var(--erp-text-primary)] pb-24 lg:pb-10">
+      {/* Executive Header */}
+      <PageHeader
+        title="Master Capital & Accounts"
+        subtitle="Manage Cash Drawers, Banks, Loan Agents, Customers, and Market Place ledgers."
+        icon={Landmark}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <AgentPaymentModal
+              agentAccounts={[...agentAccounts, ...ughraniAccounts, ...uchakAccounts, ...staffAccounts]}
+              ledgerAccounts={[...cashAccounts, ...bankAccounts]}
+              vehicles={vehicles}
+            />
+            <UpadModals
+              upadAccounts={[...staffAccounts, ...ughraniAccounts, ...uchakAccounts, ...agentAccounts]}
+              ledgerAccounts={[...cashAccounts, ...bankAccounts]}
+            />
+            <AddAccountModal />
+          </div>
+        }
+      />
+
+      {/* Liquidity Composition Bar (Real live balances) */}
+      <Card
+        title="Capital & Liquidity Composition"
+        subtitle="Live split across Cash, Bank, Loan Agents, and Customer Receivables"
+        headerAction={
+          <span className="num text-xs sm:text-sm font-bold text-[var(--erp-text-primary)]">
+            Liquid: ₹{(totalCashLiquid + totalBankLiquid).toLocaleString('en-IN')}
+          </span>
+        }
+      >
+        <div className="flex flex-col gap-3.5">
+          <div className="h-3 w-full rounded-full overflow-hidden flex bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)]">
+            {totalCashLiquid > 0 && (
+              <div
+                className="h-full bg-[#059669] dark:bg-[#34d399] transition-all duration-500"
+                style={{ width: `${pct(totalCashLiquid)}%` }}
+                title={`Cash: ₹${totalCashLiquid.toLocaleString('en-IN')}`}
+              />
+            )}
+            {totalBankLiquid > 0 && (
+              <div
+                className="h-full bg-[#0284c7] dark:bg-[#38bdf8] transition-all duration-500"
+                style={{ width: `${pct(totalBankLiquid)}%` }}
+                title={`Bank: ₹${totalBankLiquid.toLocaleString('en-IN')}`}
+              />
+            )}
+            {totalAgentBal > 0 && (
+              <div
+                className="h-full bg-[#6d4fc4] dark:bg-[#9d8bf0] transition-all duration-500"
+                style={{ width: `${pct(totalAgentBal)}%` }}
+                title={`Agents/Loans: ₹${totalAgentBal.toLocaleString('en-IN')}`}
+              />
+            )}
+            {totalCustomerBal > 0 && (
+              <div
+                className="h-full bg-[#d97706] dark:bg-[#fbbf24] transition-all duration-500"
+                style={{ width: `${pct(totalCustomerBal)}%` }}
+                title={`Customers: ₹${totalCustomerBal.toLocaleString('en-IN')}`}
+              />
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            {[
+              { label: 'Cash Drawers', val: totalCashLiquid, dot: 'bg-[#059669] dark:bg-[#34d399]' },
+              { label: 'Bank Accounts', val: totalBankLiquid, dot: 'bg-[#0284c7] dark:bg-[#38bdf8]' },
+              { label: 'Loan Agents', val: totalAgentBal, dot: 'bg-[#6d4fc4] dark:bg-[#9d8bf0]' },
+              { label: 'Customer Bal.', val: totalCustomerBal, dot: 'bg-[#d97706] dark:bg-[#fbbf24]' },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)]"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                  <span className="text-[var(--erp-text-secondary)] font-medium truncate">
+                    {item.label}
+                  </span>
+                </span>
+                <span className="num font-bold text-[var(--erp-text-primary)] shrink-0">
+                  ₹{item.val.toLocaleString('en-IN')}
+                </span>
               </div>
-              <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white m-0">Master Capital Dashboard</h1>
-            </div>
-            <p className="text-[11px] sm:text-xs md:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium ml-0 md:ml-13 mt-1 md:mt-0">Manage Banks, Cash Drawers, Loan Agents, and Market Place.</p>
-          </div>
-          <div className="md:hidden shrink-0">
-            <ThemeToggle compact={true} />
+            ))}
           </div>
         </div>
-        <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 md:overflow-visible shrink-0 no-scrollbar">
-          <AgentPaymentModal
-            agentAccounts={[...agentAccounts, ...ughraniAccounts, ...uchakAccounts, ...staffAccounts]}
-            ledgerAccounts={[...cashAccounts, ...bankAccounts]}
-            vehicles={vehicles}
-          />
-          <UpadModals
-            upadAccounts={[...staffAccounts, ...ughraniAccounts, ...uchakAccounts, ...agentAccounts]}
-            ledgerAccounts={[...cashAccounts, ...bankAccounts]}
-          />
-          <AddAccountModal />
-        </div>
-      </div>
+      </Card>
 
       <div className="flex flex-col gap-6 md:gap-8">
 
@@ -437,7 +504,7 @@ function CompactAccountCard({ account, accentColor = 'emerald', balanceLogic, se
           )}
         </div>
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <span className={`text-sm sm:text-lg font-black tracking-tight ${color}`}>
+          <span className={`num text-sm sm:text-lg font-bold tracking-tight ${color}`}>
             {account.currentBalance < 0 ? '-' : ''}₹{Math.abs(account.currentBalance).toLocaleString('en-IN')}
           </span>
           <DeleteAccountButton accountId={account.id} accountName={account.name} />

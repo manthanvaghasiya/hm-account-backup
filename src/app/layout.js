@@ -1,16 +1,19 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Sidebar from "@/components/Sidebar";
+import TopBar from "@/components/TopBar";
 import { getSession } from "@/lib/session";
 import ToastProvider from "@/components/ToastProvider";
 import NetworkStatusBanner from "@/components/NetworkStatusBanner";
 import { cookies } from "next/headers";
 import { getEffectiveGlobalMonth } from "@/lib/monthHelper";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
   preload: false,
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
@@ -21,8 +24,8 @@ const geistMono = Geist_Mono({
 
 export const viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f8fafc' },
-    { media: '(prefers-color-scheme: dark)', color: '#080c15' },
+    { media: '(prefers-color-scheme: light)', color: '#f6f7f9' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b0f17' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -65,7 +68,7 @@ export default async function RootLayout({ children }) {
   return (
     <html 
       lang="en" 
-      className={`${geistSans.variable} ${geistMono.variable} h-full bg-slate-50 ${theme === 'dark' ? 'dark' : ''}`}
+      className={`${plusJakarta.variable} ${geistMono.variable} h-full bg-[#f6f7f9] ${theme === 'dark' ? 'dark' : ''}`}
       data-theme={theme}
       suppressHydrationWarning
     >
@@ -86,7 +89,7 @@ export default async function RootLayout({ children }) {
                   }
                   var meta = document.querySelector('meta[name="theme-color"]');
                   if (meta) {
-                    meta.setAttribute('content', isDark ? '#080c15' : '#f8fafc');
+                    meta.setAttribute('content', isDark ? '#0b0f17' : '#f6f7f9');
                   }
                 } catch(e) {}
               })();
@@ -94,15 +97,18 @@ export default async function RootLayout({ children }) {
           }}
         />
       </head>
-      <body className="flex flex-col md:flex-row h-[100dvh] md:h-screen w-full overflow-hidden text-slate-900 dark:text-slate-100 m-0 relative bg-slate-50 dark:bg-slate-950 transition-colors duration-200">
+      <body className="flex flex-col lg:flex-row h-[100dvh] lg:h-screen w-full overflow-hidden text-[var(--erp-text-primary)] m-0 relative bg-[var(--erp-canvas)] transition-colors duration-200">
         <ToastProvider />
         <NetworkStatusBanner />
         <Sidebar session={session} initialMonth={initialMonth} initialCollapsed={initialSidebarCollapsed} />
         <div 
-          className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 md:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 5.5rem)' }}
+          className="flex-1 min-w-0 flex flex-col overflow-y-auto overflow-x-hidden bg-[var(--erp-canvas)] lg:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 5.25rem)' }}
         >
-          {children}
+          <TopBar session={session} initialMonth={initialMonth} />
+          <div className="flex-1 min-w-0">
+            {children}
+          </div>
         </div>
       </body>
     </html>

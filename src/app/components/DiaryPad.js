@@ -2,69 +2,75 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { saveDiaryNote } from '@/actions/diary';
-import { PenLine, Save, Loader2, Check } from 'lucide-react';
+import { PenLine, Loader2, Check } from 'lucide-react';
 
 export default function DiaryPad({ initialNote = '' }) {
   const [note, setNote] = useState(initialNote);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState('idle'); // idle, saving, saved
+  const [saveStatus, setSaveStatus] = useState('idle'); // idle | typing | saving | saved
   const saveTimeoutRef = useRef(null);
+  const isFirstRender = useRef(true);
 
-  // Auto-save when user stops typing
   useEffect(() => {
-    if (note === initialNote && saveStatus === 'idle') return;
-
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
     }
+    if (note === initialNote) return;
 
-    saveTimeoutRef.current = setTimeout(() => {
-      handleSave(note);
-    }, 1500); // Save 1.5s after user stops typing
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    saveTimeoutRef.current = setTimeout(async () => {
+      setSaveStatus('saving');
+      const result = await saveDiaryNote(note);
+      if (result?.success) {
+        setSaveStatus('saved');
+        setTimeout(() => setSaveStatus('idle'), 2800);
+      } else {
+        setSaveStatus('idle');
+      }
+    }, 1500);
 
     return () => clearTimeout(saveTimeoutRef.current);
-  }, [note]);
-
-  const handleSave = async (contentToSave) => {
-    setIsSaving(true);
-    setSaveStatus('saving');
-    
-    const result = await saveDiaryNote(contentToSave);
-    
-    setIsSaving(false);
-    if (result.success) {
-      setSaveStatus('saved');
-      setTimeout(() => setSaveStatus('idle'), 3000);
-    }
-  };
+  }, [note, initialNote]);
 
   return (
-    <div className="bg-amber-50/50 border border-amber-200 rounded-2xl overflow-hidden shadow-sm flex flex-col mb-4 md:mb-6">
-      <div className="bg-amber-100/50 px-4 py-3 border-b border-amber-200 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-amber-800">
-          <PenLine size={18} />
-          <h3 className="font-bold text-sm md:text-base">Daily Rough Diary</h3>
+    <div className="rounded-2xl surface-card overflow-hidden flex flex-col">
+      <div className="px-4 py-3 border-b border-[var(--erp-border)] bg-[var(--erp-surface-subtle)]/60 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[var(--erp-text-primary)]">
+          <div className="w-7 h-7 rounded-lg bg-[var(--erp-warning-soft)] border border-[var(--erp-warning-border)] text-[var(--erp-warning)] flex items-center justify-center">
+            <PenLine size={14} />
+          </div>
+          <h3 className="font-semibold text-[13.5px] m-0">Daily Rough Notes</h3>
         </div>
-        <div className="flex items-center gap-2 text-xs font-semibold text-amber-700">
+
+        <div className="text-[11px] font-medium text-[var(--erp-text-muted)]">
           {saveStatus === 'saving' && (
-            <span className="flex items-center gap-1"><Loader2 size={12} className="animate-spin" /> Saving...</span>
+            <span className="inline-flex items-center gap-1 text-[var(--erp-accent)]">
+              <Loader2 size={12} className="animate-spin" /> Saving...
+            </span>
           )}
           {saveStatus === 'saved' && (
-            <span className="flex items-center gap-1 text-emerald-600"><Check size={14} /> Saved</span>
+            <span className="inline-flex items-center gap-1 text-[var(--erp-success)]">
+              <Check size={13} /> Saved
+            </span>
           )}
-          {saveStatus === 'idle' && (
-            <span className="opacity-70 text-[10px] md:text-xs">Auto-saves as you type</span>
+          {saveStatus === 'typing' && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+              Unsaved changes
+            </span>
           )}
+          {saveStatus === 'idle' && <span>Auto-saves</span>}
         </div>
       </div>
+
       <textarea
         value={note}
         onChange={(e) => {
           setNote(e.target.value);
           setSaveStatus('typing');
         }}
-        placeholder="Jot down rough expenses here during the day (e.g. 'Tea 50', 'Petrol 200'). You can clear this once you officially add the payments below!"
-        className="w-full bg-transparent p-4 min-h-[120px] md:min-h-[150px] text-sm md:text-base text-slate-800 placeholder:text-slate-400 focus:outline-none resize-y"
+        placeholder="Jot down rough expenses during the day (e.g. 'Tea 50', 'Petrol 200'). Clear once entered as official payments."
+        className="w-full bg-transparent p-4 min-h-[110px] sm:min-h-[130px] text-[13.5px] text-[var(--erp-text-primary)] placeholder:text-[var(--erp-text-muted)] focus:outline-none resize-y leading-relaxed !border-0"
         style={{ scrollbarWidth: 'thin' }}
       />
     </div>

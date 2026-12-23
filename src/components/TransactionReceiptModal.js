@@ -310,34 +310,35 @@ export default function TransactionReceiptModal({
     <div className="fixed inset-0 z-[100002] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="absolute inset-0" onClick={onClose} />
       
-      <div className="bg-white rounded-t-3xl md:rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:zoom-in-95 duration-200 max-h-[92vh]">
+      <div className="bg-[var(--erp-surface)] rounded-t-3xl md:rounded-2xl shadow-2xl border border-[var(--erp-border)] w-full max-w-lg overflow-hidden flex flex-col relative z-10 fade-in-up max-h-[92dvh]">
         {/* Mobile Drag Indicator */}
-        <div className="md:hidden flex justify-center pt-3 pb-1 bg-slate-50 shrink-0">
-          <div className="w-12 h-1.5 bg-slate-300 rounded-full" />
+        <div className="md:hidden flex justify-center pt-2.5 pb-1 bg-[#0b0f17] shrink-0">
+          <div className="w-10 h-1 bg-white/25 rounded-full" />
         </div>
 
-        {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/90 backdrop-blur flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-xs ${
+        {/* Branded Obsidian Receipt Header */}
+        <div className="px-5 py-4 border-b border-white/[0.08] bg-[#0b0f17] text-white flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
               isLoanBooking 
-                ? 'bg-amber-100 text-amber-800' 
-                : (isIncoming ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700')
+                ? 'bg-amber-500/15 border-amber-400/30 text-amber-300' 
+                : (isIncoming ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-[#8b75d7]/20 border-[#9d8bf0]/35 text-[#c4b5fd]')
             }`}>
               {isLoanBooking ? <CarFront size={18} /> : <Receipt size={18} />}
             </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 m-0 leading-tight">
-                {isLoanBooking ? 'Loan File Voucher' : 'SMS / WhatsApp Receipt'}
+            <div className="min-w-0">
+              <h3 className="text-[15px] font-semibold text-white m-0 leading-tight truncate">
+                {isLoanBooking ? 'Loan File Voucher' : 'Digital Payment Receipt'}
               </h3>
-              <p className="text-[11px] font-medium text-slate-500 m-0">
-                {isLoanBooking ? 'Hariram Motors DSA Confirmation Voucher' : 'Hariram Motors Confirmation Voucher'}
+              <p className="text-[11px] font-medium text-slate-400 m-0 truncate">
+                Hariram Motors · {formattedDate} · <span className="num text-slate-200 font-semibold">₹{formattedAmount}</span>
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 rounded-lg transition-colors border-none bg-transparent cursor-pointer"
+            aria-label="Close receipt"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors border-none bg-transparent cursor-pointer shrink-0"
           >
             <X size={18} />
           </button>

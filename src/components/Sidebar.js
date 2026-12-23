@@ -7,8 +7,8 @@ import Image from 'next/image';
 import { logout } from '@/actions/auth';
 import GlobalMonthSelector from './GlobalMonthSelector';
 import ThemeToggle from './ThemeToggle';
-import GlobalQuickSearch from './GlobalQuickSearch';
 import {
+  Search,
   LayoutDashboard,
   Car,
   Receipt,
@@ -43,30 +43,36 @@ function isRouteActive(pathname, itemPath) {
 
 const NAV_GROUPS = [
   {
-    id: 'operations',
-    label: 'Operations',
+    id: 'overview',
+    label: 'Overview',
     items: [
-      { name: 'Daily Expenses', shortName: 'Daily', path: '/expenses', Icon: Receipt },
-      { name: 'Vehicle Khata', shortName: 'Vehicle', path: '/inventory', Icon: Car, role: 'ADMIN' },
-      { name: 'Agreements Hub', shortName: 'Docs', path: '/agreements', Icon: FileCheck2, role: 'ADMIN' },
+      { name: 'Profit Dashboard', shortName: 'Home', path: '/profit', Icon: LayoutDashboard, role: 'ADMIN' },
+    ],
+  },
+  {
+    id: 'deals',
+    label: 'Showroom Deals',
+    items: [
+      { name: 'Vehicle Khata', shortName: 'Inventory', path: '/inventory', Icon: Car, role: 'ADMIN' },
+      { name: 'Daily Expenses', shortName: 'Expenses', path: '/expenses', Icon: Receipt },
+      { name: 'Agreements Hub', shortName: 'Agreements', path: '/agreements', Icon: FileCheck2, role: 'ADMIN' },
     ],
   },
   {
     id: 'finance',
-    label: 'Finance & Ledgers',
+    label: 'Money & Ledgers',
     items: [
       { name: 'Ledger History', shortName: 'Ledger', path: '/history', Icon: BookOpen, role: 'ADMIN' },
       { name: 'Ledger', shortName: 'Ledger', path: '/staff-ledger', Icon: BookOpen, role: 'STAFF' },
-      { name: 'Master Capital', shortName: 'Master', path: '/accounts', Icon: Landmark, role: 'ADMIN' },
-      { name: 'Profit Dashboard', shortName: 'Profit', path: '/profit', Icon: LayoutDashboard, role: 'ADMIN' },
+      { name: 'Master Capital', shortName: 'Capital', path: '/accounts', Icon: Landmark, role: 'ADMIN' },
     ],
   },
   {
     id: 'system',
-    label: 'System & Admin',
+    label: 'System',
     items: [
       { name: 'Users & Staff', shortName: 'Users', path: '/users', Icon: ShieldCheck, role: 'ADMIN' },
-      { name: 'Export & Data', title: 'Export & Inspect Data', shortName: 'Export', path: '/export', Icon: Download, role: 'ADMIN' },
+      { name: 'Export & Reports', title: 'Export & Inspect Data', shortName: 'Export', path: '/export', Icon: Download, role: 'ADMIN' },
       { name: 'System Health', title: 'System & Cloud Health', shortName: 'Health', path: '/health', Icon: Activity, role: 'ADMIN' },
     ],
   },
@@ -171,10 +177,28 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
 
   const handleMonthChange = useCallback((newDate) => {
     setGlobalMonth(newDate);
+    const now = new Date();
     const year = newDate.getFullYear();
     const month = String(newDate.getMonth()).padStart(2, '0');
-    setBrowserCookie('global_month_session', '1');
-    setBrowserCookie('global_month', `${year}-${month}`, 86400);
+    if (year === now.getFullYear() && newDate.getMonth() === now.getMonth()) {
+      setBrowserCookie('global_month', `${year}-${month}`, 86400);
+      clearBrowserCookie('global_month_session');
+    } else {
+      setBrowserCookie('global_month_session', '1');
+      setBrowserCookie('global_month', `${year}-${month}`, 86400);
+    }
+    window.dispatchEvent(new CustomEvent('global-month-change', { detail: { date: newDate } }));
+  }, []);
+
+  useEffect(() => {
+    const onMonthSync = (e) => {
+      const next = e?.detail?.date;
+      if (next instanceof Date && !Number.isNaN(next.getTime())) {
+        setGlobalMonth(next);
+      }
+    };
+    window.addEventListener('global-month-change', onMonthSync);
+    return () => window.removeEventListener('global-month-change', onMonthSync);
   }, []);
 
   useEffect(() => {
@@ -220,11 +244,12 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
   const mobilePrimaryItems = useMemo(() => {
     if (role === 'STAFF') {
       return [
-        { name: 'Daily', path: '/expenses', Icon: Receipt },
-        { name: 'Ledger', path: '/staff-ledger', Icon: BookOpen },
+        { name: 'Expenses', shortName: 'Expenses', path: '/expenses', Icon: Receipt },
+        { name: 'Ledger', shortName: 'Ledger', path: '/staff-ledger', Icon: BookOpen },
       ];
     }
-    const adminPrimaryOrder = ['/expenses', '/inventory', '/history', '/accounts'];
+    // Max 5 bottom-nav slots: Home, Inventory, Expenses, Agreements, More
+    const adminPrimaryOrder = ['/profit', '/inventory', '/expenses', '/agreements'];
     return adminPrimaryOrder
       .map((path) => flatAllowedItems.find((item) => item.path === path))
       .filter(Boolean);
@@ -255,12 +280,12 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
   return (
     <>
       {/* =====================================================================
-          MOBILE BOTTOM NAVIGATION DOCK (Frosted Glass + Safe Area)
+          MOBILE & TABLET BOTTOM NAVIGATION BAR (<1024px, max 5 thumb-friendly items)
       ====================================================================== */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 w-full pointer-events-auto bg-white/92 dark:bg-[#090C15]/92 backdrop-blur-2xl border-t border-slate-200/80 dark:border-white/[0.08] shadow-[0_-8px_32px_rgba(15,23,42,0.08)] dark:shadow-[0_-10px_36px_rgba(0,0,0,0.6)] transition-colors">
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 w-full pointer-events-auto bg-[var(--erp-surface)]/92 backdrop-blur-2xl border-t border-[var(--erp-border)] shadow-[0_-6px_24px_rgba(15,23,42,0.06)] dark:shadow-[0_-10px_32px_rgba(0,0,0,0.5)] transition-colors">
         <nav
-          className="w-full flex justify-around items-center px-1.5"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }}
+          aria-label="Mobile Navigation"
+          className="w-full flex justify-around items-center px-1 pt-1 pb-safe"
         >
           {mobilePrimaryItems.map((item) => {
             const Icon = item.Icon;
@@ -270,25 +295,25 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
                 key={item.path}
                 href={item.path}
                 onClick={() => setIsMobileSheetOpen(false)}
-                className="flex flex-col items-center justify-center flex-1 pt-2 pb-1 relative group cursor-pointer gap-0.5"
+                className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5"
               >
                 {active && (
-                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[3px] rounded-b-full bg-gradient-to-r from-[#8B75D7] to-[#6366F1] shadow-[0_2px_10px_rgba(139,117,215,0.65)]" />
+                  <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-b-full bg-[var(--erp-accent)]" />
                 )}
                 <div
-                  className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 ${
+                  className={`transition-all duration-150 flex items-center justify-center rounded-xl px-2.5 py-1 ${
                     active
-                      ? 'bg-[#8B75D7]/12 dark:bg-[#8B75D7]/20 text-[#6F55C9] dark:text-[#C4B5FD]'
-                      : 'text-slate-500 dark:text-slate-400 group-active:scale-95'
+                      ? 'bg-[var(--erp-accent-soft)] text-[var(--erp-accent)]'
+                      : 'text-[var(--erp-text-muted)] group-active:scale-95'
                   }`}
                 >
-                  <Icon size={19} strokeWidth={active ? 2.3 : 2} />
+                  <Icon size={19} strokeWidth={active ? 2.25 : 1.9} />
                 </div>
                 <span
-                  className={`text-[9.5px] tracking-[0.06em] uppercase transition-colors duration-200 ${
+                  className={`text-[10px] tracking-[0.01em] truncate max-w-full px-0.5 transition-colors duration-150 ${
                     active
-                      ? 'text-[#6F55C9] dark:text-[#C4B5FD] font-extrabold'
-                      : 'text-slate-500 dark:text-slate-400 font-bold'
+                      ? 'text-[var(--erp-accent)] font-semibold'
+                      : 'text-[var(--erp-text-muted)] font-medium'
                   }`}
                 >
                   {item.shortName || item.name}
@@ -297,61 +322,55 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
             );
           })}
 
-          {role !== 'STAFF' && <GlobalQuickSearch mobileCompact={true} />}
-
           {role === 'STAFF' ? (
             <button
               type="button"
               onClick={() => setIsMobileSheetOpen((prev) => !prev)}
-              className="flex flex-col items-center justify-center flex-1 pt-2 pb-1 relative group cursor-pointer gap-0.5"
+              className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5"
             >
               {isMobileSheetOpen && (
-                <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[3px] rounded-b-full bg-gradient-to-r from-[#8B75D7] to-[#6366F1]" />
+                <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-b-full bg-[var(--erp-accent)]" />
               )}
               <div
-                className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 ${
-                  isMobileSheetOpen
-                    ? 'bg-[#8B75D7]/12 dark:bg-[#8B75D7]/20'
-                    : 'group-active:scale-95'
+                className={`transition-all duration-150 flex items-center justify-center rounded-xl px-2.5 py-1 ${
+                  isMobileSheetOpen ? 'bg-[var(--erp-accent-soft)]' : 'group-active:scale-95'
                 }`}
               >
-                <div className="w-[20px] h-[20px] rounded-full bg-gradient-to-br from-[#8B75D7] to-[#6366F1] flex items-center justify-center text-[10px] font-bold text-white shadow-xs">
+                <div className="w-[20px] h-[20px] rounded-full bg-[var(--erp-accent)] flex items-center justify-center text-[10px] font-bold text-white dark:text-[#0b0f17]">
                   {userInitial}
                 </div>
               </div>
               <span
-                className={`text-[9.5px] tracking-[0.06em] uppercase ${
-                  isMobileSheetOpen
-                    ? 'text-[#6F55C9] dark:text-[#C4B5FD] font-extrabold'
-                    : 'text-slate-500 dark:text-slate-400 font-bold'
+                className={`text-[10px] tracking-[0.01em] ${
+                  isMobileSheetOpen ? 'text-[var(--erp-accent)] font-semibold' : 'text-[var(--erp-text-muted)] font-medium'
                 }`}
               >
-                Profile
+                More
               </span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setIsMobileSheetOpen((prev) => !prev)}
-              className="flex flex-col items-center justify-center flex-1 pt-2 pb-1 relative group cursor-pointer gap-0.5"
+              className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5"
             >
               {(isMobileSheetOpen || hasSecondaryMobileActive) && (
-                <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[3px] rounded-b-full bg-gradient-to-r from-[#8B75D7] to-[#6366F1] shadow-[0_2px_10px_rgba(139,117,215,0.65)]" />
+                <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-b-full bg-[var(--erp-accent)]" />
               )}
               <div
-                className={`transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 ${
+                className={`transition-all duration-150 flex items-center justify-center rounded-xl px-2.5 py-1 ${
                   isMobileSheetOpen || hasSecondaryMobileActive
-                    ? 'bg-[#8B75D7]/12 dark:bg-[#8B75D7]/20 text-[#6F55C9] dark:text-[#C4B5FD]'
-                    : 'text-slate-500 dark:text-slate-400 group-active:scale-95'
+                    ? 'bg-[var(--erp-accent-soft)] text-[var(--erp-accent)]'
+                    : 'text-[var(--erp-text-muted)] group-active:scale-95'
                 }`}
               >
-                <Menu size={19} strokeWidth={2.1} />
+                <Menu size={19} strokeWidth={2} />
               </div>
               <span
-                className={`text-[9.5px] tracking-[0.06em] uppercase ${
+                className={`text-[10px] tracking-[0.01em] ${
                   isMobileSheetOpen || hasSecondaryMobileActive
-                    ? 'text-[#6F55C9] dark:text-[#C4B5FD] font-extrabold'
-                    : 'text-slate-500 dark:text-slate-400 font-bold'
+                    ? 'text-[var(--erp-accent)] font-semibold'
+                    : 'text-[var(--erp-text-muted)] font-medium'
                 }`}
               >
                 More
@@ -366,7 +385,7 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
       ====================================================================== */}
       {isMobileSheetOpen && (
         <div
-          className="md:hidden fixed inset-0 z-[60] flex flex-col justify-end mobile-sheet-wrapper"
+          className="lg:hidden fixed inset-0 z-[60] flex flex-col justify-end mobile-sheet-wrapper"
           style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 32px)' }}
         >
           <div
@@ -515,14 +534,14 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
       )}
 
       {/* =====================================================================
-          DESKTOP FLOATING OBSIDIAN COMMAND RAIL
+          DESKTOP FLOATING OBSIDIAN COMMAND RAIL (>=1024px)
       ====================================================================== */}
       <aside
         ref={sidebarRef}
         onMouseLeave={handleTooltipLeave}
         aria-label="Primary Navigation"
-        className={`hidden md:flex flex-col relative shrink-0 my-2.5 ml-2.5 h-[calc(100%-1.25rem)] rounded-[22px] bg-gradient-to-b from-[#0E1220] via-[#090C15] to-[#070A12] text-slate-300 border border-white/[0.08] shadow-[0_20px_50px_-15px_rgba(2,6,23,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] z-30 ${
-          isDesktopExpanded ? 'w-[262px]' : 'w-[78px]'
+        className={`hidden lg:flex flex-col relative shrink-0 my-2.5 ml-2.5 h-[calc(100%-1.25rem)] rounded-[20px] bg-gradient-to-b from-[#0E1220] via-[#0A0E18] to-[#080B13] text-slate-300 border border-white/[0.08] shadow-[0_18px_46px_-18px_rgba(2,6,23,0.55),inset_0_1px_0_rgba(255,255,255,0.07)] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] z-30 ${
+          isDesktopExpanded ? 'w-[248px]' : 'w-[74px]'
         }`}
       >
         {/* Ambient Brand Lighting Layer (clipped independently so edge toggle & tooltips stay unclipped) */}
@@ -539,7 +558,7 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
           onClick={toggleDesktopSidebar}
           aria-label={isDesktopExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
           title={isDesktopExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-          className="hidden md:flex items-center justify-center w-6 h-6 rounded-full absolute top-[34px] -right-3 z-40 bg-[#121728] border border-white/[0.16] text-slate-400 hover:text-white hover:border-[#8B75D7]/70 hover:bg-[#192038] hover:shadow-[0_0_14px_rgba(139,117,215,0.45)] shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B75D7]"
+          className="hidden lg:flex items-center justify-center w-6 h-6 rounded-full absolute top-[34px] -right-3 z-40 bg-[#121728] border border-white/[0.16] text-slate-400 hover:text-white hover:border-[#8B75D7]/70 hover:bg-[#192038] hover:shadow-[0_0_14px_rgba(139,117,215,0.45)] shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B75D7]"
         >
           {isDesktopExpanded ? <ChevronLeft size={13} strokeWidth={2.5} /> : <ChevronRight size={13} strokeWidth={2.5} />}
         </button>
@@ -586,14 +605,40 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
         {/* Hairline Gradient Divider */}
         <div className="relative z-10 mx-4 h-px bg-gradient-to-r from-transparent via-white/[0.1] to-transparent mb-2.5 shrink-0" />
 
-        {/* Quick Search Trigger */}
-        <div className={`relative z-10 shrink-0 mb-2.5 ${isDesktopExpanded ? 'px-3.5' : 'px-3'}`}>
-          <GlobalQuickSearch
-            isExpanded={isDesktopExpanded}
-            onTooltipEnter={handleTooltipEnter}
-            onTooltipLeave={handleTooltipLeave}
-          />
-        </div>
+        {/* Quick Search Trigger (opens single global palette mounted in TopBar) */}
+        {role !== 'STAFF' && (
+          <div className={`relative z-10 shrink-0 mb-2.5 ${isDesktopExpanded ? 'px-3.5' : 'px-3'}`}>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('open-quick-search'))}
+              onMouseEnter={(e) => !isDesktopExpanded && handleTooltipEnter(e, 'Quick Search', 'Ctrl+K')}
+              onMouseLeave={handleTooltipLeave}
+              onFocus={(e) => !isDesktopExpanded && handleTooltipEnter(e, 'Quick Search', 'Ctrl+K')}
+              onBlur={handleTooltipLeave}
+              aria-label="Quick Search Vehicles (Ctrl+K)"
+              className={`group w-full flex items-center rounded-xl transition-all duration-200 border border-white/[0.08] bg-white/[0.035] hover:bg-white/[0.07] hover:border-[#9d8bf0]/45 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] cursor-pointer ${
+                isDesktopExpanded ? 'h-9 px-2.5 justify-between gap-2' : 'h-9 px-0 justify-center'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Search
+                  size={14}
+                  className="text-[#a794eb] group-hover:text-[#c4b5fd] shrink-0 transition-transform duration-200"
+                />
+                {isDesktopExpanded && (
+                  <span className="text-[12px] font-medium text-slate-400 group-hover:text-slate-200 whitespace-nowrap truncate transition-colors">
+                    Quick search...
+                  </span>
+                )}
+              </div>
+              {isDesktopExpanded && (
+                <kbd className="text-[9.5px] font-mono font-semibold px-1.5 py-[2px] rounded-md bg-white/[0.06] text-slate-400 border border-white/[0.1] shrink-0 tracking-tight">
+                  Ctrl K
+                </kbd>
+              )}
+            </button>
+          </div>
+        )}
 
         {/* Grouped Navigation Rail */}
         <nav

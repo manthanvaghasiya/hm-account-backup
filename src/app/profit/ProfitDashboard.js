@@ -1,6 +1,15 @@
 import { getMonthlyProfitData, getPendingPayables, getFoundersData } from '@/actions/profit';
 import { getAccountBalances } from '@/actions/accounts';
-import { BarChart3, TrendingDown, ReceiptText, CircleDollarSign, Car, Building2, Landmark, Wallet, TrendingUp, Users } from 'lucide-react';
+import {
+  BarChart3,
+  CircleDollarSign,
+  Building2,
+  Landmark,
+  Wallet,
+  TrendingUp,
+  Users,
+  ArrowRight,
+} from 'lucide-react';
 import PendingPayablesModal from './PendingPayablesModal';
 import ProfitCharts from './ProfitCharts';
 import VehiclesSoldTable from './VehiclesSoldTable';
@@ -8,318 +17,462 @@ import FoundersUpadModal from './FoundersUpadModal';
 import EditPartnersModal from './EditPartnersModal';
 import { cookies } from 'next/headers';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
-import ThemeToggle from '@/components/ThemeToggle';
+import { PageHeader, Card, KpiCard, ProgressMeter, InfoHint } from '@/components/ui';
 
 export default async function ProfitDashboard() {
   const cookieStore = await cookies();
   const { year, month } = getEffectiveGlobalMonth(cookieStore);
+  const monthLabel = new Date(year, month, 1).toLocaleString('en-IN', {
+    month: 'long',
+    year: 'numeric',
+  });
 
   const [result, payablesResult, balancesResult, foundersResult] = await Promise.all([
     getMonthlyProfitData(year, month),
     getPendingPayables(),
     getAccountBalances(),
-    getFoundersData(year, month)
+    getFoundersData(year, month),
   ]);
 
   const data = result.success ? result.data : null;
   const payables = payablesResult.success ? payablesResult.payables : [];
-  const receivables = payablesResult.success ? (payablesResult.receivables || []) : [];
+  const receivables = payablesResult.success ? payablesResult.receivables || [] : [];
   const accounts = payablesResult.success ? payablesResult.accounts : [];
   const foundersList = foundersResult?.success ? foundersResult.founders : [];
-  
-  const firmNetProfit = data ? (data.totalLedgerIncome - data.totalLedgerExpenses) : 0;
 
   let capitalMetrics = { cash: 0, bank: 0, total: 0 };
   let udhariAccounts = [];
   if (balancesResult.accounts) {
-    const cash = balancesResult.accounts.filter(a => a.type === 'CASH').reduce((sum, a) => sum + a.currentBalance, 0);
-    const bank = balancesResult.accounts.filter(a => a.type === 'BANK').reduce((sum, a) => sum + a.currentBalance, 0);
+    const cash = balancesResult.accounts
+      .filter((a) => a.type === 'CASH')
+      .reduce((sum, a) => sum + a.currentBalance, 0);
+    const bank = balancesResult.accounts
+      .filter((a) => a.type === 'BANK')
+      .reduce((sum, a) => sum + a.currentBalance, 0);
     capitalMetrics = { cash, bank, total: cash + bank };
 
     const isCustomerAccount = (a) => a.name.includes('(Customer)');
-    udhariAccounts = balancesResult.accounts.filter(a => 
-      ['UGHRANI', 'FINANCIER', 'DSA_AGENT'].includes(a.type) && 
-      !isCustomerAccount(a) && 
-      Math.abs(a.currentBalance) > 0
+    udhariAccounts = balancesResult.accounts.filter(
+      (a) =>
+        ['UGHRANI', 'FINANCIER', 'DSA_AGENT'].includes(a.type) &&
+        !isCustomerAccount(a) &&
+        Math.abs(a.currentBalance) > 0
     );
   }
 
-  const totalMarketplacePending = udhariAccounts.reduce((sum, a) => sum + Math.abs(a.currentBalance), 0);
+  const totalMarketplacePending = udhariAccounts.reduce(
+    (sum, a) => sum + Math.abs(a.currentBalance),
+    0
+  );
 
   if (!data) return null;
 
+  const totalLedgerNet = (data.totalLedgerIncome || 0) - (data.totalLedgerExpenses || 0);
+  const totalPartnerShare = foundersList.reduce(
+    (sum, f) => sum + Math.floor((data.founderNetProfit || 0) * ((f.profitShare || 0) / 100)),
+    0
+  );
+  const totalFoundersUpad = foundersList.reduce((sum, f) => sum + Number(f.upadTaken || 0), 0);
+  const totalRetained = totalPartnerShare - totalFoundersUpad;
+
+  const bridgeSteps = [
+    {
+      label: 'Gross Car Profit',
+      value: Number(data.totalGrossProfit || 0),
+      sign: '',
+      tone: 'text-[var(--erp-success)] bg-[var(--erp-success-soft)] border-[var(--erp-success-border)]',
+    },
+    {
+      label: 'Office Expenses',
+      value: Number(data.totalOfficeExpenseAmount || 0),
+      sign: '−',
+      tone: 'text-[var(--erp-danger)] bg-[var(--erp-danger-soft)] border-[var(--erp-danger-border)]',
+    },
+    {
+      label: 'Car Repairs',
+      value: Number(data.totalCarExpenseAmount || 0),
+      sign: '−',
+      tone: 'text-[var(--erp-warning)] bg-[var(--erp-warning-soft)] border-[var(--erp-warning-border)]',
+    },
+    {
+      label: 'Net Period Profit',
+      value: Number(totalLedgerNet),
+      sign: '=',
+      tone:
+        totalLedgerNet >= 0
+          ? 'text-[var(--erp-accent)] bg-[var(--erp-accent-soft)] border-[var(--erp-accent-border)]'
+          : 'text-[var(--erp-danger)] bg-[var(--erp-danger-soft)] border-[var(--erp-danger-border)]',
+    },
+    {
+      label: 'Upad Drawn',
+      value: totalFoundersUpad,
+      sign: '−',
+      tone: 'text-[var(--erp-danger)] bg-[var(--erp-surface-subtle)] border-[var(--erp-border)]',
+    },
+    {
+      label: 'Retained Payable',
+      value: totalRetained,
+      sign: '=',
+      tone:
+        totalRetained >= 0
+          ? 'text-[var(--erp-success)] bg-[var(--erp-success-soft)] border-[var(--erp-success-border)]'
+          : 'text-[var(--erp-danger)] bg-[var(--erp-danger-soft)] border-[var(--erp-danger-border)]',
+    },
+  ];
+
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 pt-1 sm:p-8 flex flex-col gap-6 sm:gap-8 text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-transparent min-h-screen font-sans pb-24 md:pb-8">
+    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-5 sm:gap-6">
+      {/* Header */}
+      <PageHeader
+        title="Profit Dashboard"
+        subtitle={`Realized cash-basis profit, capital liquidity & partner splits for ${monthLabel}.`}
+        icon={BarChart3}
+      />
 
-      {/* HEADER SECTION */}
-      <div className="flex justify-between items-center md:items-end gap-3 md:gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 md:pb-5 mb-1 md:mb-6 sticky top-0 bg-slate-50/90 dark:bg-slate-950/95 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-4 px-4 md:mx-0 md:px-0">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-lg flex items-center justify-center border border-indigo-100 dark:border-indigo-900/50 shadow-sm">
-              <BarChart3 size={18} className="md:w-5 md:h-5" />
+      {/* Overall Capital Status */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+        <KpiCard
+          label="Liquid Cash"
+          value={`₹${capitalMetrics.cash.toLocaleString('en-IN')}`}
+          sublabel="Cash in showroom drawers"
+          info="Total live balance across all CASH accounts right now."
+          icon={Landmark}
+          tone="success"
+          href="/accounts"
+        />
+        <KpiCard
+          label="Bank Balance"
+          value={`₹${capitalMetrics.bank.toLocaleString('en-IN')}`}
+          sublabel="Active bank accounts"
+          info="Combined live balance across all linked BANK accounts."
+          icon={Building2}
+          tone="info"
+          href="/accounts"
+        />
+        <div className="rounded-2xl bg-[#0b0f17] text-white p-5 border border-white/[0.08] shadow-sm flex items-center justify-between gap-4 relative overflow-hidden">
+          <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-[#8b75d7]/20 blur-2xl pointer-events-none" />
+          <div className="relative z-10 min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-400">
+              Total Operating Capital
+              <InfoHint text="Combined liquid Cash + Bank funds immediately available to buy cars or pay expenses." />
             </div>
-            <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 m-0">
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600">Profit</span> Dashboard
-            </h1>
+            <div className="num text-[28px] sm:text-[32px] font-bold tracking-[-0.03em] text-white mt-2 truncate">
+              ₹{capitalMetrics.total.toLocaleString('en-IN')}
+            </div>
+            <div className="text-xs text-slate-400 mt-1">Cash + Bank liquidity</div>
           </div>
-          <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium ml-0 md:ml-13 mt-1.5 md:mt-0">Automated financial intelligence and performance metrics.</p>
-        </div>
-        <div className="flex items-center gap-1.5 md:hidden">
-          <ThemeToggle compact={true} />
-        </div>
-      </div>
-
-      {/* OVERALL CAPITAL STATUS */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="py-5 px-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between group hover:shadow-lg transition-all relative overflow-hidden">
-          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-emerald-500"></div>
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Liquid Cash</div>
-            <div className="font-bold text-3xl text-slate-800 dark:text-slate-100 tracking-tight">₹{capitalMetrics.cash.toLocaleString('en-IN')}</div>
-          </div>
-          <div className="w-14 h-14 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Landmark size={24} />
-          </div>
-        </div>
-
-        <div className="py-5 px-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between group hover:shadow-lg transition-all relative overflow-hidden">
-          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-blue-500"></div>
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Bank Balance</div>
-            <div className="font-bold text-3xl text-slate-800 dark:text-slate-100 tracking-tight">₹{capitalMetrics.bank.toLocaleString('en-IN')}</div>
-          </div>
-          <div className="w-14 h-14 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Building2 size={24} />
-          </div>
-        </div>
-
-        <div className="py-5 px-6 bg-gradient-to-br from-slate-900 to-indigo-950 rounded-2xl shadow-xl flex items-center justify-between transform md:scale-105 z-10 relative overflow-hidden ring-1 ring-white/10 dark:ring-indigo-500/20">
-          <div className="absolute right-0 top-0 w-32 h-32 bg-white/5 rounded-bl-full -mr-4 -mt-4 blur-xl"></div>
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-indigo-200 mb-1 relative z-10">Total Operating Capital</div>
-            <div className="font-bold text-4xl text-white tracking-tight relative z-10 drop-shadow-md">₹{capitalMetrics.total.toLocaleString('en-IN')}</div>
-          </div>
-          <div className="w-14 h-14 bg-white/10 text-white rounded-full flex items-center justify-center relative z-10 backdrop-blur-md border border-white/20">
-            <CircleDollarSign size={28} />
+          <div className="w-11 h-11 rounded-xl bg-white/[0.08] border border-white/[0.12] text-[#c4b5fd] flex items-center justify-center shrink-0 relative z-10">
+            <CircleDollarSign size={22} />
           </div>
         </div>
       </div>
 
-      {/* TOP METRICS & GRAPHS GRID (Responsive ordering) */}
-      <div className="flex flex-col lg:grid lg:grid-cols-4 gap-6 mb-2">
-        
-        {/* LEFT COLUMN: METRICS (Order 2 on Mobile, Order 1 on Desktop) */}
-        <div className="order-2 lg:order-1 lg:col-span-1 flex flex-col gap-4">
-          <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2 flex items-center gap-3 uppercase tracking-tight">
-            <TrendingUp size={22} className="text-indigo-600 dark:text-indigo-400" /> Executive Summary
-          </h2>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden group hover:shadow-md transition-all text-center sm:text-left flex flex-col justify-center">
-              <div className="absolute right-0 top-0 w-16 h-16 bg-blue-50 dark:bg-blue-950/40 rounded-bl-full -mr-2 -mt-2 transition-transform group-hover:scale-110"></div>
-              <h3 className="m-0 mb-2 text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px] uppercase font-bold tracking-widest relative z-10 leading-tight">In Stock</h3>
-              <strong className="text-3xl text-slate-900 dark:text-slate-100 font-bold relative z-10 block">{data.inStockCount}</strong>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden group hover:shadow-md transition-all text-center sm:text-left flex flex-col justify-center">
-              <div className="absolute right-0 top-0 w-16 h-16 bg-amber-50 dark:bg-amber-950/40 rounded-bl-full -mr-2 -mt-2 transition-transform group-hover:scale-110"></div>
-              <h3 className="m-0 mb-2 text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px] uppercase font-bold tracking-widest relative z-10 leading-tight">Sold <br className="hidden sm:block" />(This Month)</h3>
-              <strong className="text-3xl text-amber-600 dark:text-amber-400 font-bold relative z-10 block">{data.soldCount}</strong>
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm relative overflow-hidden group hover:shadow-md transition-all">
-            <div className="absolute right-0 top-0 w-24 h-24 bg-emerald-50 dark:bg-emerald-950/40 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
-            <h3 className="m-0 mb-2 text-slate-500 dark:text-slate-400 text-[11px] uppercase font-bold tracking-widest relative z-10">Total Stock Value</h3>
-            <strong className="text-3xl text-emerald-600 dark:text-emerald-400 font-bold relative z-10 block mb-1">₹{(data.inStockValue || 0).toLocaleString('en-IN')}</strong>
-            <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium relative z-10">Capital locked in stock</div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-center relative overflow-hidden group hover:shadow-md transition-all">
-            <div className="absolute right-0 top-0 w-24 h-24 bg-emerald-50 dark:bg-emerald-950/40 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
-            <h3 className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-widest text-[11px] mb-1 relative z-10">Total Income</h3>
-            <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-400 relative z-10">₹{(data.totalLedgerIncome || 0).toLocaleString('en-IN')}</div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-center relative overflow-hidden group hover:shadow-md transition-all">
-            <div className="absolute right-0 top-0 w-24 h-24 bg-red-50 dark:bg-rose-950/40 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
-            <h3 className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-widest text-[11px] mb-1 relative z-10">Total Expenses</h3>
-            <div className="text-3xl font-bold text-red-600 dark:text-rose-400 relative z-10">₹{(data.totalLedgerExpenses || 0).toLocaleString('en-IN')}</div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-center relative overflow-hidden group hover:shadow-md transition-all">
-            <div className="absolute right-0 top-0 w-24 h-24 bg-indigo-50 dark:bg-indigo-950/40 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
-            <h3 className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-widest text-[11px] mb-1 relative z-10">Net Profit (Income - Expenses)</h3>
-            <div className={`text-4xl font-bold relative z-10 ${(data.totalLedgerIncome - data.totalLedgerExpenses) >= 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-red-600 dark:text-rose-400'}`}>
-              {(data.totalLedgerIncome - data.totalLedgerExpenses) >= 0 ? '₹' : '-₹'}{Math.abs(data.totalLedgerIncome - data.totalLedgerExpenses).toLocaleString('en-IN')}
-            </div>
-          </div>
-
-        </div>
-
-        {/* RIGHT COLUMN: CHARTS (Order 1 on Mobile, Order 2 on Desktop) */}
-        <div className="order-1 lg:order-2 lg:col-span-3 flex flex-col gap-6 mb-6 lg:mb-0">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col gap-6 h-full">
-            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 m-0 uppercase tracking-wider flex items-center gap-2">
-              <BarChart3 size={16} className="text-indigo-500" /> Revenue vs Expenses Overview
-            </h3>
-
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-              <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1 truncate">Gross Car Profit</div>
-                <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 truncate">₹{(data.totalGrossProfit || 0).toLocaleString('en-IN')}</div>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1 truncate">Office Expenses</div>
-                <div className="text-xl font-bold text-red-500 dark:text-rose-400 truncate">₹{(data.totalOfficeExpenseAmount || 0).toLocaleString('en-IN')}</div>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1 truncate">Car Expenses</div>
-                <div className="text-xl font-bold text-red-500 dark:text-rose-400 truncate">₹{(data.totalCarExpenseAmount || 0).toLocaleString('en-IN')}</div>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1 truncate">Staff & Advances</div>
-                <div className="text-xl font-bold text-amber-500 dark:text-amber-400 truncate">₹{(data.totalAdvanceAmount || 0).toLocaleString('en-IN')}</div>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between col-span-2 md:col-span-1">
-                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1 truncate">Gross Profit</div>
-                <div className={`text-xl font-bold truncate ${data.netProfit >= 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-red-600 dark:text-rose-400'}`}>
-                  {data.netProfit >= 0 ? '₹' : '-₹'}{Math.abs(data.netProfit || 0).toLocaleString('en-IN')}
+      {/* Visual Profit Flow / Bridge Card */}
+      <Card
+        title="Profit Flow Bridge"
+        subtitle="Plain-English breakdown from vehicle profit down to partner retained balances"
+      >
+        <div className="flex items-stretch gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          {bridgeSteps.map((step, idx) => (
+            <div key={step.label} className="flex items-center gap-2 shrink-0 flex-1 min-w-[136px]">
+              <div className={`w-full rounded-xl border p-3 ${step.tone}`}>
+                <div className="text-[10px] font-semibold uppercase tracking-wider opacity-85 truncate">
+                  {step.label}
+                </div>
+                <div className="num text-base sm:text-lg font-bold mt-1 whitespace-nowrap">
+                  {step.sign && <span className="mr-0.5">{step.sign}</span>}
+                  {step.value < 0 && step.sign !== '−' ? '-' : ''}₹
+                  {Math.abs(step.value).toLocaleString('en-IN')}
                 </div>
               </div>
+              {idx < bridgeSteps.length - 1 && (
+                <ArrowRight size={14} className="text-[var(--erp-text-muted)] shrink-0 opacity-60" />
+              )}
             </div>
+          ))}
+        </div>
+      </Card>
 
-            <div className="w-full flex-1 min-h-[320px] relative">
-              <ProfitCharts data={data} />
+      {/* Top Metrics & Chart Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 sm:gap-5">
+        {/* Left: Executive Summary */}
+        <div className="lg:col-span-1 flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl surface-card p-4">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)]">
+                In Stock
+              </div>
+              <div className="num text-2xl font-bold text-[var(--erp-text-primary)] mt-1.5">
+                {data.inStockCount}
+              </div>
+            </div>
+            <div className="rounded-2xl surface-card p-4">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)]">
+                Sold ({monthLabel.slice(0, 3)})
+              </div>
+              <div className="num text-2xl font-bold text-[var(--erp-warning)] mt-1.5">
+                {data.soldCount}
+              </div>
             </div>
           </div>
+
+          <KpiCard
+            label="Stock Value"
+            value={`₹${(data.inStockValue || 0).toLocaleString('en-IN')}`}
+            sublabel="Capital locked in yard"
+            info="Total purchase cost plus approved repairs on currently unsold cars."
+            tone="success"
+          />
+
+          <KpiCard
+            label="Total Income"
+            value={`₹${(data.totalLedgerIncome || 0).toLocaleString('en-IN')}`}
+            sublabel="Cash-basis inflow"
+            info="Operating income + realized vehicle profit credited this month."
+            icon={TrendingUp}
+            tone="success"
+          />
+
+          <KpiCard
+            label="Total Expenses"
+            value={`₹${(data.totalLedgerExpenses || 0).toLocaleString('en-IN')}`}
+            sublabel="Approved operating spend"
+            info="All approved office & non-capital expenses for this period."
+            tone="danger"
+          />
+
+          <KpiCard
+            label="Net Period Profit"
+            value={`${totalLedgerNet >= 0 ? '' : '-'}₹${Math.abs(totalLedgerNet).toLocaleString('en-IN')}`}
+            sublabel="Income minus Expenses"
+            tone={totalLedgerNet >= 0 ? 'accent' : 'danger'}
+          />
         </div>
+
+        {/* Right: Chart Card */}
+        <Card
+          className="lg:col-span-3"
+          title="Revenue vs. Expenses Overview"
+          subtitle="Click any legend pill below to show or hide a category"
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 mb-5">
+            <div className="rounded-xl bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)] truncate">
+                Gross Car Profit
+              </div>
+              <div className="num text-base font-bold text-[var(--erp-success)] mt-1 truncate">
+                ₹{(data.totalGrossProfit || 0).toLocaleString('en-IN')}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)] truncate">
+                Office Expenses
+              </div>
+              <div className="num text-base font-bold text-[var(--erp-danger)] mt-1 truncate">
+                ₹{(data.totalOfficeExpenseAmount || 0).toLocaleString('en-IN')}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)] truncate">
+                Car Expenses
+              </div>
+              <div className="num text-base font-bold text-[var(--erp-warning)] mt-1 truncate">
+                ₹{(data.totalCarExpenseAmount || 0).toLocaleString('en-IN')}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)] truncate">
+                Staff &amp; Advances
+              </div>
+              <div className="num text-base font-bold text-[var(--erp-info)] mt-1 truncate">
+                ₹{(data.totalAdvanceAmount || 0).toLocaleString('en-IN')}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[var(--erp-accent-soft)] border border-[var(--erp-accent-border)] p-3 col-span-2 sm:col-span-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-accent)] truncate">
+                Gross Profit
+              </div>
+              <div className={`num text-base font-bold mt-1 truncate ${data.netProfit >= 0 ? 'text-[var(--erp-accent)]' : 'text-[var(--erp-danger)]'}`}>
+                {data.netProfit >= 0 ? '' : '-'}₹{Math.abs(data.netProfit || 0).toLocaleString('en-IN')}
+              </div>
+            </div>
+          </div>
+
+          <ProfitCharts data={data} />
+        </Card>
       </div>
 
-      {/* FOUNDERS & PROFIT DISTRIBUTION (FULL WIDTH) */}
-      <div className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm mb-2 mt-4 relative overflow-hidden group">
-        <div className="absolute right-0 top-0 w-64 h-64 bg-indigo-50/50 dark:bg-indigo-950/20 rounded-bl-full -mr-10 -mt-10 pointer-events-none"></div>
-        <div className="flex items-center justify-between mb-6 relative z-10 border-b border-slate-100 dark:border-slate-800 pb-4">
-          <div>
-            <h2 className="text-xl md:text-2xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-3 uppercase tracking-tight m-0">
-              <Users size={26} className="text-indigo-600 dark:text-indigo-400" /> Founders & Profit Distribution
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">Auto-calculated profit stakes and capital drawings (Upar)</p>
+      {/* Founders & Profit Distribution */}
+      <Card
+        title="Founders & Profit Distribution"
+        subtitle="Ownership share, Upad (drawings) withdrawn, and remaining balance"
+        headerAction={
+          foundersList.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <EditPartnersModal partners={foundersList} />
+              <FoundersUpadModal founders={foundersList} ledgerAccounts={accounts} />
+            </div>
+          )
+        }
+      >
+        {foundersList.length === 0 ? (
+          <div className="p-8 text-center text-sm font-medium text-[var(--erp-text-muted)]">
+            No founders data available.
           </div>
-          <div className="flex items-center gap-2 md:gap-3">
-            {foundersList.length > 0 && <EditPartnersModal partners={foundersList} />}
-            {foundersList.length > 0 && <FoundersUpadModal founders={foundersList} ledgerAccounts={accounts} />}
-          </div>
-        </div>
-        
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 relative z-10">
-          {foundersList.map(founder => {
-            const sharePercent = (founder.profitShare || 0) / 100;
-            const profitShare = Math.floor((data.founderNetProfit || 0) * sharePercent);
-            const retained = profitShare - founder.upadTaken;
-            const recent = founder.recentUpar || [];
-            
-            return (
-              <div key={founder.id} className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-5 hover:shadow-md transition-all flex flex-col h-full">
-                {/* Header */}
-                <div className="flex justify-between items-start mb-5 pb-5 border-b border-slate-200 dark:border-slate-700/80">
-                  <div>
-                    <h3 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight leading-none mb-2">{founder.name}</h3>
-                    <div className="text-[11px] font-bold uppercase tracking-widest text-indigo-700 dark:text-indigo-300 bg-indigo-100 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 px-3 py-1 rounded-full inline-block">{sharePercent * 100}% Ownership Stake</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1">Total Profit Share</div>
-                    <div className="text-2xl font-black text-slate-800 dark:text-slate-100 leading-none">₹{profitShare.toLocaleString('en-IN')}</div>
-                  </div>
-                </div>
-                
-                {/* Metrics */}
-                <div className="grid grid-cols-2 gap-4 mb-6">
-                  <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-rose-100 dark:border-rose-950/60 shadow-sm flex flex-col justify-center">
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-rose-500 dark:text-rose-400 mb-1">Total Upar Withdrawn</div>
-                    <div className="text-xl font-bold text-rose-600 dark:text-rose-400">-₹{founder.upadTaken.toLocaleString('en-IN')}</div>
-                  </div>
-                  <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-emerald-100 dark:border-emerald-950/60 shadow-sm flex flex-col justify-center">
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400 mb-1">Current Retained Balance</div>
-                    <div className={`text-xl font-black ${retained >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                      {retained >= 0 ? '₹' : '-₹'}{Math.abs(retained).toLocaleString('en-IN')}
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {foundersList.map((founder) => {
+              const sharePercent = (founder.profitShare || 0) / 100;
+              const profitShare = Math.floor((data.founderNetProfit || 0) * sharePercent);
+              const drawn = Number(founder.upadTaken || 0);
+              const retained = profitShare - drawn;
+              const recent = founder.recentUpar || [];
+              const drawnRatio = profitShare > 0 ? Math.min(100, (drawn / profitShare) * 100) : drawn > 0 ? 100 : 0;
+
+              return (
+                <div
+                  key={founder.id}
+                  className="rounded-2xl bg-[var(--erp-surface-subtle)]/60 border border-[var(--erp-border)] p-5 flex flex-col gap-4"
+                >
+                  <div className="flex items-start justify-between gap-3 pb-4 border-b border-[var(--erp-border)]">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-lg font-bold text-[var(--erp-text-primary)] m-0 truncate">
+                          {founder.name}
+                        </h3>
+                        <span className="num text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[var(--erp-accent-soft)] text-[var(--erp-accent)] border border-[var(--erp-accent-border)]">
+                          {Math.round(sharePercent * 10000) / 100}% Stake
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)]">
+                        Profit Share
+                      </div>
+                      <div className="num text-xl font-bold text-[var(--erp-text-primary)] mt-0.5">
+                        ₹{profitShare.toLocaleString('en-IN')}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Recent Upar */}
-                <div className="mt-auto pt-2">
-                  <h4 className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-3 flex items-center gap-2">
-                    Recent Upar Transactions
-                    <span className="flex-1 h-px bg-slate-200 dark:bg-slate-700"></span>
-                  </h4>
-                  {recent.length > 0 ? (
-                    <div className="flex flex-col gap-2">
-                      {recent.map((tx, idx) => (
-                        <div key={idx} className="flex justify-between items-center bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-100 dark:border-slate-800 shadow-sm text-sm">
-                          <div className="flex flex-col">
-                            <span className="font-bold text-slate-700 dark:text-slate-300">{new Date(tx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</span>
-                            <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-widest font-semibold">{tx.mode} • {tx.description}</span>
+                  {/* Progress Meter: Drawn vs Share */}
+                  <ProgressMeter
+                    value={drawnRatio}
+                    max={100}
+                    tone={retained >= 0 ? 'accent' : 'danger'}
+                    label="Upad withdrawn vs. share earned"
+                    valueLabel={`${Math.round(drawnRatio)}% drawn`}
+                  />
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-[var(--erp-surface)] border border-[var(--erp-border)] p-3.5">
+                      <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-danger)]">
+                        Upad Drawn
+                        <InfoHint text="Personal withdrawals taken by the founder against their share of profit." />
+                      </div>
+                      <div className="num text-lg font-bold text-[var(--erp-danger)] mt-1">
+                        -₹{drawn.toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-[var(--erp-surface)] border border-[var(--erp-border)] p-3.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-success)]">
+                        Retained Balance
+                      </div>
+                      <div className={`num text-lg font-bold mt-1 ${retained >= 0 ? 'text-[var(--erp-success)]' : 'text-[var(--erp-danger)]'}`}>
+                        {retained >= 0 ? '' : '-'}₹{Math.abs(retained).toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-auto pt-1">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)] mb-2 flex items-center gap-2">
+                      Recent Upad
+                      <span className="flex-1 h-px bg-[var(--erp-border)]" />
+                    </div>
+                    {recent.length > 0 ? (
+                      <div className="flex flex-col gap-1.5">
+                        {recent.map((tx, idx) => (
+                          <div
+                            key={idx}
+                            className="flex justify-between items-center bg-[var(--erp-surface)] px-3 py-2 rounded-lg border border-[var(--erp-border)] text-xs gap-2"
+                          >
+                            <div className="min-w-0">
+                              <span className="num font-semibold text-[var(--erp-text-primary)]">
+                                {new Date(tx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                              </span>
+                              <span className="text-[10.5px] text-[var(--erp-text-muted)] ml-2 truncate">
+                                {tx.mode} · {tx.description}
+                              </span>
+                            </div>
+                            <span className="num font-bold text-[var(--erp-danger)] shrink-0">
+                              -₹{Number(tx.amount || 0).toLocaleString('en-IN')}
+                            </span>
                           </div>
-                          <span className="font-bold text-rose-600 dark:text-rose-400">-₹{tx.amount.toLocaleString('en-IN')}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-xs font-medium text-slate-400 dark:text-slate-500 italic text-center py-4 bg-white dark:bg-slate-900 rounded-lg border border-slate-100 dark:border-slate-800 border-dashed">
-                      No recent upar withdrawn
-                    </div>
-                  )}
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-[var(--erp-text-muted)] text-center py-3 rounded-lg border border-dashed border-[var(--erp-border)]">
+                        No recent Upad withdrawn
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-          {foundersList.length === 0 && <div className="col-span-full p-8 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl text-sm text-slate-500 dark:text-slate-400 font-bold italic text-center">No founders data available</div>}
-        </div>
-      </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
 
-      {/* TABLES SECTION */}
-      <div className="flex flex-col lg:grid lg:grid-cols-3 gap-6 mt-4">
-        
-        {/* LEFT COLUMN: CARS SOLD LIST (Order 2 on Mobile, Order 1 on Desktop) */}
-        <div className="order-2 lg:order-1 lg:col-span-2">
+      {/* Bottom Grid: Vehicles Sold + Payables/Udhari */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
+        <div className="lg:col-span-2">
           <VehiclesSoldTable vehicles={data.vehicles} accounts={accounts} />
         </div>
 
-        {/* RIGHT COLUMN: PAYABLES & UDHARI (Order 1 on Mobile, Order 2 on Desktop) */}
-        <div className="order-1 lg:order-2 lg:col-span-1 flex flex-col gap-6 h-full mb-6 lg:mb-0">
-          
-          {/* 1. UDHARI ACCOUNTS (Marketplace) */}
-          <div className="bg-slate-900 rounded-2xl p-6 shadow-xl relative overflow-hidden flex flex-col border border-slate-800">
-            <div className="absolute left-0 top-0 bottom-0 w-2 bg-gradient-to-b from-amber-400 to-orange-500"></div>
-            <div className="absolute right-0 top-0 w-64 h-64 bg-white/5 rounded-full -mr-20 -mt-20 blur-3xl"></div>
-
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-4 relative z-10">
-              <Wallet size={16} className="text-amber-400" /> Ledgers (Agents & Udhari)
-            </h3>
-
-            <div className="flex flex-col gap-3 z-10 relative max-h-[300px] overflow-y-auto pr-1">
+        <div className="lg:col-span-1 flex flex-col gap-4">
+          <Card
+            title="Agents & Udhari Ledgers"
+            subtitle="Non-zero open balances"
+            headerAction={
+              <span className="num text-xs font-bold text-[var(--erp-warning)]">
+                ₹{totalMarketplacePending.toLocaleString('en-IN')}
+              </span>
+            }
+          >
+            <div className="flex flex-col gap-2 max-h-[280px] overflow-y-auto pr-0.5">
               {udhariAccounts.length === 0 ? (
-                <div className="text-slate-500 text-sm text-center py-4 font-medium">No pending udhari.</div>
+                <div className="text-xs text-[var(--erp-text-muted)] text-center py-5">
+                  No pending udhari balances.
+                </div>
               ) : (
-                udhariAccounts.map(acc => (
-                  <div key={acc.id} className="flex justify-between items-center bg-slate-800/50 p-3 rounded-xl border border-slate-700/50 hover:bg-slate-800 transition-colors">
-                    <span className="text-slate-200 font-bold text-sm truncate pr-2">{acc.name}</span>
-                    <span className="text-rose-400 font-bold whitespace-nowrap">₹{Math.abs(acc.currentBalance).toLocaleString('en-IN')}</span>
+                udhariAccounts.map((acc) => (
+                  <div
+                    key={acc.id}
+                    className="flex justify-between items-center bg-[var(--erp-surface-subtle)]/70 px-3 py-2.5 rounded-xl border border-[var(--erp-border)] gap-2"
+                  >
+                    <span className="text-[13px] font-semibold text-[var(--erp-text-primary)] truncate">
+                      {acc.name}
+                    </span>
+                    <span className="num text-[13px] font-bold text-[var(--erp-danger)] whitespace-nowrap">
+                      ₹{Math.abs(acc.currentBalance).toLocaleString('en-IN')}
+                    </span>
                   </div>
                 ))
               )}
             </div>
-
             {udhariAccounts.length > 0 && (
-              <div className="mt-4 pt-4 border-t border-slate-700/50 flex justify-between items-center z-10 relative">
-                <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">Total Pending</span>
-                <span className="text-white font-bold text-xl">₹{totalMarketplacePending.toLocaleString('en-IN')}</span>
+              <div className="mt-3 pt-3 border-t border-[var(--erp-border)] flex items-center justify-between text-xs">
+                <span className="font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider flex items-center gap-1.5">
+                  <Wallet size={13} className="text-[var(--erp-warning)]" />
+                  Total Pending
+                </span>
+                <span className="num text-base font-bold text-[var(--erp-text-primary)]">
+                  ₹{totalMarketplacePending.toLocaleString('en-IN')}
+                </span>
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* 2. VEHICLE PAYABLES / RECEIVABLES */}
           <PendingPayablesModal payables={payables} receivables={receivables} accounts={accounts} />
         </div>
       </div>

@@ -277,16 +277,16 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
       </div>
 
       {isOpen && mounted && createPortal(
-        <div className="fixed inset-0 z-[99999] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[99999] flex flex-col justify-end md:flex-row md:justify-end p-0 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
-          <div className="bg-white dark:bg-[#101726] rounded-t-3xl md:rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[92vh] md:max-h-[88vh] relative z-10 animate-in slide-in-from-bottom-6 md:zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800">
+          <div className="bg-[var(--erp-surface)] rounded-t-3xl md:rounded-none md:rounded-l-2xl shadow-2xl w-full md:max-w-3xl overflow-hidden flex flex-col max-h-[92dvh] md:max-h-screen md:h-screen relative z-10 fade-in-up border-t md:border-t-0 md:border-l border-[var(--erp-border)]">
             {/* Mobile Drag Handle */}
-            <div className="md:hidden flex justify-center pt-3 pb-1 bg-slate-50 dark:bg-slate-900/80">
-              <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
+            <div className="md:hidden flex justify-center pt-3 pb-1 bg-[var(--erp-surface-subtle)]">
+              <div className="w-10 h-1 bg-[var(--erp-border-strong)] rounded-full"></div>
             </div>
 
-            {/* Header */}
-            <div className="px-5 py-4 md:px-6 md:py-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-900/90 sticky top-0 z-10 transition-colors">
+            {/* Sticky Passbook Drawer Header */}
+            <div className="px-5 py-4 md:px-6 md:py-5 border-b border-[var(--erp-border)] flex justify-between items-center bg-[var(--erp-surface-subtle)]/75 backdrop-blur-xl sticky top-0 z-10 transition-colors">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-lg md:text-xl font-bold text-slate-800 dark:text-white m-0">

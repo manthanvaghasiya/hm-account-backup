@@ -1,116 +1,220 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
+
+const emptySubscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { Search, X, CarFront, ArrowUpRight, Loader2 } from 'lucide-react';
+import {
+  Search,
+  X,
+  CarFront,
+  ArrowUpRight,
+  Loader2,
+  Receipt,
+  FileCheck2,
+  Landmark,
+  LayoutDashboard,
+  BookOpen,
+  Download,
+  Activity,
+  CornerDownLeft,
+} from 'lucide-react';
 import { quickSearchVehicles } from '@/actions/search';
+
+const QUICK_LINKS = [
+  { label: 'Profit Dashboard', hint: 'Overview', href: '/profit', Icon: LayoutDashboard },
+  { label: 'Vehicle Khata', hint: 'Stock & Sold', href: '/inventory', Icon: CarFront },
+  { label: 'Agreements Hub', hint: 'e-Sign & PDFs', href: '/agreements', Icon: FileCheck2 },
+  { label: 'Daily Expenses', hint: 'Rojmel', href: '/expenses', Icon: Receipt },
+  { label: 'Master Capital', hint: 'Accounts', href: '/accounts', Icon: Landmark },
+  { label: 'Ledger History', hint: 'Transactions', href: '/history', Icon: BookOpen },
+  { label: 'Export & Reports', hint: 'CA / CSV', href: '/export', Icon: Download },
+  { label: 'System Health', hint: 'Cloud & DB', href: '/health', Icon: Activity },
+];
 
 export default function GlobalQuickSearch({
   isExpanded = false,
   mobileCompact = false,
+  headless = false,
   onTooltipEnter,
   onTooltipLeave,
 }) {
   const router = useRouter();
   const inputRef = useRef(null);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(emptySubscribe, getClientSnapshot, getServerSnapshot);
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
 
-  useEffect(() => {
-    setMounted(true);
+  const openPalette = useCallback(() => {
+    setActiveIndex(0);
+    setIsOpen(true);
+  }, []);
+
+  const closePalette = useCallback(() => {
+    setIsOpen(false);
+    setQuery('');
+    setResults([]);
+    setIsSearching(false);
+    setActiveIndex(0);
   }, []);
 
   useEffect(() => {
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setIsOpen((prev) => !prev);
+        setIsOpen((prev) => {
+          if (prev) {
+            setQuery('');
+            setResults([]);
+            setIsSearching(false);
+            setActiveIndex(0);
+            return false;
+          }
+          setActiveIndex(0);
+          return true;
+        });
       } else if (e.key === 'Escape') {
-        setIsOpen(false);
+        closePalette();
       }
     };
+    const onExternalOpen = () => openPalette();
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+    window.addEventListener('open-quick-search', onExternalOpen);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('open-quick-search', onExternalOpen);
+    };
+  }, [openPalette, closePalette]);
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 40);
-    } else {
-      setQuery('');
-      setResults([]);
-    }
+    if (!isOpen) return;
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 40);
+    return () => clearTimeout(focusTimer);
   }, [isOpen]);
+
+  const handleQueryChange = useCallback((nextValue) => {
+    setQuery(nextValue);
+    setActiveIndex(0);
+    if (nextValue.trim().length < 2) {
+      setResults([]);
+      setIsSearching(false);
+    } else {
+      setIsSearching(true);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
     const clean = query.trim();
-    if (clean.length < 2) {
-      setResults([]);
-      setIsSearching(false);
-      return;
-    }
+    if (clean.length < 2) return;
 
-    setIsSearching(true);
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         const res = await quickSearchVehicles(clean);
-        if (res?.success) {
+        if (!cancelled && res?.success) {
           setResults(res.results || []);
+          setActiveIndex(0);
         }
       } finally {
-        setIsSearching(false);
+        if (!cancelled) setIsSearching(false);
       }
-    }, 220);
+    }, 200);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [query, isOpen]);
 
-  const inStockResults = results.filter((r) => r.status === 'IN_STOCK');
-  const soldResults = results.filter((r) => r.status === 'SOLD');
+  const inStockResults = useMemo(
+    () => results.filter((r) => r.status === 'IN_STOCK'),
+    [results]
+  );
+  const soldResults = useMemo(
+    () => results.filter((r) => r.status === 'SOLD'),
+    [results]
+  );
 
-  const handleSelectVehicle = (v) => {
-    setIsOpen(false);
-    router.push(`/inventory?vehicleId=${encodeURIComponent(v.id)}`);
+  const isEmptyQuery = query.trim().length < 2;
+
+  const flatItems = useMemo(() => {
+    if (isEmptyQuery) {
+      return QUICK_LINKS.map((item) => ({ kind: 'link', ...item }));
+    }
+    return [
+      ...inStockResults.map((v) => ({ kind: 'vehicle', ...v })),
+      ...soldResults.map((v) => ({ kind: 'vehicle', ...v })),
+    ];
+  }, [isEmptyQuery, inStockResults, soldResults]);
+
+  const handleActivate = useCallback(
+    (item) => {
+      if (!item) return;
+      closePalette();
+      if (item.kind === 'link') {
+        router.push(item.href);
+      } else {
+        router.push(`/inventory?vehicleId=${encodeURIComponent(item.id)}`);
+      }
+    },
+    [router, closePalette]
+  );
+
+  const handleInputKeyDown = (e) => {
+    if (flatItems.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % flatItems.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + flatItems.length) % flatItems.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      handleActivate(flatItems[activeIndex] || flatItems[0]);
+    }
   };
 
   return (
     <>
-      {mobileCompact ? (
+      {headless ? null : mobileCompact ? (
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
+          onClick={openPalette}
           className="flex flex-col items-center justify-center flex-1 pt-2 pb-1 relative group cursor-pointer gap-0.5"
           title="Quick Vehicle Search"
         >
-          <div className="transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 text-slate-500 dark:text-slate-400 group-active:scale-95 group-hover:text-[#8B75D7] dark:group-hover:text-[#C4B5FD]">
-            <Search size={19} strokeWidth={2.1} />
+          <div className="transition-all duration-200 flex items-center justify-center rounded-xl px-3 py-1 text-[var(--erp-text-muted)] group-active:scale-95 group-hover:text-[var(--erp-accent)]">
+            <Search size={19} strokeWidth={2} />
           </div>
-          <span className="text-[9.5px] font-bold tracking-[0.06em] uppercase text-slate-500 dark:text-slate-400">
+          <span className="text-[10px] font-semibold tracking-[0.04em] text-[var(--erp-text-muted)]">
             Search
           </span>
         </button>
       ) : (
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
+          onClick={openPalette}
           onMouseEnter={(e) => !isExpanded && onTooltipEnter?.(e, 'Quick Search', 'Ctrl+K')}
           onMouseLeave={onTooltipLeave}
           onFocus={(e) => !isExpanded && onTooltipEnter?.(e, 'Quick Search', 'Ctrl+K')}
           onBlur={onTooltipLeave}
           aria-label="Quick Search Vehicles (Ctrl+K)"
-          className={`group w-full flex items-center rounded-xl transition-all duration-200 border border-white/[0.08] bg-white/[0.035] hover:bg-white/[0.065] hover:border-[#8B75D7]/50 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] cursor-pointer ${
-            isExpanded ? 'h-9 px-2.5 justify-between gap-2' : 'h-10 px-0 justify-center'
+          className={`group w-full flex items-center rounded-xl transition-all duration-200 border border-white/[0.08] bg-white/[0.035] hover:bg-white/[0.07] hover:border-[#9d8bf0]/45 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] cursor-pointer ${
+            isExpanded ? 'h-9 px-2.5 justify-between gap-2' : 'h-9 px-0 justify-center'
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
             <Search
-              size={15}
-              className="text-[#A794EB] group-hover:text-[#C4B5FD] shrink-0 transition-transform duration-200 group-hover:scale-105"
+              size={14}
+              className="text-[#a794eb] group-hover:text-[#c4b5fd] shrink-0 transition-transform duration-200"
             />
             {isExpanded && (
               <span className="text-[12px] font-medium text-slate-400 group-hover:text-slate-200 whitespace-nowrap truncate transition-colors">
@@ -130,132 +234,205 @@ export default function GlobalQuickSearch({
         isOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-[100010] bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-3 sm:pt-16"
-            onClick={() => setIsOpen(false)}
+            className="fixed inset-0 z-[100010] bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-3 pt-12 sm:pt-20"
+            onClick={closePalette}
           >
             <div
-              className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Command search"
+              className="w-full max-w-xl surface-elevated rounded-2xl overflow-hidden fade-in-up"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Search Bar */}
-              <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center gap-3 bg-slate-50/70 dark:bg-slate-950/40">
-                <Search size={18} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <div className="px-4 py-3 border-b border-[var(--erp-border)] flex items-center gap-3">
+                <Search size={17} className="text-[var(--erp-accent)] shrink-0" />
                 <input
                   ref={inputRef}
                   type="text"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search reg no, car, buyer/seller name, mobile..."
-                  className="flex-1 bg-transparent text-sm font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none"
+                  onChange={(e) => handleQueryChange(e.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder="Jump to page, or search reg no, car, buyer, mobile..."
+                  className="flex-1 bg-transparent text-sm font-medium text-[var(--erp-text-primary)] placeholder:text-[var(--erp-text-muted)] outline-none !border-0 !bg-transparent !min-h-0 !p-0"
                 />
-                {isSearching && <Loader2 size={16} className="animate-spin text-indigo-500 shrink-0" />}
+                {isSearching && (
+                  <Loader2 size={15} className="animate-spin text-[var(--erp-accent)] shrink-0" />
+                )}
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  onClick={closePalette}
+                  aria-label="Close search"
+                  className="p-1.5 rounded-lg text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)] hover:bg-[var(--erp-surface-subtle)] transition-colors cursor-pointer"
                 >
-                  <X size={18} />
+                  <X size={16} />
                 </button>
               </div>
 
-              {/* Results */}
-              <div className="max-h-[65vh] overflow-y-auto p-3 space-y-4">
-                {query.trim().length < 2 ? (
-                  <div className="py-8 text-center text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Type at least 2 characters (e.g. <span className="font-bold">GJ05</span>,{' '}
-                    <span className="font-bold">Swift</span>, customer name, or mobile).
+              {/* Body */}
+              <div className="max-h-[60vh] overflow-y-auto p-2.5 space-y-3">
+                {isEmptyQuery ? (
+                  <div>
+                    <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--erp-text-muted)]">
+                      Quick Navigation
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                      {QUICK_LINKS.map((item, idx) => {
+                        const Icon = item.Icon;
+                        const isActive = activeIndex === idx;
+                        return (
+                          <button
+                            key={item.href}
+                            type="button"
+                            onMouseEnter={() => setActiveIndex(idx)}
+                            onClick={() => handleActivate({ kind: 'link', ...item })}
+                            className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 transition-colors cursor-pointer border ${
+                              isActive
+                                ? 'bg-[var(--erp-accent-soft)] border-[var(--erp-accent-border)] text-[var(--erp-text-primary)]'
+                                : 'border-transparent hover:bg-[var(--erp-surface-subtle)] text-[var(--erp-text-secondary)]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <Icon
+                                size={15}
+                                className={
+                                  isActive ? 'text-[var(--erp-accent)] shrink-0' : 'text-[var(--erp-text-muted)] shrink-0'
+                                }
+                              />
+                              <span className="text-[13px] font-semibold truncate">{item.label}</span>
+                            </span>
+                            <span className="text-[10px] font-medium text-[var(--erp-text-muted)] shrink-0">
+                              {item.hint}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 ) : !isSearching && results.length === 0 ? (
-                  <div className="py-8 text-center text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <div className="py-10 text-center text-xs font-medium text-[var(--erp-text-muted)]">
                     No matching vehicles found for &ldquo;{query.trim()}&rdquo;.
                   </div>
                 ) : (
                   <>
                     {inStockResults.length > 0 && (
                       <div>
-                        <div className="px-2 pb-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                        <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--erp-success)]">
                           In Stock ({inStockResults.length})
                         </div>
-                        <div className="space-y-1.5">
-                          {inStockResults.map((v) => (
-                            <button
-                              key={v.id}
-                              type="button"
-                              onClick={() => handleSelectVehicle(v)}
-                              className="w-full text-left p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-indigo-50/70 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                            >
-                              <div className="min-w-0 flex items-center gap-2.5">
-                                <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 shrink-0">
-                                  <CarFront size={16} />
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                                      {v.make} {v.model}{v.year ? ` (${v.year})` : ''}
-                                    </span>
-                                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                                      {v.registration || 'UNREG'}
-                                    </span>
-                                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                                      IN STOCK
-                                    </span>
+                        <div className="space-y-1">
+                          {inStockResults.map((v, idx) => {
+                            const isActive = activeIndex === idx;
+                            return (
+                              <button
+                                key={v.id}
+                                type="button"
+                                onMouseEnter={() => setActiveIndex(idx)}
+                                onClick={() => handleActivate({ kind: 'vehicle', ...v })}
+                                className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                                  isActive
+                                    ? 'bg-[var(--erp-accent-soft)] border-[var(--erp-accent-border)]'
+                                    : 'border-transparent hover:bg-[var(--erp-surface-subtle)]'
+                                }`}
+                              >
+                                <div className="min-w-0 flex items-center gap-2.5">
+                                  <div className="w-8 h-8 rounded-lg bg-[var(--erp-success-soft)] border border-[var(--erp-success-border)] text-[var(--erp-success)] flex items-center justify-center shrink-0">
+                                    <CarFront size={15} />
                                   </div>
-                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                                    Buy ₹{v.purchasePrice.toLocaleString('en-IN')}
-                                    {v.sellerName ? ` · From ${v.sellerName}` : ''}
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-[13px] font-semibold text-[var(--erp-text-primary)] truncate">
+                                        {v.make} {v.model}
+                                        {v.year ? ` (${v.year})` : ''}
+                                      </span>
+                                      <span className="num text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--erp-surface-subtle)] text-[var(--erp-text-secondary)] border border-[var(--erp-border)]">
+                                        {v.registration || 'UNREG'}
+                                      </span>
+                                    </div>
+                                    <div className="num text-[11px] text-[var(--erp-text-muted)] truncate mt-0.5">
+                                      Buy ₹{Number(v.purchasePrice || 0).toLocaleString('en-IN')}
+                                      {v.sellerName ? ` · From ${v.sellerName}` : ''}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                              <ArrowUpRight size={15} className="text-slate-400 shrink-0" />
-                            </button>
-                          ))}
+                                <ArrowUpRight size={14} className="text-[var(--erp-text-muted)] shrink-0" />
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
 
                     {soldResults.length > 0 && (
                       <div>
-                        <div className="px-2 pb-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Sold History ({soldResults.length})
+                        <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--erp-text-muted)]">
+                          Sold Vehicles ({soldResults.length})
                         </div>
-                        <div className="space-y-1.5">
-                          {soldResults.map((v) => (
-                            <button
-                              key={v.id}
-                              type="button"
-                              onClick={() => handleSelectVehicle(v)}
-                              className="w-full text-left p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-indigo-50/70 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                            >
-                              <div className="min-w-0 flex items-center gap-2.5">
-                                <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 shrink-0">
-                                  <CarFront size={16} />
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                                      {v.make} {v.model}{v.year ? ` (${v.year})` : ''}
-                                    </span>
-                                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                                      {v.registration || 'UNREG'}
-                                    </span>
-                                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300">
-                                      SOLD
-                                    </span>
+                        <div className="space-y-1">
+                          {soldResults.map((v, idx) => {
+                            const flatIdx = inStockResults.length + idx;
+                            const isActive = activeIndex === flatIdx;
+                            return (
+                              <button
+                                key={v.id}
+                                type="button"
+                                onMouseEnter={() => setActiveIndex(flatIdx)}
+                                onClick={() => handleActivate({ kind: 'vehicle', ...v })}
+                                className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                                  isActive
+                                    ? 'bg-[var(--erp-accent-soft)] border-[var(--erp-accent-border)]'
+                                    : 'border-transparent hover:bg-[var(--erp-surface-subtle)]'
+                                }`}
+                              >
+                                <div className="min-w-0 flex items-center gap-2.5">
+                                  <div className="w-8 h-8 rounded-lg bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-muted)] flex items-center justify-center shrink-0">
+                                    <CarFront size={15} />
                                   </div>
-                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                                    Sale ₹{Number(v.salePrice || 0).toLocaleString('en-IN')}
-                                    {v.customerName ? ` · To ${v.customerName}` : ''}
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-[13px] font-semibold text-[var(--erp-text-primary)] truncate">
+                                        {v.make} {v.model}
+                                        {v.year ? ` (${v.year})` : ''}
+                                      </span>
+                                      <span className="num text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--erp-surface-subtle)] text-[var(--erp-text-secondary)] border border-[var(--erp-border)]">
+                                        {v.registration || 'UNREG'}
+                                      </span>
+                                    </div>
+                                    <div className="num text-[11px] text-[var(--erp-text-muted)] truncate mt-0.5">
+                                      Sale ₹{Number(v.salePrice || 0).toLocaleString('en-IN')}
+                                      {v.customerName ? ` · To ${v.customerName}` : ''}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                              <ArrowUpRight size={15} className="text-slate-400 shrink-0" />
-                            </button>
-                          ))}
+                                <ArrowUpRight size={14} className="text-[var(--erp-text-muted)] shrink-0" />
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
                   </>
                 )}
+              </div>
+
+              {/* Keyboard Hint Footer */}
+              <div className="px-4 py-2 border-t border-[var(--erp-border)] bg-[var(--erp-surface-subtle)]/60 flex items-center justify-between text-[11px] text-[var(--erp-text-muted)]">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1">
+                    <kbd className="px-1 py-0.2 rounded bg-[var(--erp-surface)] border border-[var(--erp-border)] text-[10px] font-mono">↑↓</kbd>
+                    Navigate
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <kbd className="px-1 py-0.2 rounded bg-[var(--erp-surface)] border border-[var(--erp-border)] text-[10px] font-mono inline-flex items-center">
+                      <CornerDownLeft size={10} />
+                    </kbd>
+                    Open
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.2 rounded bg-[var(--erp-surface)] border border-[var(--erp-border)] text-[10px] font-mono">Esc</kbd>
+                  Close
+                </span>
               </div>
             </div>
           </div>,

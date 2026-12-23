@@ -1,4 +1,5 @@
-import { Car } from 'lucide-react';
+import Image from 'next/image';
+import { ShieldCheck, FileCheck2, Landmark } from 'lucide-react';
 import LoginForm from './LoginForm';
 import { getSession } from '@/lib/session';
 
@@ -7,54 +8,135 @@ export const metadata = {
   description: 'Secure enterprise accounting and dealership inventory ledger for Hariram Motors',
 };
 
+const TRUST_POINTS = [
+  {
+    Icon: Landmark,
+    title: 'Exact Cash-Basis Ledgers',
+    desc: 'Every rupee across Cash, Bank, Udhari, and Partner shares reconciled in real time.',
+  },
+  {
+    Icon: FileCheck2,
+    title: 'Tamper-Evident Deal Vault',
+    desc: 'Purchase, Sale & Token PDFs archived securely with audit-ready status tracking.',
+  },
+  {
+    Icon: ShieldCheck,
+    title: 'Role-Guarded & Encrypted',
+    desc: 'Strict Admin/Staff boundaries, brute-force lockouts, and zero-exposure sessions.',
+  },
+];
+
 export default async function LoginPage() {
   const session = await getSession();
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#070A11] p-4 sm:p-6 relative overflow-hidden selection:bg-indigo-500 selection:text-white">
-      {/* Dynamic Ambient Glow Gradients */}
-      <div className="absolute -top-40 -left-40 w-96 h-96 bg-indigo-600/15 rounded-full blur-[128px] pointer-events-none" />
-      <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-600/10 rounded-full blur-[128px] pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-indigo-900/10 rounded-full blur-[150px] pointer-events-none" />
+    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[var(--erp-canvas)] selection:bg-[#6d4fc4] selection:text-white">
+      {/* LEFT: Bespoke Obsidian Automotive-Finance Brand Panel (Desktop) */}
+      <aside className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative flex-col justify-between p-10 xl:p-14 bg-[#0b0f17] text-white overflow-hidden border-r border-white/[0.08]">
+        {/* Architectural hairline grid + subtle logo-matched violet radial wash */}
+        <div
+          className="absolute inset-0 opacity-[0.045] pointer-events-none"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.6) 1px, transparent 1px)',
+            backgroundSize: '48px 48px',
+          }}
+        />
+        <div className="absolute -top-32 -left-24 w-[460px] h-[460px] rounded-full bg-[#8b75d7]/18 blur-[120px] pointer-events-none" />
+        <div className="absolute -bottom-32 right-0 w-[380px] h-[380px] rounded-full bg-[#6d4fc4]/12 blur-[120px] pointer-events-none" />
+        <div className="absolute inset-y-0 right-0 w-px bg-gradient-to-b from-transparent via-[#9d8bf0]/30 to-transparent pointer-events-none" />
 
-      {/* Subtle Grid Accent */}
-      <div 
-        className="absolute inset-0 opacity-[0.03] pointer-events-none" 
-        style={{
-          backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)',
-          backgroundSize: '32px 32px'
-        }} 
-      />
-
-      {/* Main Glassmorphic Login Card */}
-      <div className="w-full max-w-[440px] relative z-10 bg-slate-900/70 border border-slate-800/80 rounded-3xl p-6 sm:p-9 shadow-[0_25px_70px_rgba(0,0,0,0.7)] backdrop-blur-2xl">
-        {/* Dealership Branding Header */}
-        <div className="text-center mb-7 flex flex-col items-center">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-indigo-800 flex items-center justify-center mb-4 shadow-xl shadow-indigo-600/30 border border-indigo-400/30">
-            <Car size={28} className="text-white drop-shadow-md" />
-          </div>
-          
-          <div className="flex items-center gap-1.5 mb-1">
-            <h1 className="text-white text-2xl font-black tracking-tight uppercase">
-              Hariram<span className="text-indigo-400 ml-1">Motors</span>
-            </h1>
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700/60 mb-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
-              Dealership Ledger ERP
+        {/* Top Brand Lockup */}
+        <div className="relative z-10 flex items-center justify-between">
+          <div className="flex flex-col items-start gap-2">
+            <Image
+              src="/without_background_logo.png"
+              alt="Hariram Motors"
+              width={600}
+              height={179}
+              priority
+              className="h-11 w-auto max-w-[230px] object-contain drop-shadow-[0_4px_20px_rgba(139,117,215,0.28)]"
+            />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.26em] text-slate-400">
+              Dealership Accounting &amp; Inventory ERP
             </span>
           </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.1] text-[11px] font-medium text-slate-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            Surat HQ
+          </span>
+        </div>
 
-          <p className="text-slate-400 text-xs font-medium max-w-xs mt-0.5">
-            Authorized personnel only. Access is monitored and encrypted.
+        {/* Center Headline */}
+        <div className="relative z-10 max-w-xl my-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#8b75d7]/12 border border-[#9d8bf0]/25 text-[#c4b5fd] text-[11px] font-semibold tracking-wide mb-6">
+            Internal Dealership Desk
+          </div>
+          <h1 className="text-4xl xl:text-[44px] font-semibold tracking-[-0.03em] leading-[1.12] text-white m-0">
+            Every rupee, vehicle, and signed deal — crystal clear.
+          </h1>
+          <p className="text-[15px] text-slate-400 leading-relaxed mt-4 max-w-lg">
+            Built specifically for Hariram Motors to manage stock valuation, split payments, partner profit shares, Rojmel, and legally archived agreements in one fast workspace.
           </p>
         </div>
 
-        {/* Form Container */}
-        <LoginForm activeSession={session} />
-      </div>
+        {/* Bottom 3-Point Trust Strip */}
+        <div className="relative z-10 grid grid-cols-3 gap-4 pt-8 border-t border-white/[0.08]">
+          {TRUST_POINTS.map((item) => {
+            const Icon = item.Icon;
+            return (
+              <div key={item.title} className="flex flex-col gap-2">
+                <div className="w-8 h-8 rounded-lg bg-white/[0.05] border border-white/[0.1] text-[#b2a3f5] flex items-center justify-center">
+                  <Icon size={16} />
+                </div>
+                <div className="text-[13px] font-semibold text-slate-100 leading-snug">
+                  {item.title}
+                </div>
+                <p className="text-[11.5px] text-slate-400 leading-relaxed m-0">
+                  {item.desc}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* RIGHT: Clean Elevated Sign-In Panel */}
+      <main className="lg:col-span-6 xl:col-span-5 flex flex-col items-center justify-center p-5 sm:p-8 lg:p-12">
+        <div className="w-full max-w-[420px]">
+          {/* Mobile Brand Header */}
+          <div className="lg:hidden mb-6 rounded-2xl bg-[#0b0f17] p-5 border border-white/[0.08] flex flex-col items-center text-center shadow-sm">
+            <Image
+              src="/without_background_logo.png"
+              alt="Hariram Motors"
+              width={600}
+              height={179}
+              priority
+              className="h-9 w-auto max-w-[190px] object-contain"
+            />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400 mt-2">
+              Dealership Accounting ERP
+            </span>
+          </div>
+
+          <div className="surface-card rounded-2xl p-6 sm:p-8">
+            <div className="mb-6">
+              <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-[var(--erp-text-primary)] m-0">
+                Sign in to your account
+              </h2>
+              <p className="text-[13px] text-[var(--erp-text-muted)] m-0 mt-1">
+                Authorized Hariram Motors staff &amp; partners only.
+              </p>
+            </div>
+
+            <LoginForm activeSession={session} />
+          </div>
+
+          <p className="text-center text-[11px] text-[var(--erp-text-muted)] mt-5">
+            Protected session · Role-based access control · Encrypted transport
+          </p>
+        </div>
+      </main>
     </div>
   );
 }

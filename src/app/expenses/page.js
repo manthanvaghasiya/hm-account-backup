@@ -14,7 +14,7 @@ import { Receipt, Building2, Car, Wallet, Clock } from 'lucide-react';
 import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import DiaryPad from '../components/DiaryPad';
-import ThemeToggle from '@/components/ThemeToggle';
+import { PageHeader, InfoHint } from '@/components/ui';
 
 export default async function ExpensesPage({ searchParams }) {
   const session = await getSession();
@@ -200,31 +200,17 @@ export default async function ExpensesPage({ searchParams }) {
     };
   });
 
+  const netCashChange = Number(closingCash || 0) - Number(openingCash || 0);
+
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 pt-1 md:p-8 flex flex-col gap-4 md:gap-8 text-slate-900 dark:text-slate-100 pb-24 md:pb-8">
-      <div className="flex flex-col lg:flex-row lg:justify-between items-start lg:items-end gap-3 md:gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 md:pb-5 mb-1 md:mb-6 sticky top-0 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-4 px-4 md:mx-0 md:px-0">
-        <div className="w-full lg:w-auto">
-          <div className="flex items-center justify-between w-full lg:w-auto">
-            <div className="flex items-center gap-3 mb-1">
-              <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-lg flex items-center justify-center border border-indigo-100 dark:border-indigo-800">
-                <Receipt size={18} className="md:w-5 md:h-5" />
-              </div>
-              <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 m-0">Daily Transaction</h1>
-            </div>
-            <div className="lg:hidden">
-              <ThemeToggle className="w-8 h-8 shrink-0" />
-            </div>
-          </div>
-          <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium ml-0 md:ml-13 mt-1.5 md:mt-0">Rapid data entry for month-end vendor bills and office costs.</p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 w-full lg:w-auto">
-          <div className="flex items-center gap-3 w-full sm:w-auto flex-shrink-0">
-            <div className="flex-1 sm:flex-none">
-              <DateSelector defaultDate={targetDate} />
-            </div>
-
-            {/* Mobile + New Button */}
+    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-5 sm:gap-6 text-[var(--erp-text-primary)] pb-24 lg:pb-10">
+      <PageHeader
+        title="Daily Transactions"
+        subtitle={`Rapid entry for expenses, income, transfers & vendor bills · ${targetDate}.`}
+        icon={Receipt}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <DateSelector defaultDate={targetDate} />
             <MobileExpenseModal
               vehicles={vehicles}
               accounts={accounts || []}
@@ -235,43 +221,94 @@ export default async function ExpensesPage({ searchParams }) {
               staffWallet={staffWallet}
               popularDescriptions={popularDescriptions}
             />
-
             {isAdmin && (
               <PendingApprovalsModal pendingExpenses={pendingExpenses} accounts={accounts} />
             )}
           </div>
+        }
+      />
 
-          {isAdmin && (
-            <div className="flex bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm w-full sm:w-auto overflow-hidden">
-              <div className="pr-4 border-r border-slate-200 dark:border-slate-800 flex-1 sm:flex-none">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5 truncate">Opening Cash</div>
-                <div className="text-lg font-black text-slate-700 dark:text-slate-200">₹{openingCash.toLocaleString('en-IN')}</div>
-              </div>
-              <div className="pl-4 flex-1 sm:flex-none">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5 truncate">Closing Cash</div>
-                <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">₹{closingCash.toLocaleString('en-IN')}</div>
-              </div>
+      {/* Daily Cash Snapshot Strip (Admin) */}
+      {isAdmin && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-2xl surface-card p-4">
+            <div className="flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)]">
+              Opening Cash
+              <InfoHint text="Total showroom cash balance at the start of the selected date." />
             </div>
-          )}
+            <div className="num text-xl sm:text-2xl font-bold text-[var(--erp-text-primary)] mt-1">
+              ₹{Number(openingCash || 0).toLocaleString('en-IN')}
+            </div>
+          </div>
 
-          {!isAdmin && staffWallet && (
-            <div className="flex bg-indigo-900 dark:bg-indigo-950/80 border border-indigo-800 dark:border-indigo-700/60 rounded-xl p-3 shadow-md w-full sm:w-auto flex-wrap gap-y-3">
-              <div className="pr-4 border-r border-indigo-700/50 flex-1 sm:flex-none">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 mb-0.5 truncate">Cash Available</div>
-                <div className="text-lg font-black text-emerald-300">₹{staffWallet.cashBalance.toLocaleString('en-IN')}</div>
-              </div>
-              <div className="px-4 border-r border-indigo-700/50 flex-1 sm:flex-none">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 mb-0.5 truncate">Bank Available</div>
-                <div className="text-lg font-black text-emerald-300">₹{staffWallet.bankBalance.toLocaleString('en-IN')}</div>
-              </div>
-              <div className="pl-4 flex-1 sm:flex-none">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 mb-0.5 truncate">Total Spent Today</div>
-                <div className="text-lg font-black text-white">₹{staffWallet.spent.toLocaleString('en-IN')}</div>
-              </div>
+          <div className="rounded-2xl surface-card p-4">
+            <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)]">
+              Net Cash Movement
             </div>
-          )}
+            <div
+              className={`num text-xl sm:text-2xl font-bold mt-1 ${
+                netCashChange >= 0 ? 'text-[var(--erp-success)]' : 'text-[var(--erp-danger)]'
+              }`}
+            >
+              {netCashChange >= 0 ? '+' : '-'}₹{Math.abs(netCashChange).toLocaleString('en-IN')}
+            </div>
+          </div>
+
+          <div className="rounded-2xl surface-card p-4">
+            <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--erp-success)]">
+              Closing Cash
+            </div>
+            <div className="num text-xl sm:text-2xl font-bold text-[var(--erp-success)] mt-1">
+              ₹{Number(closingCash || 0).toLocaleString('en-IN')}
+            </div>
+          </div>
+
+          <div className="rounded-2xl surface-card p-4">
+            <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)]">
+              Pending Approvals
+            </div>
+            <div
+              className={`num text-xl sm:text-2xl font-bold mt-1 ${
+                pendingExpenses.length > 0
+                  ? 'text-[var(--erp-warning)]'
+                  : 'text-[var(--erp-text-primary)]'
+              }`}
+            >
+              {pendingExpenses.length}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Staff Wallet Strip */}
+      {!isAdmin && staffWallet && (
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <div className="rounded-2xl surface-card p-3.5 sm:p-4">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)] truncate">
+              Cash Available
+            </div>
+            <div className="num text-lg sm:text-2xl font-bold text-[var(--erp-success)] mt-1">
+              ₹{Number(staffWallet.cashBalance || 0).toLocaleString('en-IN')}
+            </div>
+          </div>
+          <div className="rounded-2xl surface-card p-3.5 sm:p-4">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)] truncate">
+              Bank Available
+            </div>
+            <div className="num text-lg sm:text-2xl font-bold text-[var(--erp-info)] mt-1">
+              ₹{Number(staffWallet.bankBalance || 0).toLocaleString('en-IN')}
+            </div>
+          </div>
+          <div className="rounded-2xl surface-card p-3.5 sm:p-4">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)] truncate">
+              Spent Today
+            </div>
+            <div className="num text-lg sm:text-2xl font-bold text-[var(--erp-text-primary)] mt-1">
+              ₹{Number(staffWallet.spent || 0).toLocaleString('en-IN')}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8">
         {/* ADD EXPENSE FORM (CLIENT COMPONENT - HIDDEN ON MOBILE) */}

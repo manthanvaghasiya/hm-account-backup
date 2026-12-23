@@ -47,21 +47,23 @@ export default function NetworkStatusBanner() {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed top-3 left-1/2 -translate-x-1/2 z-[100020] px-4 py-2 rounded-full shadow-lg border backdrop-blur-xl flex items-center gap-2 text-xs font-bold transition-all animate-in fade-in slide-in-from-top-2 duration-200 max-w-[calc(100vw-24px)] ${
+      className={`fixed top-3 left-1/2 -translate-x-1/2 z-[100020] px-3.5 py-1.5 rounded-full shadow-md border backdrop-blur-xl flex items-center gap-2 text-xs font-semibold transition-all fade-in-up max-w-[calc(100vw-24px)] ${
         isOffline
-          ? 'bg-rose-950/95 border-rose-500/40 text-rose-100'
-          : 'bg-emerald-950/95 border-emerald-500/40 text-emerald-100'
+          ? 'bg-[var(--erp-surface-elevated)]/95 border-[var(--erp-danger-border)] text-[var(--erp-danger)]'
+          : 'bg-[var(--erp-surface-elevated)]/95 border-[var(--erp-success-border)] text-[var(--erp-success)]'
       }`}
     >
       {isOffline ? (
         <>
-          <WifiOff size={14} className="text-rose-400 shrink-0" />
-          <span className="truncate">No internet — changes won&apos;t save until reconnected.</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+          <WifiOff size={13} className="shrink-0" />
+          <span className="truncate">Offline — changes save once reconnected</span>
         </>
       ) : (
         <>
-          <Wifi size={14} className="text-emerald-400 shrink-0" />
-          <span>Back online — ready to save.</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+          <Wifi size={13} className="shrink-0" />
+          <span>Back online</span>
         </>
       )}
     </div>

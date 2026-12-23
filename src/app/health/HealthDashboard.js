@@ -228,41 +228,98 @@ export default function HealthDashboard() {
 
 
 
+  const p2 = data?.phase2Readiness;
+  const healthIssues = [];
+  if (p2) {
+    if (p2.r2DocsReachable === false) healthIssues.push({ level: 'danger', text: 'R2 Docs bucket unreachable' });
+    if (p2.isMockInProduction) healthIssues.push({ level: 'danger', text: 'MOCK e-Sign active in production' });
+    if (p2.r2DocsWarning80) healthIssues.push({ level: 'warning', text: `R2 storage at ${p2.r2DocsPercentage}%` });
+    if ((p2.failedMessageLogsCount || 0) > 0) {
+      healthIssues.push({ level: 'warning', text: `${p2.failedMessageLogsCount} failed message(s)` });
+    }
+  }
+  const hasDanger = healthIssues.some((i) => i.level === 'danger');
+  const hasAnyIssue = healthIssues.length > 0;
+
   return (
 
-    <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-8 space-y-6 max-w-7xl mx-auto pb-24 lg:pb-10">
+
+      {/* ── Overall System Status Hero Banner ── */}
+      <div
+        className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          hasDanger
+            ? 'bg-[var(--erp-danger-soft)] border-[var(--erp-danger-border)]'
+            : hasAnyIssue
+            ? 'bg-[var(--erp-warning-soft)] border-[var(--erp-warning-border)]'
+            : 'bg-[var(--erp-success-soft)] border-[var(--erp-success-border)]'
+        }`}
+      >
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+              hasDanger
+                ? 'bg-[var(--erp-surface)] border-[var(--erp-danger-border)] text-[var(--erp-danger)]'
+                : hasAnyIssue
+                ? 'bg-[var(--erp-surface)] border-[var(--erp-warning-border)] text-[var(--erp-warning)]'
+                : 'bg-[var(--erp-surface)] border-[var(--erp-success-border)] text-[var(--erp-success)]'
+            }`}
+          >
+            {hasAnyIssue ? <AlertTriangle size={20} /> : <CheckCircle size={20} />}
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-semibold text-[var(--erp-text-primary)] m-0 tracking-tight">
+              {hasAnyIssue ? 'Attention Required — System & Cloud Health' : 'All Core Systems Operational'}
+            </h1>
+            <p className="text-xs sm:text-[13px] text-[var(--erp-text-muted)] m-0 mt-0.5">
+              Live checks across PostgreSQL, Cloudflare R2 storage, nightly backups, e-Sign mode, and messaging gateway.
+            </p>
+          </div>
+        </div>
+
+        {hasAnyIssue && (
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {healthIssues.map((issue) => (
+              <span
+                key={issue.text}
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border bg-[var(--erp-surface)] ${
+                  issue.level === 'danger'
+                    ? 'text-[var(--erp-danger)] border-[var(--erp-danger-border)]'
+                    : 'text-[var(--erp-warning)] border-[var(--erp-warning-border)]'
+                }`}
+              >
+                {issue.text}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* ── Page Header ── */}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 surface-card p-5 rounded-2xl">
 
         <div>
 
           <div className="flex items-center gap-2.5">
 
-            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
+            <div className="p-2 rounded-xl bg-[var(--erp-accent-soft)] text-[var(--erp-accent)] border border-[var(--erp-accent-border)]">
 
-              <Activity size={22} className="animate-pulse" />
+              <Activity size={20} />
 
             </div>
 
             <div>
 
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+              <h2 className="text-lg sm:text-xl font-semibold text-[var(--erp-text-primary)] tracking-tight m-0">
 
-                System & Cloud Health
+                System Telemetry &amp; Readiness
 
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold border border-emerald-200">
+              </h2>
 
-                  All Systems Operational
+              <p className="text-xs sm:text-sm text-[var(--erp-text-muted)] mt-0.5 m-0">
 
-                </span>
-
-              </h1>
-
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-
-                100% Live metrics: Render PostgreSQL, Cloudflare R2 Backups, Docker Cron, and Monthly Software Cost.
+                Real-time Render PostgreSQL, Cloudflare R2 Backups, Cron status, and Monthly Software Cost.
 
               </p>
 

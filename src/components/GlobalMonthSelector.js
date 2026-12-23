@@ -13,6 +13,7 @@ export default function GlobalMonthSelector({
 }) {
   const router = useRouter();
   const isSidebar = variant === 'sidebar';
+  const isTopbar = variant === 'topbar';
 
   const dateToUse = currentDate || new Date();
 
@@ -73,6 +74,66 @@ export default function GlobalMonthSelector({
           &apos;{shortYear}
         </span>
       </button>
+    );
+  }
+
+  if (isTopbar) {
+    return (
+      <div
+        suppressHydrationWarning
+        className={`h-9 rounded-full px-1 flex items-center gap-0.5 border transition-colors ${
+          isPresentMonth
+            ? 'bg-[var(--erp-surface-subtle)] border-[var(--erp-border)]'
+            : 'bg-[var(--erp-warning-soft)] border-[var(--erp-warning-border)]'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={handlePrevMonth}
+          aria-label="Previous Month"
+          className="w-7 h-7 flex items-center justify-center rounded-full text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)] hover:bg-[var(--erp-surface)] transition-colors cursor-pointer"
+        >
+          <ChevronLeft size={14} />
+        </button>
+
+        <div className="flex items-center gap-1.5 px-1.5 min-w-[92px] justify-center">
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              isPresentMonth ? 'bg-emerald-500' : 'bg-amber-500'
+            }`}
+          />
+          <span
+            suppressHydrationWarning
+            className={`num text-xs font-semibold tracking-tight select-none whitespace-nowrap ${
+              isPresentMonth
+                ? 'text-[var(--erp-text-primary)]'
+                : 'text-[var(--erp-warning)]'
+            }`}
+          >
+            {monthName}
+          </span>
+          {!isPresentMonth && (
+            <button
+              type="button"
+              onClick={handleResetToPresent}
+              title="Back to current month"
+              aria-label="Back to current month"
+              className="p-0.5 rounded-full text-[var(--erp-warning)] hover:bg-amber-500/15 transition-colors cursor-pointer"
+            >
+              <RotateCcw size={11} />
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleNextMonth}
+          aria-label="Next Month"
+          className="w-7 h-7 flex items-center justify-center rounded-full text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)] hover:bg-[var(--erp-surface)] transition-colors cursor-pointer"
+        >
+          <ChevronRight size={14} />
+        </button>
+      </div>
     );
   }
 

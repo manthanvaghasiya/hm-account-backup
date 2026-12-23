@@ -7,7 +7,7 @@ import LedgerTabs from './LedgerTabs';
 import prisma from '@/lib/prisma';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 
-import ThemeToggle from '@/components/ThemeToggle';
+import { PageHeader, InfoHint } from '@/components/ui';
 
 export default async function HistoryPage() {
   const session = await getSession();
@@ -107,20 +107,59 @@ export default async function HistoryPage() {
     grossProfit: Number(v.salePrice || 0) - Number(v.purchasePrice || 0)
   }));
 
+  const netPeriodFlow = Number(totalIncome || 0) - Number(totalExpenses || 0);
+  const periodLabel = new Date(year, month, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+
   return (
-    <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 pt-1 md:p-8 flex flex-col gap-3 md:gap-8 text-slate-900 dark:text-slate-100 pb-24 md:pb-8">
-      <div className="flex justify-between items-center md:items-end gap-2 md:gap-4 border-b border-slate-200 dark:border-slate-800 pb-2.5 md:pb-5 mb-1 md:mb-6 sticky top-0 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-3 px-3 sm:-mx-4 sm:px-4 md:mx-0 md:px-0">
-        <div>
-          <div className="flex items-center gap-2.5 mb-0.5 md:mb-1">
-            <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-lg flex items-center justify-center border border-indigo-100 dark:border-indigo-900/50 shadow-2xs">
-              <BookOpen size={16} className="md:w-5 md:h-5" />
-            </div>
-            <h1 className="text-xl md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 m-0">Ledger History</h1>
+    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-5 sm:gap-6 text-[var(--erp-text-primary)] pb-24 lg:pb-10">
+      <PageHeader
+        title="Ledger History & Rojmel"
+        subtitle={`Monthly cash-basis income, expenses & reconciliation for ${periodLabel}.`}
+        icon={BookOpen}
+      />
+
+      {/* Rojmel Reconciliation Equation Strip */}
+      <div className="rounded-2xl surface-card p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+        <div className="rounded-xl bg-[var(--erp-success-soft)] border border-[var(--erp-success-border)] px-4 py-3">
+          <div className="flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--erp-success)]">
+            ↗ Total Inflow (Income)
+            <InfoHint text="Operating income plus firm car profit realized on cash basis this month." />
           </div>
-          <p className="text-[11px] md:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium ml-10 md:ml-13">Monthly cash & bank ledger movements</p>
+          <div className="num text-xl sm:text-2xl font-bold text-[var(--erp-success)] mt-1">
+            ₹{Number(totalIncome || 0).toLocaleString('en-IN')}
+          </div>
         </div>
-        <div className="flex items-center gap-1.5 md:hidden">
-          <ThemeToggle compact={true} />
+
+        <div className="rounded-xl bg-[var(--erp-danger-soft)] border border-[var(--erp-danger-border)] px-4 py-3">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--erp-danger)]">
+            ↙ − Total Outflow (Expenses)
+          </div>
+          <div className="num text-xl sm:text-2xl font-bold text-[var(--erp-danger)] mt-1">
+            ₹{Number(totalExpenses || 0).toLocaleString('en-IN')}
+          </div>
+        </div>
+
+        <div
+          className={`rounded-xl border px-4 py-3 ${
+            netPeriodFlow >= 0
+              ? 'bg-[var(--erp-accent-soft)] border-[var(--erp-accent-border)]'
+              : 'bg-[var(--erp-danger-soft)] border-[var(--erp-danger-border)]'
+          }`}
+        >
+          <div
+            className={`text-[10.5px] font-semibold uppercase tracking-wider ${
+              netPeriodFlow >= 0 ? 'text-[var(--erp-accent)]' : 'text-[var(--erp-danger)]'
+            }`}
+          >
+            = Net Monthly Flow
+          </div>
+          <div
+            className={`num text-xl sm:text-2xl font-bold mt-1 ${
+              netPeriodFlow >= 0 ? 'text-[var(--erp-accent)]' : 'text-[var(--erp-danger)]'
+            }`}
+          >
+            {netPeriodFlow >= 0 ? '+' : '-'}₹{Math.abs(netPeriodFlow).toLocaleString('en-IN')}
+          </div>
         </div>
       </div>
 

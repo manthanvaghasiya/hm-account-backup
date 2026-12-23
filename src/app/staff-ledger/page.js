@@ -6,7 +6,7 @@ import { BookOpen, Wallet, Clock, Car, Building2 } from 'lucide-react';
 import { getAccountBalances } from '@/actions/accounts';
 import { parseRequestedMode } from '@/lib/paymentParser';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
-import ThemeToggle from '@/components/ThemeToggle';
+import { PageHeader, KpiCard, EmptyState } from '@/components/ui';
 
 export const metadata = {
   title: 'My Monthly Ledger | Hariram Accounting',
@@ -198,79 +198,57 @@ export default async function StaffLedgerPage() {
     const monthName = new Date(year, month).toLocaleString('en-US', { month: 'long', year: 'numeric' });
 
     return (
-    <div className="w-full px-4 pt-1 pb-4 md:p-8 flex flex-col gap-6 text-slate-900 dark:text-slate-100">
-      <div className="flex justify-between items-center md:items-end gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 md:pb-5 sticky top-0 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-xl z-30 pt-1 md:pt-0 -mx-4 px-4 md:mx-0 md:px-0">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <div className="w-10 h-10 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-lg flex items-center justify-center border border-indigo-100 dark:border-indigo-900/50 shadow-sm">
-              <BookOpen size={20} />
-            </div>
-            <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 m-0">My Monthly Ledger</h1>
-          </div>
-          <p className="text-slate-500 dark:text-slate-400 m-0 font-medium ml-13">All your transactions for {monthName}</p>
-        </div>
-        <div className="flex items-center gap-1.5 md:hidden">
-          <ThemeToggle compact={true} />
-        </div>
-      </div>
+    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-5 sm:gap-6 text-[var(--erp-text-primary)] pb-24 lg:pb-10">
+      <PageHeader
+        title="My Monthly Ledger"
+        subtitle={`Your salary, advances (Upad), and expense submissions for ${monthName}.`}
+        icon={BookOpen}
+      />
 
-      {/* Stat Cards - Native Mobile Layout */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-4">
-        {/* Total Salary */}
-        <div className="col-span-2 md:col-span-1 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-900/50 rounded-xl p-3 md:p-5 shadow-sm flex items-center gap-3">
-          <div className="p-2 md:p-3 bg-indigo-100 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 rounded-lg">
-            <BookOpen size={20} className="md:w-6 md:h-6" />
-          </div>
-          <div>
-            <div className="text-[10px] md:text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400 mb-0.5">Salary Received</div>
-            <div className="text-xl md:text-2xl font-black text-indigo-700 dark:text-indigo-300 leading-none">₹{totalSalary.toLocaleString('en-IN')}</div>
-          </div>
-        </div>
-
-        {/* Total Advance */}
-        <div className="col-span-2 md:col-span-1 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900/50 rounded-xl p-3 md:p-5 shadow-sm flex flex-col justify-center gap-1">
-          <div className="text-[9px] md:text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400">Upad/Advance Received</div>
-          <div className="text-lg md:text-2xl font-black text-blue-700 dark:text-blue-300 leading-none">₹{totalAdvances.toLocaleString('en-IN')}</div>
-          <div className="flex justify-between items-center mt-1.5 text-[9px] md:text-[10px] font-bold text-blue-800 dark:text-blue-200 bg-blue-100/50 dark:bg-blue-900/40 p-1.5 rounded">
-            <span>Cash: ₹{cashAdvances.toLocaleString('en-IN')}</span>
-            <span>Bank: ₹{bankAdvances.toLocaleString('en-IN')}</span>
-          </div>
-        </div>
-
-        {/* Total Spent */}
-        <div className="col-span-1 bg-red-50 dark:bg-rose-950/50 border border-red-200 dark:border-rose-900/50 rounded-xl p-3 md:p-5 shadow-sm flex flex-col justify-center gap-1">
-          <div className="text-[9px] md:text-xs font-bold uppercase tracking-widest text-red-600 dark:text-rose-400">Approved Spent</div>
-          <div className="text-lg md:text-2xl font-black text-red-700 dark:text-rose-300 leading-none">₹{totalApproved.toLocaleString('en-IN')}</div>
-        </div>
-
-        {/* Pending Approvals */}
-        <div className="col-span-1 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900/50 rounded-xl p-3 md:p-5 shadow-sm flex flex-col justify-center gap-1">
-          <div className="text-[9px] md:text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400">Pending Spent</div>
-          <div className="text-lg md:text-2xl font-black text-amber-700 dark:text-amber-300 leading-none">₹{totalPending.toLocaleString('en-IN')}</div>
-        </div>
-
-        {/* Remaining Balance (Cash in Hand / Due) */}
-        <div className={`col-span-2 md:col-span-1 border rounded-xl p-3 md:p-5 shadow-sm flex flex-col justify-center gap-1 ${netUpadAvailable < 0 ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-900/50' : 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-900/50'}`}>
-          <div className={`text-[9px] md:text-xs font-bold uppercase tracking-widest ${netUpadAvailable < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-            {netUpadAvailable < 0 ? 'Reimbursement Due' : 'Available Upad'}
-          </div>
-          <div className={`text-lg md:text-2xl font-black leading-none ${netUpadAvailable < 0 ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
-            ₹{Math.abs(netUpadAvailable).toLocaleString('en-IN')}
-          </div>
-          <div className={`flex justify-between items-center mt-1.5 text-[9px] md:text-[10px] font-bold p-1.5 rounded ${netUpadAvailable < 0 ? 'text-rose-800 dark:text-rose-200 bg-rose-100/50 dark:bg-rose-900/40' : 'text-emerald-800 dark:text-emerald-200 bg-emerald-100/50 dark:bg-emerald-900/40'}`}>
-            <span>Cash: ₹{netCashUpad.toLocaleString('en-IN')}</span>
-            <span>Bank: ₹{netBankUpad.toLocaleString('en-IN')}</span>
-          </div>
+      {/* Executive Staff KPI Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <KpiCard
+          label="Salary Received"
+          value={`₹${totalSalary.toLocaleString('en-IN')}`}
+          sublabel="Credited this month"
+          tone="accent"
+        />
+        <KpiCard
+          label="Upad / Advance"
+          value={`₹${totalAdvances.toLocaleString('en-IN')}`}
+          sublabel={`Cash ₹${cashAdvances.toLocaleString('en-IN')} · Bank ₹${bankAdvances.toLocaleString('en-IN')}`}
+          info="Money received from the showroom to spend on daily vehicle or office expenses."
+          tone="info"
+        />
+        <KpiCard
+          label="Approved Spent"
+          value={`₹${totalApproved.toLocaleString('en-IN')}`}
+          sublabel="Verified by Admin"
+          tone="danger"
+        />
+        <KpiCard
+          label="Pending Review"
+          value={`₹${totalPending.toLocaleString('en-IN')}`}
+          sublabel="Awaiting approval"
+          tone="warning"
+        />
+        <div className="col-span-2 lg:col-span-1">
+          <KpiCard
+            label={netUpadAvailable < 0 ? 'Reimbursement Due' : 'Available Upad'}
+            value={`₹${Math.abs(netUpadAvailable).toLocaleString('en-IN')}`}
+            sublabel={`Cash ₹${netCashUpad.toLocaleString('en-IN')} · Bank ₹${netBankUpad.toLocaleString('en-IN')}`}
+            tone={netUpadAvailable < 0 ? 'danger' : 'success'}
+          />
         </div>
       </div>
 
       <div className="mt-4">
         {sortedTransactions.length === 0 ? (
-          <div className="text-center py-16 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm">
-            <BookOpen size={48} className="mx-auto text-slate-300 dark:text-slate-600 mb-4" />
-            <h3 className="text-lg font-semibold text-slate-700 dark:text-slate-200">No Transactions Found</h3>
-            <p className="text-slate-500 dark:text-slate-400 mt-2">You haven&apos;t submitted any expenses in {monthName}.</p>
-          </div>
+          <EmptyState
+            icon={BookOpen}
+            title="No transactions found"
+            description={`You haven't submitted any expenses or received advances in ${monthName}.`}
+          />
         ) : (
           <div className="flex flex-col gap-3">
             {/* Mobile Card Layout */}

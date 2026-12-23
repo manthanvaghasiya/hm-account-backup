@@ -27,6 +27,9 @@ registerHooks({
       const withExt = target.endsWith('.js') ? target : `${target}.js`;
       return { url: pathToFileURL(withExt).href, shortCircuit: true };
     }
+    if (specifier.startsWith('./') && !specifier.endsWith('.js') && context.parentURL?.includes('/src/')) {
+      return nextResolve(`${specifier}.js`, context);
+    }
     return nextResolve(specifier, context);
   },
 });
@@ -35,11 +38,13 @@ const imp = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
 
 const {
   getConfiguredEsignProvider,
+  getDealerSignMode,
   createEmbeddedEsignSession,
   verifyEsignWebhookSecret,
 } = await imp('src/lib/esign.js');
 const {
   buildWhatsAppShareUrl,
+  buildPurchaseMessage,
   isWhatsAppLiveConfigured,
   isSmsLiveConfigured,
   getPreferredAutoChannel,
@@ -55,6 +60,12 @@ const { sanitizeSpreadsheetCell } = await imp('src/app/export/exportMetrics.js')
 const { checkRateLimit, recordFailedAttempt, resetRateLimit } = await imp('src/lib/rateLimit.js');
 const { generateAgreementPdfBuffer } = await imp('src/lib/pdfAgreement.js');
 const { generateVehicleDossierPdf } = await imp('src/lib/pdfDossier.js');
+const { containsRawGovId, redactRawGovIds, sanitizeAuditObject } = await imp('src/lib/validations.js');
+const {
+  buildVehicleExportRows,
+  buildAgreementExportRows,
+  buildMessageLogExportRows,
+} = await imp('src/app/export/exportFormatters.js');
 
 const passed = [];
 async function test(name, fn) {
@@ -261,6 +272,162 @@ await test('pdfAgreement extreme Unicode/long-name stress + pdfDossier >20 cap &
   assert.equal(dossier.totalPages, 1);
   assert.ok(dossier.warnings.some((w) => w.includes('Attachment limit reached')), 'Must enforce 20-attachment cap');
   assert.ok(dossier.warnings.some((w) => w.includes('12 MB')), 'Must enforce 12 MB single-file cap');
+});
+
+await test('validations redact raw 12-digit gov IDs and strip transient provider CDN URLs', () => {
+  // Build test sequence dynamically at runtime (zero hardcoded 12-digit IDs in source)
+  const seq = ['12', '34', ' ', '56', '78', ' ', '90', '12'].join('');
+  assert.equal(containsRawGovId(`Ref ${seq}`), true);
+  assert.equal(redactRawGovIds(`Ref ${seq}`), 'Ref XXXX-XXXX-9012');
+  const cleaned = sanitizeAuditObject({
+    note: `ID ${seq}`,
+    fileUrl: 'https://cdn.example.com/ephemeral.pdf',
+    auditTrailUrl: 'https://cdn.example.com/audit.pdf',
+    provider: 'LEEGALITY',
+  });
+  assert.equal(cleaned.note, 'ID XXXX-XXXX-9012');
+  assert.equal('fileUrl' in cleaned, false);
+  assert.equal('auditTrailUrl' in cleaned, false);
+  assert.equal(cleaned.provider, 'LEEGALITY');
+});
+
+// 5. PROMPT 2 REGRESSION TESTS
+await test('Purchase Token / Advance Paid math reconciles paid + pending with zero double-entry', () => {
+  const vehicle = {
+    id: 'v-ptok',
+    status: 'IN_STOCK',
+    isLegacy: false,
+    purchasePrice: 400000,
+    payableAccountId: 'acc-seller',
+    expenses: [],
+    tokens: [],
+    partnerships: [],
+  };
+  const initialTxs = [
+    { category: 'VEHICLE_PURCHASE', type: 'DEBIT', transactionMode: 'CASH', amount: 50000, description: 'Expense: Purchased car Maruti Swift (GJ05XX1111) - Firm Payment 1', accountId: 'acc-cash', account: { type: 'CASH' } },
+    { category: 'VEHICLE_PURCHASE', type: 'CREDIT', transactionMode: 'PENDING', amount: 350000, description: 'Auto-Entry: Pending Udhari for Maruti Swift (GJ05XX1111)', accountId: 'acc-seller', account: { type: 'UGHRANI' } },
+  ];
+  const finInitial = calculateVehicleFinancials(vehicle, initialTxs);
+  assert.equal(finInitial.effectivePurchasePrice, 400000, '50k advance + 350k pending = 400k');
+  assert.equal(finInitial.purchasePendingBalance, 350000, 'Pending balance must equal 350k');
+
+  // Settle 150k from Bank + vendor contra debit leg (must NOT double-count purchasePrice or pending)
+  const afterSettlementTxs = [
+    ...initialTxs,
+    { category: 'VEHICLE_PURCHASE', type: 'DEBIT', transactionMode: 'BANK', amount: 150000, description: 'Auto-Entry: Paid Pending Udhari for Maruti Swift', accountId: 'acc-bank', account: { type: 'BANK' } },
+    { category: 'VEHICLE_PURCHASE', type: 'DEBIT', transactionMode: 'BANK', amount: 150000, description: 'Auto-Entry: Received Payment for Udhari on Maruti Swift', accountId: 'acc-seller', account: { type: 'UGHRANI' } },
+  ];
+  const finAfter = calculateVehicleFinancials(vehicle, afterSettlementTxs);
+  assert.equal(finAfter.effectivePurchasePrice, 400000, 'Settlement must NOT inflate purchase price');
+  assert.equal(finAfter.purchasePendingBalance, 200000, '350k - 150k = 200k pending (zero double-entry)');
+
+  const msgEn = buildPurchaseMessage({
+    sellerName: 'Ramesh',
+    vehicleLabel: 'Maruti Swift',
+    purchasePrice: 400000,
+    paidAmount: 50000,
+    pendingBalance: 350000,
+    lang: 'EN',
+  });
+  assert.ok(msgEn.includes('Advance Paid: Rs.50,000') && msgEn.includes('Pending Payable: Rs.3,50,000'));
+  const msgGu = buildPurchaseMessage({
+    sellerName: 'Ramesh',
+    vehicleLabel: 'Maruti Swift',
+    purchasePrice: 400000,
+    paidAmount: 50000,
+    pendingBalance: 350000,
+    lang: 'GU',
+  });
+  assert.ok(msgGu.includes('₹50,000') && msgGu.includes('₹3,50,000'));
+});
+
+await test('getDealerSignMode respects override > DEALER_SIGN_MODE > ESIGN_DUAL_PARTY > AUTO_STAMP', () => {
+  const prevMode = process.env.DEALER_SIGN_MODE;
+  const prevLegacy = process.env.ESIGN_DUAL_PARTY;
+  delete process.env.DEALER_SIGN_MODE;
+  delete process.env.ESIGN_DUAL_PARTY;
+  try {
+    assert.equal(getDealerSignMode(), 'AUTO_STAMP');
+    assert.equal(getDealerSignMode('DUAL_PARTY'), 'DUAL_PARTY');
+    process.env.ESIGN_DUAL_PARTY = 'true';
+    assert.equal(getDealerSignMode(), 'DUAL_PARTY');
+    process.env.DEALER_SIGN_MODE = 'AUTO_STAMP';
+    assert.equal(getDealerSignMode(), 'AUTO_STAMP');
+    process.env.DEALER_SIGN_MODE = 'DUAL_PARTY';
+    assert.equal(getDealerSignMode(), 'DUAL_PARTY');
+    assert.equal(getDealerSignMode('AUTO_STAMP'), 'AUTO_STAMP');
+  } finally {
+    if (prevMode === undefined) delete process.env.DEALER_SIGN_MODE;
+    else process.env.DEALER_SIGN_MODE = prevMode;
+    if (prevLegacy === undefined) delete process.env.ESIGN_DUAL_PARTY;
+    else process.env.ESIGN_DUAL_PARTY = prevLegacy;
+  }
+});
+
+await test('Export formatters preserve legacy vehicle column order and exclude sensitive fields', () => {
+  const vRows = buildVehicleExportRows([
+    {
+      make: 'Maruti',
+      model: 'Swift',
+      registration: 'GJ05AA1234',
+      status: 'SOLD',
+      purchasePrice: 300000,
+      salePrice: 360000,
+      firmNetProfit: 50000,
+      expenses: [],
+      partyType: 'CUSTOMER',
+      latestAgreementStatus: 'COMPLETED',
+    },
+  ]);
+  const cols = Object.keys(vRows[0]);
+  assert.deepEqual(cols.slice(0, 14), [
+    'Sr. No',
+    'Vehicle',
+    'Registration',
+    'Status',
+    'Purchase Price (₹)',
+    'Total Repairs (₹)',
+    'Total Investment (₹)',
+    'Sale Price (₹)',
+    'Gross Margin (₹)',
+    'Firm Net Profit (₹)',
+    'Purchase Date',
+    'Sale Date',
+    'Customer Name',
+    'Customer Mobile',
+  ]);
+  assert.deepEqual(cols.slice(14), ['Party Type', 'Agreement Status']);
+
+  const aRows = buildAgreementExportRows([
+    {
+      id: 'agr-1',
+      agreementType: 'SALE',
+      vehicleLabel: 'Maruti Swift',
+      vehicleReg: 'GJ05AA1234',
+      partyType: 'CUSTOMER',
+      signerName: '=EVIL',
+      status: 'COMPLETED',
+      esignProvider: 'LEEGALITY',
+      signingUrl: 'https://secret.example.com/sign',
+      maskedAadhaar: 'XXXX-XXXX-0000',
+    },
+  ]);
+  assert.ok(aRows[0]['Signer Name'].startsWith("'="));
+  assert.equal('signingUrl' in aRows[0], false);
+  assert.equal('maskedAadhaar' in aRows[0], false);
+
+  const mRows = buildMessageLogExportRows([
+    {
+      id: 'log-1',
+      channel: 'WHATSAPP',
+      eventType: 'SALE',
+      recipientMasked: 'XXXXXX3210',
+      referenceId: 'agr-1',
+      provider: 'MOCK',
+      status: 'QUEUED',
+    },
+  ]);
+  assert.equal(mRows[0]['Recipient (Masked)'], 'XXXXXX3210');
 });
 
 console.log(`\nALL ${passed.length} QA PASS 1 CHECKS PASSED.`);

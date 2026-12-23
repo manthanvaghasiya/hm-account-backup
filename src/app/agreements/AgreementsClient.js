@@ -21,6 +21,7 @@ import {
   sendEsignLinkToCustomer,
   sendDealConfirmationNotification,
 } from '@/actions/agreements';
+import { retryMessageLog } from '@/actions/health';
 import AgreementPreviewModal from '@/app/inventory/AgreementPreviewModal';
 
 const STATUS_BADGE = {
@@ -61,6 +62,7 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
   const [searchTerm, setSearchTerm] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [retryingLogId, setRetryingLogId] = useState(null);
 
   const [activeAgreement, setActiveAgreement] = useState(null);
 
@@ -238,6 +240,45 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
       }
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleRetryMessage = async (agrId, logId) => {
+    if (!logId || retryingLogId) return;
+    setRetryingLogId(logId);
+    try {
+      const res = await retryMessageLog(logId);
+      if (res?.success) {
+        const nextStatus = res.isMock ? 'QUEUED' : 'SENT';
+        setAgreements((prev) =>
+          prev.map((a) => {
+            if (a.id !== agrId) return a;
+            const logs = Array.isArray(a.messageLogs) ? [...a.messageLogs] : [];
+            if (logs[0]?.id === logId) {
+              logs[0] = {
+                ...logs[0],
+                status: nextStatus,
+                provider: res.isMock ? 'MOCK' : logs[0].provider,
+              };
+            }
+            return { ...a, messageLogs: logs };
+          })
+        );
+        toast.success(
+          res.alreadySentRecently
+            ? 'Already sent recently — skipped duplicate.'
+            : res.isMock
+            ? 'Retried (DRY_RUN mode — no live SMS/WhatsApp key)'
+            : 'Message re-sent successfully!'
+        );
+      } else if (res?.fallbackUrl) {
+        window.open(res.fallbackUrl, '_blank', 'noopener,noreferrer');
+        toast.success('Opened manual WhatsApp/SMS fallback link');
+      } else {
+        toast.error(res?.error || 'Could not retry message');
+      }
+    } finally {
+      setRetryingLogId(null);
     }
   };
 
@@ -459,20 +500,41 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                         {agr.partyType === 'DEALER' ? 'Dealer (₹0)' : 'Customer'}
                       </span>
-                      {latestLog && (
-                        <span
-                          className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            latestLog.status === 'SENT'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : latestLog.status === 'FAILED'
-                              ? 'bg-rose-50 text-rose-700'
-                              : 'bg-amber-50 text-amber-700'
-                          }`}
-                        >
-                          <MessageSquare size={10} />
-                          {latestLog.channel}: {latestLog.status}
-                        </span>
-                      )}
+                      {latestLog && (() => {
+                        const isDryRun =
+                          latestLog.status === 'QUEUED' || latestLog.provider === 'MOCK';
+                        const displayStatus = isDryRun ? 'DRY_RUN' : latestLog.status;
+                        return (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                latestLog.status === 'SENT' && !isDryRun
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : latestLog.status === 'FAILED'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              <MessageSquare size={10} />
+                              {latestLog.channel}: {displayStatus}
+                            </span>
+                            {latestLog.status === 'FAILED' && (
+                              <button
+                                type="button"
+                                disabled={retryingLogId === latestLog.id}
+                                onClick={() => handleRetryMessage(agr.id, latestLog.id)}
+                                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white transition-colors disabled:opacity-60 cursor-pointer"
+                              >
+                                <RefreshCw
+                                  size={9}
+                                  className={retryingLogId === latestLog.id ? 'animate-spin' : ''}
+                                />
+                                {retryingLogId === latestLog.id ? 'Retrying...' : 'Retry Send'}
+                              </button>
+                            )}
+                          </span>
+                        );
+                      })()}
                     </div>
 
                     <div className="text-sm font-black text-slate-900 dark:text-white truncate">

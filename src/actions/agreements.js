@@ -11,7 +11,12 @@ import {
   deleteFileFromR2,
   isSafeDocumentKey,
 } from '@/lib/r2Storage';
-import { createEmbeddedEsignSession, getConfiguredEsignProvider } from '@/lib/esign';
+import {
+  createEmbeddedEsignSession,
+  getConfiguredEsignProvider,
+  getDealerSignMode,
+} from '@/lib/esign';
+import { redactRawGovIds, sanitizeAuditObject } from '@/lib/validations';
 import {
   sendDealNotification,
   sendAutoDealNotification,
@@ -207,15 +212,15 @@ export async function generateVehicleAgreement({
           ...(wasPendingSign ? { signingUrl: null, esignTransactionId: null } : {}),
           status: 'DRAFT',
           failureReason: null,
-          auditTrail: {
+          auditTrail: sanitizeAuditObject({
             ...prevTrail,
-            place: resolvedPlace,
+            place: redactRawGovIds(resolvedPlace),
             rcDetails: resolvedRcDetails,
             billBookDetails: resolvedBillDetails,
             outdated: false,
             regeneratedAt: new Date().toISOString(),
             ...(wasPendingSign ? { resetFromPendingSignAt: new Date().toISOString() } : {}),
-          },
+          }),
         },
       });
     } else {
@@ -231,11 +236,11 @@ export async function generateVehicleAgreement({
           checklistDocs: docsSnapshot,
           esignProvider: getConfiguredEsignProvider() || 'LEEGALITY',
           status: 'DRAFT',
-          auditTrail: {
-            place: resolvedPlace,
+          auditTrail: sanitizeAuditObject({
+            place: redactRawGovIds(resolvedPlace),
             ...(cleanRcInput ? { rcDetails: resolvedRcDetails } : {}),
             ...(cleanBillInput ? { billBookDetails: resolvedBillDetails } : {}),
-          },
+          }),
         },
       });
     }
@@ -369,6 +374,8 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
                 sellerName: updated.signerName,
                 vehicleLabel,
                 purchasePrice: updated.dealAmount,
+                paidAmount: Math.max(0, Number(updated.dealAmount || 0) - Number(updated.vehicle.purchasePendingBalance || 0)),
+                pendingBalance: updated.vehicle.purchasePendingBalance,
                 lang,
               })
             : buildSaleMessage({
@@ -458,7 +465,7 @@ async function resolveBaseUrl() {
 /**
  * Initiates a No-Email In-App Embedded Aadhaar e-Sign session for an agreement.
  */
-export async function initiateInAppEsign({ agreementId }) {
+export async function initiateInAppEsign({ agreementId, dealerSignMode = null }) {
   try {
     await requireAdmin();
     const agreement = await prisma.vehicleAgreement.findUnique({
@@ -491,7 +498,13 @@ export async function initiateInAppEsign({ agreementId }) {
       agreement,
       pdfBuffer: buffer,
       baseUrl,
+      dealerSignMode,
     });
+
+    const prevTrail =
+      agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
+        ? agreement.auditTrail
+        : {};
 
     const updated = await prisma.vehicleAgreement.update({
       where: { id: agreement.id },
@@ -501,10 +514,16 @@ export async function initiateInAppEsign({ agreementId }) {
         signingUrl: session.signingUrl,
         status: 'PENDING_SIGN',
         failureReason: null,
+        auditTrail: sanitizeAuditObject({
+          ...prevTrail,
+          dealerSignMode: session.dealerSignMode || getDealerSignMode(dealerSignMode),
+          lastSessionCreatedAt: new Date().toISOString(),
+        }),
       },
     });
 
     revalidatePath('/inventory');
+    revalidatePath('/agreements');
     return {
       success: true,
       agreement: serializeAgreement(updated),
@@ -513,6 +532,113 @@ export async function initiateInAppEsign({ agreementId }) {
   } catch (error) {
     console.error('Failed to initiate in-app e-Sign:', error);
     return { success: false, error: error.message || 'Could not start Aadhaar e-Sign.' };
+  }
+}
+
+/**
+ * 1-Tap Re-Send Signing Link for FAILED, EXPIRED, REJECTED, or stale PENDING_SIGN agreements.
+ * Creates a fresh embedded signing session, clears prior error state, records auditTrail metadata,
+ * and dispatches the fresh link via WhatsApp/SMS (with manual link fallback).
+ */
+export async function resendEsignSessionLink({
+  agreementId,
+  channel = 'WHATSAPP',
+  lang = 'EN',
+  dealerSignMode = null,
+}) {
+  try {
+    await requireAdmin();
+    const agreement = await prisma.vehicleAgreement.findUnique({
+      where: { id: agreementId },
+      include: { vehicle: true },
+    });
+    if (!agreement) {
+      return { success: false, error: 'Agreement not found.' };
+    }
+    if (agreement.partyType === 'DEALER') {
+      return { success: false, error: 'Dealer agreements skip Aadhaar OTP e-Sign.' };
+    }
+    if (['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status)) {
+      return { success: false, error: 'This agreement is already signed and finalized.' };
+    }
+    if (!agreement.unsignedPdfKey) {
+      return { success: false, error: 'Draft PDF has not been generated yet. Refresh Draft first.' };
+    }
+    const provider = getConfiguredEsignProvider();
+    if ((provider === 'LEEGALITY' || provider === 'SIGNZY') && !cleanTenDigitMobile(agreement.signerMobile)) {
+      return {
+        success: false,
+        error: 'A valid 10-digit customer mobile number is required to re-send Aadhaar e-Sign.',
+      };
+    }
+
+    const { buffer } = await getFileBufferFromR2(agreement.unsignedPdfKey);
+    const baseUrl = await resolveBaseUrl();
+    const session = await createEmbeddedEsignSession({
+      agreement,
+      pdfBuffer: buffer,
+      baseUrl,
+      dealerSignMode,
+    });
+
+    const prevTrail =
+      agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
+        ? agreement.auditTrail
+        : {};
+    const resendCount = Number(prevTrail.resendCount || 0) + 1;
+
+    const updated = await prisma.vehicleAgreement.update({
+      where: { id: agreement.id },
+      data: {
+        esignProvider: session.provider,
+        esignTransactionId: session.transactionId,
+        signingUrl: session.signingUrl,
+        status: 'PENDING_SIGN',
+        failureReason: null,
+        auditTrail: sanitizeAuditObject({
+          ...prevTrail,
+          dealerSignMode: session.dealerSignMode || getDealerSignMode(dealerSignMode),
+          previousStatusBeforeResend: agreement.status,
+          resentAt: new Date().toISOString(),
+          resendCount,
+        }),
+      },
+    });
+
+    const vehicleLabel = `${agreement.vehicle?.make || ''} ${agreement.vehicle?.model || ''}${
+      agreement.vehicle?.registration ? ` (${agreement.vehicle.registration})` : ''
+    }`.trim();
+
+    const message = buildEsignLinkMessage({
+      signerName: updated.signerName,
+      vehicleLabel,
+      agreementType: updated.agreementType,
+      signingUrl: session.signingUrl,
+      lang,
+    });
+
+    const dispatchRes = updated.signerMobile
+      ? await sendDealNotification({
+          channel,
+          eventType: 'ESIGN_LINK',
+          mobile: updated.signerMobile,
+          message,
+          lang,
+          referenceId: updated.id,
+          forceResend: true,
+        })
+      : { success: true, isMock: true, fallbackUrl: null };
+
+    revalidatePath('/inventory');
+    revalidatePath('/agreements');
+    return {
+      ...dispatchRes,
+      agreement: serializeAgreement(updated),
+      signingUrl: session.signingUrl,
+    };
+  } catch (error) {
+    console.error('Failed to re-send signing link:', error);
+    return { success: false, error: error.message || 'Could not re-send signing link.' };
   }
 }
 
@@ -626,6 +752,8 @@ export async function sendDealConfirmationNotification({ agreementId, channel = 
         sellerName: agreement.signerName,
         vehicleLabel,
         purchasePrice: agreement.dealAmount,
+        paidAmount: Math.max(0, Number(agreement.dealAmount || 0) - Number(agreement.vehicle.purchasePendingBalance || 0)),
+        pendingBalance: agreement.vehicle.purchasePendingBalance,
         lang,
       });
     } else {
@@ -714,6 +842,7 @@ export async function getAllAgreementsHub() {
           referenceId: true,
           channel: true,
           eventType: true,
+          provider: true,
           status: true,
           createdAt: true,
         },
@@ -732,6 +861,7 @@ export async function getAllAgreementsHub() {
           id: log.id,
           channel: log.channel,
           eventType: log.eventType,
+          provider: log.provider || null,
           status: log.status,
           createdAt: log.createdAt ? log.createdAt.toISOString() : null,
         });

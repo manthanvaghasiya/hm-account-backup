@@ -81,3 +81,48 @@ export const AddExpenseSchema = z.object({
   expenseType: z.enum(['CAR_EXPENSE', 'OFFICE_EXPENSE', 'INCOME']),
   vehicleId: ZOptionalId.nullable(),
 });
+
+// Privacy helpers (Aadhaar Act / UIDAI): detect & mask any standalone 12-digit ID sequence
+const RAW_GOV_ID_PATTERN = /\b(\d{4})[\s-]?(\d{4})[\s-]?(\d{4})\b/g;
+const TRANSIENT_URL_KEYS = new Set([
+  'fileUrl',
+  'signedFileUrl',
+  'signedPdfUrl',
+  'signedUrl',
+  'documentUrl',
+  'auditTrailUrl',
+  'downloadUrl',
+  'url',
+]);
+
+export function containsRawGovId(value) {
+  if (typeof value !== 'string') return false;
+  RAW_GOV_ID_PATTERN.lastIndex = 0;
+  return RAW_GOV_ID_PATTERN.test(value);
+}
+
+export function redactRawGovIds(value) {
+  if (typeof value !== 'string') return value;
+  RAW_GOV_ID_PATTERN.lastIndex = 0;
+  return value.replace(RAW_GOV_ID_PATTERN, 'XXXX-XXXX-$3');
+}
+
+export function sanitizeAuditObject(input, depth = 0) {
+  if (depth > 4 || input === null || input === undefined) return input;
+  if (typeof input === 'string') return redactRawGovIds(input);
+  if (Array.isArray(input)) {
+    return input.slice(0, 50).map((item) => sanitizeAuditObject(item, depth + 1));
+  }
+  if (typeof input === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(input)) {
+      // Never persist short-lived provider CDN URLs or inline base64 PDFs into auditTrail JSON
+      if (TRANSIENT_URL_KEYS.has(k) || k === 'file' || k === 'signedFile' || k === 'signedPdfBase64') {
+        continue;
+      }
+      out[k] = sanitizeAuditObject(v, depth + 1);
+    }
+    return out;
+  }
+  return input;
+}

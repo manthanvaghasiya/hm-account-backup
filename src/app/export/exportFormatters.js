@@ -51,9 +51,40 @@ export function buildVehicleExportRows(vehicles) {
       'Purchase Date': formatExportDate(v.purchaseDate),
       'Sale Date': formatExportDate(v.saleDate),
       'Customer Name': sanitizeSpreadsheetCell(v.customerName || '-'),
-      'Customer Mobile': v.customerMobile || '-'
+      'Customer Mobile': v.customerMobile || '-',
+      'Party Type': sanitizeSpreadsheetCell(v.partyType || (v.status === 'SOLD' ? v.salePartyType : v.purchasePartyType) || 'CUSTOMER'),
+      'Agreement Status': sanitizeSpreadsheetCell(v.latestAgreementStatus || 'NONE')
     };
   });
+}
+
+export function buildAgreementExportRows(agreements) {
+  return (agreements || []).map((a, idx) => ({
+    'Sr. No': idx + 1,
+    'Agreement ID': a.id || '-',
+    'Created Date': formatExportDate(a.createdAt),
+    'Type': sanitizeSpreadsheetCell(a.agreementType || '-'),
+    'Vehicle': sanitizeSpreadsheetCell(a.vehicleLabel || '-'),
+    'Registration': sanitizeSpreadsheetCell(a.vehicleReg || 'Unregistered'),
+    'Party Type': sanitizeSpreadsheetCell(a.partyType || 'CUSTOMER'),
+    'Signer Name': sanitizeSpreadsheetCell(a.signerName || '-'),
+    'Status': sanitizeSpreadsheetCell(a.status || '-'),
+    'Provider': sanitizeSpreadsheetCell(a.esignProvider || '-'),
+    'Signed Date': formatExportDate(a.signedAt)
+  }));
+}
+
+export function buildMessageLogExportRows(messageLogs) {
+  return (messageLogs || []).map((l, idx) => ({
+    'Sr. No': idx + 1,
+    'Date': formatExportDate(l.createdAt),
+    'Channel': sanitizeSpreadsheetCell(l.channel || '-'),
+    'Event Type': sanitizeSpreadsheetCell(l.eventType || '-'),
+    'Recipient (Masked)': sanitizeSpreadsheetCell(l.recipientMasked || '-'),
+    'Reference ID': sanitizeSpreadsheetCell(l.referenceId || '-'),
+    'Provider': sanitizeSpreadsheetCell(l.provider || '-'),
+    'Delivery Status': sanitizeSpreadsheetCell(l.status || '-')
+  }));
 }
 
 export function buildExpenseExportRows(expenses) {
@@ -84,7 +115,7 @@ export function buildAccountExportRows(accounts) {
 
 export function downloadCsvFromRows(rows, fileName) {
   const sheet = XLSX.utils.json_to_sheet(rows);
-  const csvString = XLSX.utils.sheet_to_csv(sheet);
+  const csvString = `\uFEFF${XLSX.utils.sheet_to_csv(sheet)}`;
   const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

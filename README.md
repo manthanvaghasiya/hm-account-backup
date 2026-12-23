@@ -35,4 +35,14 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## Cloudflare R2 Object Versioning & Backup
+
+The nightly cron job (`.github/workflows/nightly-backup.yml` → `backup-job/backup.sh`) runs `pg_dump` to back up **PostgreSQL tables and metadata only** (including `Vehicle`, `Transaction`, `VehicleAgreement`, and `MessageLog`).
+
+Binary files stored inside Cloudflare R2 (`vehicles/*/docs/*` KYC/RC images and `vehicles/*/agreements/*.pdf` signed agreements) are **not** included in `pg_dump`. To protect them:
+
+1. Enable **Object Versioning** (or periodic R2-to-R2/S3 mirror sync via `rclone`) on your R2 bucket in the Cloudflare Dashboard.
+2. Keep `R2_BUCKET_NAME` / `R2_DOCS_BUCKET_NAME` private (never attach a public custom domain).
+3. Use **System Health → Clean Temp (>24h)** periodically to remove abandoned unreferenced files under `vehicles/pending/` without touching any linked vehicle document or signed agreement.
+
 <!-- Auto-Deploy Test -->

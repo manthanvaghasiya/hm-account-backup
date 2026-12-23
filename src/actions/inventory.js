@@ -645,7 +645,14 @@ export async function addVehicle(formData) {
         mobile: sellerMobile,
         referenceId: createdVehicleId,
         buildMessage: (lang) =>
-          buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice, lang }),
+          buildPurchaseMessage({
+            sellerName,
+            vehicleLabel,
+            purchasePrice,
+            paidAmount: Math.max(0, math.sub(purchasePrice, pendingAmount)),
+            pendingBalance: pendingAmount,
+            lang,
+          }),
       }).catch(() => {});
     }
 
@@ -1447,17 +1454,18 @@ export async function editVehicleAdvanced(formData) {
       if (!existing) throw new Error('Vehicle not found');
 
       if (registration && existing.status === 'IN_STOCK') {
-        const duplicateInStock = await tx.vehicle.findFirst({
+        const normalizedTarget = normalizeRegKey(registration);
+        const otherInStock = await tx.vehicle.findMany({
           where: {
             id: { not: vehicleId },
             status: 'IN_STOCK',
-            registration: {
-              equals: registration,
-              mode: 'insensitive',
-            },
+            registration: { not: null },
           },
-          select: { id: true },
+          select: { id: true, registration: true },
         });
+        const duplicateInStock = otherInStock.find(
+          (v) => normalizeRegKey(v.registration) === normalizedTarget
+        );
         if (duplicateInStock) {
           throw new Error('This registration number is already in stock.');
         }

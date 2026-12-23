@@ -7,7 +7,7 @@ import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/authGuard';
 
 import { ListObjectsV2Command } from '@aws-sdk/client-s3';
-import { getDocsBucketName, getR2Client } from '@/lib/r2Storage';
+import { getDocsBucketName, getR2Client, cleanupOrphanPendingUploads } from '@/lib/r2Storage';
 import { getConfiguredEsignProvider } from '@/lib/esign';
 import { getIstMonthBounds, getIstYearMonth } from '@/lib/monthHelper';
 import {
@@ -1279,6 +1279,10 @@ export async function getFailedMessageLogs() {
   }
 }
 
+const RETRY_COOLDOWN_MS = 10 * 1000;
+const RECENT_SENT_DEDUPE_MS = 5 * 60 * 1000;
+const retryCooldownMap = new Map();
+
 export async function retryMessageLog(logId) {
   try {
     await requireAdmin();
@@ -1286,12 +1290,45 @@ export async function retryMessageLog(logId) {
       return { success: false, error: 'Valid logId is required.' };
     }
 
+    const now = Date.now();
+    const lastAttempt = retryCooldownMap.get(logId) || 0;
+    if (now - lastAttempt < RETRY_COOLDOWN_MS) {
+      return {
+        success: false,
+        error: 'Please wait a few seconds before retrying this message again.',
+      };
+    }
+    retryCooldownMap.set(logId, now);
+
     const row = await prisma.messageLog.findUnique({ where: { id: logId } });
     if (!row) {
       return { success: false, error: 'Message log not found.' };
     }
     if (row.status !== 'FAILED') {
       return { success: true, alreadyResolved: true };
+    }
+
+    if (row.referenceId) {
+      const recentSent = await prisma.messageLog.findFirst({
+        where: {
+          referenceId: row.referenceId,
+          channel: row.channel,
+          eventType: row.eventType,
+          status: 'SENT',
+          createdAt: { gte: new Date(now - RECENT_SENT_DEDUPE_MS) },
+        },
+        select: { id: true },
+      });
+      if (recentSent) {
+        await prisma.messageLog.update({
+          where: { id: row.id },
+          data: {
+            status: 'RESOLVED',
+            errorMessage: `${row.errorMessage || 'Failed'} [Skipped duplicate: already SENT recently]`,
+          },
+        });
+        return { success: true, alreadySentRecently: true };
+      }
     }
 
     const text = row.payload?.message || '';
@@ -1324,6 +1361,44 @@ export async function retryMessageLog(logId) {
   } catch (error) {
     console.error('retryMessageLog Error:', error);
     return { success: false, error: error.message || 'Retry failed.' };
+  }
+}
+
+/**
+ * Cleans up abandoned temp uploads under `vehicles/pending/` older than 24 hours
+ * that are not referenced by any Vehicle or VehicleToken record.
+ */
+export async function cleanupPendingUploadsAction() {
+  try {
+    await requireAdmin();
+    const [vehicles, tokens] = await Promise.all([
+      prisma.vehicle.findMany({
+        where: { uploadedDocs: { not: null } },
+        select: { uploadedDocs: true },
+      }),
+      prisma.vehicleToken.findMany({
+        where: { uploadedDocs: { not: null } },
+        select: { uploadedDocs: true },
+      }),
+    ]);
+
+    const referencedKeys = new Set();
+    for (const row of [...vehicles, ...tokens]) {
+      const docs = Array.isArray(row.uploadedDocs) ? row.uploadedDocs : [];
+      for (const doc of docs) {
+        if (typeof doc?.fileKey === 'string') referencedKeys.add(doc.fileKey);
+      }
+    }
+
+    const result = await cleanupOrphanPendingUploads({
+      maxAgeHours: 24,
+      referencedKeys,
+      dryRun: false,
+    });
+    return { success: true, ...result };
+  } catch (error) {
+    console.error('cleanupPendingUploadsAction Error:', error);
+    return { success: false, error: error.message || 'Failed to clean abandoned temp uploads.' };
   }
 }
 

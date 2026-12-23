@@ -81,7 +81,7 @@ export function exportFilteredVehiclesReport({ vehicles, metrics, filterLabel, s
 
   autoTable(doc, {
     startY: 41,
-    head: [['#', 'Vehicle', 'Reg No', 'Status', 'Buy (Rs)', 'Repairs (Rs)', 'Total Cost (Rs)', 'Sale (Rs)', 'Net Profit (Rs)', 'Sale Date', 'Customer']],
+    head: [['#', 'Vehicle', 'Reg No', 'Status', 'Buy (Rs)', 'Repairs (Rs)', 'Total Cost (Rs)', 'Sale (Rs)', 'Net Profit (Rs)', 'Sale Date', 'Customer', 'Party', 'Agr. Status']],
     body: rows.map(r => [
       r['Sr. No'],
       safePdfText(r['Vehicle']),
@@ -93,11 +93,13 @@ export function exportFilteredVehiclesReport({ vehicles, metrics, filterLabel, s
       typeof r['Sale Price (₹)'] === 'number' ? r['Sale Price (₹)'].toLocaleString('en-IN') : '-',
       typeof r['Firm Net Profit (₹)'] === 'number' ? r['Firm Net Profit (₹)'].toLocaleString('en-IN') : '-',
       r['Sale Date'],
-      safePdfText(r['Customer Name'])
+      safePdfText(r['Customer Name']),
+      safePdfText(r['Party Type']),
+      safePdfText(r['Agreement Status'])
     ]),
     theme: 'striped',
     headStyles: { fillColor: [79, 70, 229], textColor: [255, 255, 255], fontStyle: 'bold' },
-    styles: { fontSize: 7, cellPadding: 2 }
+    styles: { fontSize: 6.5, cellPadding: 1.8 }
   });
   doc.save(`${fileName}.pdf`);
   return rows.length;

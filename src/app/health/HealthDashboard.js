@@ -59,7 +59,7 @@ import {
 
 } from 'lucide-react';
 
-import { getSystemHealthData, getFailedMessageLogs, retryMessageLog } from '@/actions/health';
+import { getSystemHealthData, getFailedMessageLogs, retryMessageLog, cleanupPendingUploadsAction } from '@/actions/health';
 
 import toast from 'react-hot-toast';
 
@@ -77,6 +77,22 @@ export default function HealthDashboard() {
   const [failedLogs, setFailedLogs] = useState([]);
   const [loadingFailedLogs, setLoadingFailedLogs] = useState(false);
   const [retryingLogId, setRetryingLogId] = useState(null);
+  const [cleaningTemp, setCleaningTemp] = useState(false);
+
+  const handleCleanupPending = async () => {
+    setCleaningTemp(true);
+    try {
+      const res = await cleanupPendingUploadsAction();
+      if (res?.success) {
+        toast.success(`Temp cleanup done: ${res.deleted} deleted, ${res.skippedReferenced} protected, ${res.skippedRecent} recent.`);
+        loadHealthData(false);
+      } else {
+        toast.error(res?.error || 'Temp cleanup failed');
+      }
+    } finally {
+      setCleaningTemp(false);
+    }
+  };
 
   const toggleFailedLogs = async () => {
     const nextOpen = !showFailedLogs;
@@ -558,6 +574,16 @@ export default function HealthDashboard() {
                 <div className="text-[10px] text-slate-500 font-semibold mt-1">
                   {data.phase2Readiness.r2DocsFileCount || 0} files · {data.phase2Readiness.r2DocsUsedMB || 0} MB / {data.phase2Readiness.r2DocsLimitGB || 10} GB
                 </div>
+              )}
+              {data.phase2Readiness.r2DocsReachable && (
+                <button
+                  type="button"
+                  disabled={cleaningTemp}
+                  onClick={handleCleanupPending}
+                  className="mt-2 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md px-2 py-1 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {cleaningTemp ? 'Cleaning...' : 'Clean Temp (>24h)'}
+                </button>
               )}
             </div>
 

@@ -64,12 +64,36 @@ export function buildBookingTokenMessage({ customerName, vehicleLabel, tokenAmou
   return `Namaste ${customerName || 'Customer'}, Hariram Motors confirms your Booking Token of Rs.${tokAmt} for ${vehicleLabel}. ${priceText}Thank you for choosing Hariram Motors, Surat.`;
 }
 
-export function buildPurchaseMessage({ sellerName, vehicleLabel, purchasePrice, lang = 'EN' }) {
-  const amt = Number(purchasePrice || 0).toLocaleString('en-IN');
+export function buildPurchaseMessage({
+  sellerName,
+  vehicleLabel,
+  purchasePrice,
+  paidAmount = null,
+  pendingBalance = 0,
+  lang = 'EN',
+}) {
+  const totalNum = Number(purchasePrice || 0);
+  const pendingNum = Math.max(0, Number(pendingBalance || 0));
+  const resolvedPaid =
+    paidAmount !== null && paidAmount !== undefined
+      ? Math.max(0, Number(paidAmount || 0))
+      : Math.max(0, totalNum - pendingNum);
+  const amt = totalNum.toLocaleString('en-IN');
+  const paidStr = resolvedPaid.toLocaleString('en-IN');
+  const pendingStr = pendingNum.toLocaleString('en-IN');
+
   if (normalizeNotifyLang(lang) === 'GU') {
-    return `નમસ્તે ${sellerName || 'ગ્રાહક'}, હરિરામ મોટર્સ દ્વારા તમારી ગાડી ${vehicleLabel} ની ₹${amt} માં ખરીદીની નોંધ થઈ ગઈ છે. હરિરામ મોટર્સ, સુરત સાથે વ્યવહાર કરવા બદલ આભાર!`;
+    const balanceGu =
+      pendingNum > 0
+        ? `ચૂકવેલ એડવાન્સ: ₹${paidStr}, બાકી ચૂકવણી: ₹${pendingStr}. `
+        : `પૂરું પેમેન્ટ ચૂકવેલ છે (₹${paidStr}). `;
+    return `નમસ્તે ${sellerName || 'ગ્રાહક'}, હરિરામ મોટર્સ દ્વારા તમારી ગાડી ${vehicleLabel} ની ₹${amt} માં ખરીદીની નોંધ થઈ ગઈ છે. ${balanceGu}હરિરામ મોટર્સ, સુરત સાથે વ્યવહાર કરવા બદલ આભાર!`;
   }
-  return `Namaste ${sellerName || 'Customer'}, Hariram Motors has recorded purchase of ${vehicleLabel} for Rs.${amt}. Thank you for dealing with Hariram Motors, Surat.`;
+  const balanceEn =
+    pendingNum > 0
+      ? `Advance Paid: Rs.${paidStr}, Pending Payable: Rs.${pendingStr}. `
+      : `Full payment paid (Rs.${paidStr}). `;
+  return `Namaste ${sellerName || 'Customer'}, Hariram Motors has recorded purchase of ${vehicleLabel} for Rs.${amt}. ${balanceEn}Thank you for dealing with Hariram Motors, Surat.`;
 }
 
 export function buildSaleMessage({ customerName, vehicleLabel, salePrice, pendingBalance, lang = 'EN' }) {

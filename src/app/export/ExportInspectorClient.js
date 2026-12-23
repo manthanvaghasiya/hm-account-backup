@@ -19,6 +19,11 @@ import ThemeToggle from '@/components/ThemeToggle';
 import VehicleDetailsModal from '@/app/inventory/VehicleDetailsModal';
 import { computeExportMetrics, computeFilteredTxMetrics, sanitizeSpreadsheetCell } from './exportMetrics';
 import { exportFilteredVehiclesReport, exportFilteredExpensesReport, exportFilteredAccountsReport, exportFilteredTransactionsReport } from './exportGenerators';
+import {
+  buildAgreementExportRows,
+  buildMessageLogExportRows,
+  downloadCsvFromRows,
+} from './exportFormatters';
 
 export default function ExportInspectorClient({ initialData, initialStartDate, initialEndDate }) {
   const [startDate, setStartDate] = useState(initialStartDate);
@@ -529,7 +534,9 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           'Purchase Date': v.purchaseDate ? new Date(v.purchaseDate).toLocaleDateString('en-GB') : '-',
           'Sale Date': v.saleDate ? new Date(v.saleDate).toLocaleDateString('en-GB') : '-',
           'Customer Name': sanitizeSpreadsheetCell(v.customerName || '-'),
-          'Customer Mobile': v.customerMobile || '-'
+          'Customer Mobile': v.customerMobile || '-',
+          'Party Type': sanitizeSpreadsheetCell(v.partyType || (v.status === 'SOLD' ? v.salePartyType : v.purchasePartyType) || 'CUSTOMER'),
+          'Agreement Status': sanitizeSpreadsheetCell(v.latestAgreementStatus || 'NONE')
         };
       });
 
@@ -648,7 +655,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
           autoTable(doc, {
             startY: 23,
-            head: [['#', 'Vehicle', 'Reg Plate', 'Status', 'Cost (Rs)', 'Sale Price (Rs)', 'Profit Margin (Rs)', 'Sale Date', 'Customer']],
+            head: [['#', 'Vehicle', 'Reg Plate', 'Status', 'Cost (Rs)', 'Sale Price (Rs)', 'Profit Margin (Rs)', 'Sale Date', 'Customer', 'Party', 'Agr. Status']],
             body: vData.map(v => [
               v['Sr. No'],
               v['Vehicle'],
@@ -658,11 +665,13 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
               typeof v['Sale Price (₹)'] === 'number' ? v['Sale Price (₹)'].toLocaleString('en-IN') : v['Sale Price (₹)'],
               typeof v['Trading Margin / Profit (₹)'] === 'number' ? v['Trading Margin / Profit (₹)'].toLocaleString('en-IN') : v['Trading Margin / Profit (₹)'],
               v['Sale Date'],
-              v['Customer Name']
+              v['Customer Name'],
+              v['Party Type'],
+              v['Agreement Status']
             ]),
             theme: 'striped',
             headStyles: { fillColor: [79, 70, 229], textColor: [255, 255, 255] },
-            styles: { fontSize: 7, cellPadding: 2 }
+            styles: { fontSize: 6.5, cellPadding: 1.8 }
           });
         }
 
@@ -1186,7 +1195,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                   Investment: <strong className="text-slate-900 font-black">₹{filteredVehiclesMetrics.totalCost.toLocaleString('en-IN')}</strong>
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => exportFilteredVehiclesView('excel')}
@@ -1202,6 +1211,34 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                 >
                   <FileText size={13} />
                   <span>PDF ({filteredVehicles.length})</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!data?.agreements?.length}
+                  onClick={() => {
+                    const rows = buildAgreementExportRows(data?.agreements || []);
+                    downloadCsvFromRows(rows, `HariramCars_Agreements_Audit_${startDate}_to_${endDate}`);
+                    toast.success(`Exported ${rows.length} agreement audit row(s)`);
+                  }}
+                  title="Download non-sensitive VehicleAgreement audit summary CSV"
+                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                >
+                  <FileDown size={13} />
+                  <span>Agreements CSV ({data?.agreements?.length || 0})</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!data?.messageLogs?.length}
+                  onClick={() => {
+                    const rows = buildMessageLogExportRows(data?.messageLogs || []);
+                    downloadCsvFromRows(rows, `HariramCars_MessageLogs_Audit_${startDate}_to_${endDate}`);
+                    toast.success(`Exported ${rows.length} message log row(s)`);
+                  }}
+                  title="Download non-sensitive MessageLog delivery audit CSV (masked mobiles)"
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                >
+                  <FileDown size={13} />
+                  <span>MessageLogs CSV ({data?.messageLogs?.length || 0})</span>
                 </button>
               </div>
             </div>

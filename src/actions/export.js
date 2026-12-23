@@ -50,7 +50,7 @@ export async function getExportData(startDateStr, endDateStr) {
   try {
     const dateFilter = parseIstDateRange(startDateStr, endDateStr);
 
-    const [transactionsRaw, allVehiclesRaw, accounts, expenses] = await Promise.all([
+    const [transactionsRaw, allVehiclesRaw, accounts, expenses, agreementsRaw, messageLogsRaw] = await Promise.all([
       prisma.transaction.findMany({
         where: dateFilter ? { date: dateFilter } : undefined,
         include: { account: true },
@@ -74,11 +74,49 @@ export async function getExportData(startDateStr, endDateStr) {
         },
         include: { vehicle: true, submittedBy: true },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
+      }),
+      prisma.vehicleAgreement.findMany({
+        where: dateFilter ? { createdAt: dateFilter } : undefined,
+        select: {
+          id: true,
+          vehicleId: true,
+          agreementType: true,
+          partyType: true,
+          signerName: true,
+          status: true,
+          esignProvider: true,
+          signedAt: true,
+          createdAt: true,
+          vehicle: {
+            select: {
+              make: true,
+              model: true,
+              registration: true
+            }
+          }
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 500
+      }),
+      prisma.messageLog.findMany({
+        where: dateFilter ? { createdAt: dateFilter } : undefined,
+        select: {
+          id: true,
+          channel: true,
+          eventType: true,
+          recipientMobile: true,
+          referenceId: true,
+          provider: true,
+          status: true,
+          createdAt: true
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 500
       })
     ]);
 
     const allVehicleIds = allVehiclesRaw.map(v => v.id);
-    const [saleTxs, purchaseTxs, profitPayouts, partnerTxs] = allVehicleIds.length
+    const [saleTxs, purchaseTxs, profitPayouts, partnerTxs, allVehicleAgreements] = allVehicleIds.length
       ? await Promise.all([
           prisma.transaction.findMany({
             where: { referenceId: { in: allVehicleIds }, category: 'VEHICLE_SALE' },
@@ -114,14 +152,31 @@ export async function getExportData(startDateStr, endDateStr) {
               ]
             },
             include: { account: true }
+          }),
+          prisma.vehicleAgreement.findMany({
+            where: { vehicleId: { in: allVehicleIds } },
+            select: {
+              vehicleId: true,
+              agreementType: true,
+              partyType: true,
+              status: true,
+              createdAt: true
+            },
+            orderBy: { createdAt: 'desc' }
           })
         ])
-      : [[], [], [], []];
+      : [[], [], [], [], []];
 
     const saleMap = groupBy(saleTxs, t => t.referenceId);
     const purchaseMap = groupBy(purchaseTxs, t => t.referenceId);
     const payoutMap = groupBy(profitPayouts, t => t.referenceId);
     const partnerMap = groupBy(partnerTxs, t => t.referenceId);
+    const agreementStatusMap = new Map();
+    for (const agr of allVehicleAgreements) {
+      if (!agreementStatusMap.has(agr.vehicleId)) {
+        agreementStatusMap.set(agr.vehicleId, agr);
+      }
+    }
 
     const vehicleMap = new Map();
     const allVehicles = allVehiclesRaw.map(v => {
@@ -153,6 +208,12 @@ export async function getExportData(startDateStr, endDateStr) {
       const grossProfit = v.status === 'SOLD' && salePrice != null ? salePrice - purchasePrice : null;
       const firmNetProfit = grossProfit != null ? grossProfit - partnerProfitShare : null;
 
+      const latestAgr = agreementStatusMap.get(v.id) || null;
+      const exportPartyType =
+        (v.status === 'SOLD' ? v.salePartyType : v.purchasePartyType) ||
+        latestAgr?.partyType ||
+        'CUSTOMER';
+
       const normalized = {
         ...v,
         legacyExpenses: legacyExp,
@@ -166,6 +227,8 @@ export async function getExportData(startDateStr, endDateStr) {
         firmNetProfit,
         totalExpenses,
         totalCost,
+        partyType: exportPartyType,
+        latestAgreementStatus: latestAgr?.status || 'NONE',
         saleTransactions: saleMap.get(v.id) || [],
         purchaseTransactions: purchaseMap.get(v.id) || [],
         profitPayouts: vPayouts,
@@ -274,6 +337,38 @@ export async function getExportData(startDateStr, endDateStr) {
       };
     });
 
+    const safeAgreements = (agreementsRaw || []).map(a => ({
+      id: a.id,
+      vehicleId: a.vehicleId,
+      vehicleReg: a.vehicle?.registration || 'Unregistered',
+      vehicleLabel: a.vehicle ? `${a.vehicle.make} ${a.vehicle.model}` : 'Vehicle',
+      agreementType: a.agreementType,
+      partyType: a.partyType || 'CUSTOMER',
+      signerName: a.signerName || '-',
+      status: a.status,
+      esignProvider: a.esignProvider || '-',
+      signedAt: a.signedAt ? a.signedAt.toISOString() : null,
+      createdAt: a.createdAt ? a.createdAt.toISOString() : null
+    }));
+
+    const maskMobile = (m) => {
+      const digits = String(m || '').replace(/[^\d]/g, '');
+      if (!digits) return '-';
+      const last4 = digits.slice(-4);
+      return `XXXXXX${last4}`;
+    };
+
+    const safeMessageLogs = (messageLogsRaw || []).map(l => ({
+      id: l.id,
+      channel: l.channel,
+      eventType: l.eventType,
+      recipientMasked: maskMobile(l.recipientMobile),
+      referenceId: l.referenceId || '-',
+      provider: l.provider || '-',
+      status: l.status,
+      createdAt: l.createdAt ? l.createdAt.toISOString() : null
+    }));
+
     return {
       success: true,
       data: JSON.parse(JSON.stringify({
@@ -282,6 +377,8 @@ export async function getExportData(startDateStr, endDateStr) {
         allVehicles,
         accounts: accountsWithActivity,
         expenses,
+        agreements: safeAgreements,
+        messageLogs: safeMessageLogs,
         dateRange: dateFilter ? { gte: dateFilter.gte.toISOString(), lte: dateFilter.lte.toISOString() } : null
       }))
     };

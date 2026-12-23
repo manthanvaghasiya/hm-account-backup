@@ -68,11 +68,30 @@ export function verifyMockSigningToken(agreementId, token) {
 }
 
 /**
- * Creates a No-Email In-App Embedded Aadhaar e-Sign session.
- * Returns { provider, transactionId, signingUrl }.
+ * Resolves dealer-side signing mode: 'AUTO_STAMP' (default) or 'DUAL_PARTY'.
+ * Priority: explicit per-agreement override > DEALER_SIGN_MODE > legacy ESIGN_DUAL_PARTY > 'AUTO_STAMP'.
  */
-export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl }) {
+export function getDealerSignMode(overrideMode = null) {
+  const override = String(overrideMode || '').trim().toUpperCase();
+  if (override === 'DUAL_PARTY' || override === 'AUTO_STAMP') return override;
+  const envMode = String(process.env.DEALER_SIGN_MODE || '').trim().toUpperCase();
+  if (envMode === 'DUAL_PARTY' || envMode === 'AUTO_STAMP') return envMode;
+  if (String(process.env.ESIGN_DUAL_PARTY || '').toLowerCase() === 'true') return 'DUAL_PARTY';
+  return 'AUTO_STAMP';
+}
+
+/**
+ * Creates a No-Email In-App Embedded Aadhaar e-Sign session.
+ * Returns { provider, transactionId, signingUrl, dealerSignMode }.
+ */
+export async function createEmbeddedEsignSession({
+  agreement,
+  pdfBuffer,
+  baseUrl,
+  dealerSignMode = null,
+}) {
   const provider = getConfiguredEsignProvider();
+  const resolvedDealerSignMode = getDealerSignMode(dealerSignMode);
   const cleanMobile = (agreement.signerMobile || '').replace(/[^\d]/g, '').slice(-10);
   const webhookUrl = `${baseUrl}/api/esign/webhook`;
 
@@ -82,7 +101,7 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
     }/sign/request`;
 
     const isDualParty =
-      String(process.env.ESIGN_DUAL_PARTY || '').toLowerCase() === 'true' &&
+      resolvedDealerSignMode === 'DUAL_PARTY' &&
       Boolean(process.env.DEALER_SIGNER_MOBILE);
     const dealerMobileClean = (process.env.DEALER_SIGNER_MOBILE || '')
       .replace(/[^\d]/g, '')
@@ -139,6 +158,7 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
       provider: 'LEEGALITY',
       transactionId: data.data.documentId || `lg-${agreement.id}`,
       signingUrl: invitee.signUrl,
+      dealerSignMode: resolvedDealerSignMode,
     };
   }
 
@@ -180,10 +200,12 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
       );
     }
 
+    // Note: Signzy dual-party OTP requires matching multi-signer workflow config in the Signzy dashboard.
     return {
       provider: 'SIGNZY',
       transactionId: transactionId || `sz-${agreement.id}`,
       signingUrl,
+      dealerSignMode: resolvedDealerSignMode,
     };
   }
 
@@ -199,6 +221,7 @@ export async function createEmbeddedEsignSession({ agreement, pdfBuffer, baseUrl
     provider: 'MOCK',
     transactionId: `mock_${agreement.id}_${Date.now()}`,
     signingUrl: `${baseUrl}/esign/mock/${agreement.id}?token=${encodeURIComponent(token)}`,
+    dealerSignMode: resolvedDealerSignMode,
   };
 }
 
@@ -319,11 +342,18 @@ export async function applyAadhaarVerificationStamp(
 }
 
 /**
- * Fetches the completed signed PDF bytes via the provider's Document Details / Status API
- * when the webhook payload only contains a status notification without inline file bytes.
+ * Fetches both the completed signed PDF bytes and any provider audit-trail PDF/metadata
+ * immediately via the provider's Document Details API (before ~15s CDN links expire).
  */
-export async function fetchSignedPdfFromProvider({ provider, transactionId }) {
+export async function fetchSignedArtifactFromProvider({ provider, transactionId }) {
   if (!provider || !transactionId) return null;
+
+  const downloadHttpsBuffer = async (url, label) => {
+    if (!url || typeof url !== 'string' || !url.startsWith('https://')) return null;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${label} download failed (${res.status})`);
+    return Buffer.from(await res.arrayBuffer());
+  };
 
   if (provider === 'LEEGALITY' && process.env.LEEGALITY_AUTH_TOKEN) {
     const base = process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0';
@@ -338,17 +368,34 @@ export async function fetchSignedPdfFromProvider({ provider, transactionId }) {
     if (!res.ok) {
       throw new Error(data?.message || `Leegality details API returned ${res.status}`);
     }
+    let pdfBuffer = null;
     const base64 = data?.data?.file || data?.data?.signedFile;
     if (base64 && typeof base64 === 'string') {
-      return Buffer.from(base64.replace(/^data:application\/pdf;base64,/, ''), 'base64');
+      pdfBuffer = Buffer.from(base64.replace(/^data:application\/pdf;base64,/, ''), 'base64');
+    } else {
+      pdfBuffer = await downloadHttpsBuffer(
+        data?.data?.fileUrl || data?.data?.signedFileUrl,
+        'Leegality signed PDF'
+      );
     }
-    const fileUrl = data?.data?.fileUrl || data?.data?.signedFileUrl;
-    if (fileUrl && typeof fileUrl === 'string' && fileUrl.startsWith('https://')) {
-      const pdfRes = await fetch(fileUrl);
-      if (!pdfRes.ok) throw new Error(`Leegality file download failed (${pdfRes.status})`);
-      return Buffer.from(await pdfRes.arrayBuffer());
+
+    let auditPdfBuffer = null;
+    const auditBase64 = data?.data?.auditTrail;
+    if (typeof auditBase64 === 'string' && auditBase64.startsWith('JVBERi')) {
+      auditPdfBuffer = Buffer.from(auditBase64, 'base64');
+    } else if (typeof data?.data?.auditTrailUrl === 'string') {
+      auditPdfBuffer = await downloadHttpsBuffer(data.data.auditTrailUrl, 'Leegality audit trail').catch(() => null);
     }
-    return null;
+
+    return {
+      pdfBuffer,
+      auditPdfBuffer,
+      auditMeta: {
+        provider: 'LEEGALITY',
+        documentId: data?.data?.documentId || transactionId,
+        archivedAt: new Date().toISOString(),
+      },
+    };
   }
 
   if (provider === 'SIGNZY' && process.env.SIGNZY_API_KEY) {
@@ -365,20 +412,42 @@ export async function fetchSignedPdfFromProvider({ provider, transactionId }) {
       throw new Error(data?.message || `Signzy details API returned ${res.status}`);
     }
     const result = data?.result || data?.data || data;
+    let pdfBuffer = null;
     const base64 = result?.signedPdfBase64 || result?.file;
     if (base64 && typeof base64 === 'string') {
-      return Buffer.from(base64.replace(/^data:application\/pdf;base64,/, ''), 'base64');
+      pdfBuffer = Buffer.from(base64.replace(/^data:application\/pdf;base64,/, ''), 'base64');
+    } else {
+      pdfBuffer = await downloadHttpsBuffer(
+        result?.signedPdfUrl || result?.signedUrl || result?.documentUrl,
+        'Signzy signed PDF'
+      );
     }
-    const fileUrl = result?.signedPdfUrl || result?.signedUrl || result?.documentUrl;
-    if (fileUrl && typeof fileUrl === 'string' && fileUrl.startsWith('https://')) {
-      const pdfRes = await fetch(fileUrl);
-      if (!pdfRes.ok) throw new Error(`Signzy file download failed (${pdfRes.status})`);
-      return Buffer.from(await pdfRes.arrayBuffer());
+
+    let auditPdfBuffer = null;
+    if (typeof result?.auditTrailUrl === 'string') {
+      auditPdfBuffer = await downloadHttpsBuffer(result.auditTrailUrl, 'Signzy audit trail').catch(() => null);
     }
-    return null;
+
+    return {
+      pdfBuffer,
+      auditPdfBuffer,
+      auditMeta: {
+        provider: 'SIGNZY',
+        transactionId: result?.transactionId || transactionId,
+        archivedAt: new Date().toISOString(),
+      },
+    };
   }
 
   return null;
+}
+
+/**
+ * Backward-compatible helper returning only the completed signed PDF bytes.
+ */
+export async function fetchSignedPdfFromProvider({ provider, transactionId }) {
+  const artifact = await fetchSignedArtifactFromProvider({ provider, transactionId });
+  return artifact?.pdfBuffer || null;
 }
 
 /**

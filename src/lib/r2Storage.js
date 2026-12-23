@@ -4,6 +4,7 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
+  ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 
 const endpoint =
@@ -216,4 +217,64 @@ export async function deleteFileFromR2(key) {
     })
   );
   return { deleted: true, key };
+}
+
+/**
+ * Deletes unreferenced abandoned uploads under `vehicles/pending/` older than `maxAgeHours`.
+ * Never touches any key outside `vehicles/pending/` or any key present in `referencedKeys`.
+ */
+export async function cleanupOrphanPendingUploads({
+  maxAgeHours = 24,
+  referencedKeys = new Set(),
+  dryRun = false,
+} = {}) {
+  const client = getR2Client();
+  const bucket = getDocsBucketName();
+  const cutoffMs = Date.now() - maxAgeHours * 60 * 60 * 1000;
+
+  let scanned = 0;
+  let skippedReferenced = 0;
+  let skippedRecent = 0;
+  let deleted = 0;
+  let failed = 0;
+  let continuationToken;
+
+  for (let page = 0; page < 5; page++) {
+    const res = await client.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: 'vehicles/pending/',
+        ContinuationToken: continuationToken,
+      })
+    );
+    const contents = Array.isArray(res?.Contents) ? res.Contents : [];
+    for (const obj of contents) {
+      const key = obj?.Key;
+      if (!key || !key.startsWith('vehicles/pending/') || !isSafeDocumentKey(key)) continue;
+      scanned += 1;
+      if (referencedKeys.has(key)) {
+        skippedReferenced += 1;
+        continue;
+      }
+      const modifiedMs = obj?.LastModified ? new Date(obj.LastModified).getTime() : Date.now();
+      if (modifiedMs >= cutoffMs) {
+        skippedRecent += 1;
+        continue;
+      }
+      if (dryRun) {
+        deleted += 1;
+        continue;
+      }
+      try {
+        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+        deleted += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    if (!res?.IsTruncated || !res?.NextContinuationToken) break;
+    continuationToken = res.NextContinuationToken;
+  }
+
+  return { scanned, deleted, skippedReferenced, skippedRecent, failed, dryRun };
 }

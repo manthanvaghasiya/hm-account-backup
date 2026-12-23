@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { verifyEsignWebhookSecret, fetchSignedPdfFromProvider } from '@/lib/esign';
+import { verifyEsignWebhookSecret, fetchSignedArtifactFromProvider } from '@/lib/esign';
 import { buildAgreementPdfKey, uploadFileToR2 } from '@/lib/r2Storage';
+import { redactRawGovIds, sanitizeAuditObject } from '@/lib/validations';
 import {
   sendAutoDealNotification,
   buildBookingTokenMessage,
@@ -29,16 +30,24 @@ function sanitizeMaskedAadhaar(raw) {
   return null;
 }
 
-async function resolveSignedPdfBuffer(payload, agreement, transactionId) {
+async function resolveSignedArtifact(payload, agreement, transactionId) {
   const base64 =
     payload?.signedPdfBase64 ||
     payload?.file ||
     payload?.data?.file ||
     payload?.result?.signedPdfBase64;
 
+  let auditPdfBuffer = null;
+  if (typeof payload?.auditTrail === 'string' && payload.auditTrail.startsWith('JVBERi')) {
+    auditPdfBuffer = Buffer.from(payload.auditTrail, 'base64');
+  } else if (typeof payload?.auditTrailUrl === 'string' && payload.auditTrailUrl.startsWith('https://')) {
+    const aRes = await fetch(payload.auditTrailUrl).catch(() => null);
+    if (aRes?.ok) auditPdfBuffer = Buffer.from(await aRes.arrayBuffer());
+  }
+
   if (base64 && typeof base64 === 'string') {
     const cleaned = base64.replace(/^data:application\/pdf;base64,/, '');
-    return Buffer.from(cleaned, 'base64');
+    return { pdfBuffer: Buffer.from(cleaned, 'base64'), auditPdfBuffer, auditMeta: null };
   }
 
   const fileUrl =
@@ -53,11 +62,11 @@ async function resolveSignedPdfBuffer(payload, agreement, transactionId) {
       throw new Error(`Failed to fetch signed PDF from provider (${res.status})`);
     }
     const arr = await res.arrayBuffer();
-    return Buffer.from(arr);
+    return { pdfBuffer: Buffer.from(arr), auditPdfBuffer, auditMeta: null };
   }
 
-  // Webhook sent status JSON without inline PDF — fetch via provider Document Details API
-  return await fetchSignedPdfFromProvider({
+  // Webhook sent status JSON without inline PDF — fetch PDF + audit trail via Document Details API
+  return await fetchSignedArtifactFromProvider({
     provider: agreement?.esignProvider,
     transactionId: transactionId || agreement?.esignTransactionId,
   });
@@ -102,8 +111,8 @@ export async function POST(request) {
       return noStoreJson({ error: 'Agreement record not found.' }, 404);
     }
 
-    // Idempotency guard: ignore duplicate callback retries once already finalized
-    if (agreement.status === 'COMPLETED' && agreement.signedPdfKey) {
+    // Idempotency guard: ignore duplicate callback retries & never downgrade COMPLETED / OFFLINE_SIGNED
+    if (['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status) && agreement.signedPdfKey) {
       return noStoreJson({
         success: true,
         alreadyCompleted: true,
@@ -128,13 +137,16 @@ export async function POST(request) {
       const nextStatus = rawStatus.includes('EXPIRED') ? 'EXPIRED' : 'FAILED';
       const incomingTrail =
         payload?.auditTrail && typeof payload.auditTrail === 'object' && !Array.isArray(payload.auditTrail)
-          ? payload.auditTrail
+          ? sanitizeAuditObject(payload.auditTrail)
           : { providerStatus: rawStatus, failedAt: new Date().toISOString() };
+      const safeReason = redactRawGovIds(
+        payload?.reason || payload?.message || `Provider status: ${rawStatus}`
+      );
       await prisma.vehicleAgreement.update({
         where: { id: agreement.id },
         data: {
           status: nextStatus,
-          failureReason: payload?.reason || payload?.message || `Provider status: ${rawStatus}`,
+          failureReason: safeReason,
           auditTrail: {
             ...prevTrail,
             ...incomingTrail,
@@ -144,7 +156,8 @@ export async function POST(request) {
       return noStoreJson({ success: true, status: nextStatus });
     }
 
-    const signedBuffer = await resolveSignedPdfBuffer(payload, agreement, transactionId);
+    const artifact = await resolveSignedArtifact(payload, agreement, transactionId);
+    const signedBuffer = artifact?.pdfBuffer;
     if (!signedBuffer) {
       return noStoreJson(
         { error: 'Signed PDF payload or URL could not be retrieved from webhook or provider API.' },
@@ -169,6 +182,23 @@ export async function POST(request) {
       },
     });
 
+    let auditTrailPdfKey = prevTrail.auditTrailPdfKey || null;
+    if (artifact?.auditPdfBuffer) {
+      const auditKey = signedPdfKey.replace(/-signed\.pdf$/, '-audit.pdf');
+      await uploadFileToR2({
+        buffer: artifact.auditPdfBuffer,
+        key: auditKey,
+        contentType: 'application/pdf',
+        metadata: {
+          agreementtype: agreement.agreementType,
+          vehicleid: agreement.vehicleId,
+          kind: 'audit-trail',
+        },
+      }).then(() => {
+        auditTrailPdfKey = auditKey;
+      }).catch(() => {});
+    }
+
     const maskedAadhaar =
       sanitizeMaskedAadhaar(
         payload?.maskedAadhaar ||
@@ -178,12 +208,16 @@ export async function POST(request) {
 
     const completedTrail =
       payload?.auditTrail && typeof payload.auditTrail === 'object' && !Array.isArray(payload.auditTrail)
-        ? payload.auditTrail
-        : {
+        ? sanitizeAuditObject(payload.auditTrail)
+        : sanitizeAuditObject({
             provider: agreement.esignProvider,
             transactionId: transactionId || agreement.esignTransactionId,
             receivedAt: new Date().toISOString(),
-          };
+            ...(artifact?.auditMeta || {}),
+          });
+    if (auditTrailPdfKey) {
+      completedTrail.auditTrailPdfKey = auditTrailPdfKey;
+    }
 
     const updated = await prisma.vehicleAgreement.update({
       where: { id: agreement.id },

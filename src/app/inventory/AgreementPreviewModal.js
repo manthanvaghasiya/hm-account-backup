@@ -32,6 +32,7 @@ import { shareDocumentWithFallback } from '@/lib/shareHelper';
 import {
   generateVehicleAgreement,
   initiateInAppEsign,
+  resendEsignSessionLink,
   getAgreementStatus,
   sendEsignLinkToCustomer,
   saveOfflineSignedAgreement,
@@ -97,7 +98,9 @@ export default function AgreementPreviewModal({
   const [mobileTab, setMobileTab] = useState('ACTIONS'); // 'ACTIONS' | 'PREVIEW'
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isStartingEsign, setIsStartingEsign] = useState(false);
+  const [isResendingLink, setIsResendingLink] = useState(false);
   const [isSendingLink, setIsSendingLink] = useState(false);
+  const [dealerSignModeOverride, setDealerSignModeOverride] = useState(''); // '' | 'AUTO_STAMP' | 'DUAL_PARTY'
   const [isUploadingOffline, setIsUploadingOffline] = useState(false);
   const [isCancellingOffline, setIsCancellingOffline] = useState(false);
   const [pendingOfflineFile, setPendingOfflineFile] = useState(null);
@@ -360,7 +363,10 @@ export default function AgreementPreviewModal({
     }
     setIsStartingEsign(true);
     try {
-      const res = await initiateInAppEsign({ agreementId: agreement.id });
+      const res = await initiateInAppEsign({
+        agreementId: agreement.id,
+        dealerSignMode: dealerSignModeOverride || null,
+      });
       if (res?.success && res.agreement) {
         onAgreementUpdated?.(res.agreement);
         setViewMode('SIGN');
@@ -370,6 +376,38 @@ export default function AgreementPreviewModal({
       }
     } finally {
       setIsStartingEsign(false);
+    }
+  };
+
+  const handleResendFreshLink = async (channel = 'WHATSAPP') => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast.error('You are offline. Reconnect before re-sending signing links.');
+      return;
+    }
+    setIsResendingLink(true);
+    try {
+      const res = await resendEsignSessionLink({
+        agreementId: agreement.id,
+        channel,
+        lang: msgLang,
+        dealerSignMode: dealerSignModeOverride || null,
+      });
+      if (res?.agreement) {
+        onAgreementUpdated?.(res.agreement);
+      }
+      if (res?.success && !res?.isMock) {
+        toast.success(`Fresh signing link sent via ${channel}!`);
+      } else if (res?.fallbackUrl) {
+        window.open(res.fallbackUrl, '_blank', 'noopener,noreferrer');
+        toast.success('Fresh session created — opened WhatsApp!');
+      } else if (res?.signingUrl && navigator?.clipboard) {
+        await navigator.clipboard.writeText(res.signingUrl);
+        toast.success('Fresh signing link created & copied!');
+      } else {
+        toast.error(res?.error || 'Could not re-send signing link');
+      }
+    } finally {
+      setIsResendingLink(false);
     }
   };
 
@@ -918,7 +956,7 @@ export default function AgreementPreviewModal({
                   {/* Hero Primary CTA */}
                   <button
                     type="button"
-                    disabled={isStartingEsign}
+                    disabled={isStartingEsign || isResendingLink}
                     onClick={handleStartInAppEsign}
                     className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm shadow-emerald-600/20 transition-all flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
                   >
@@ -936,6 +974,61 @@ export default function AgreementPreviewModal({
                       </div>
                     </div>
                   </button>
+
+                  {/* 1-Tap Re-Send Banner for Failed / Expired / Rejected Sessions */}
+                  {['FAILED', 'EXPIRED', 'REJECTED'].includes(agreement.status) && (
+                    <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 flex flex-col gap-2">
+                      <div className="flex items-start gap-2 text-[11px] font-bold text-rose-900">
+                        <AlertTriangle size={14} className="text-rose-600 shrink-0 mt-0.5" />
+                        <span className="leading-snug">
+                          {agreement.failureReason ||
+                            `Previous e-Sign session ${agreement.status.toLowerCase()}. Create & re-send a fresh link.`}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isResendingLink || isStartingEsign}
+                        onClick={() => handleResendFreshLink('WHATSAPP')}
+                        className="w-full py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+                      >
+                        {isResendingLink ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <RotateCcw size={13} />
+                        )}
+                        <span>
+                          {isResendingLink ? 'Creating Fresh Link...' : '1-Tap Re-Send Signing Link'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Subtle Dealer Sign Mode Selector (Auto-Stamp vs Dual-Party OTP) */}
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider shrink-0">
+                      Dealer Sign
+                    </span>
+                    <div className="inline-flex rounded-md bg-slate-100 p-0.5">
+                      {[
+                        { id: '', label: 'Default' },
+                        { id: 'AUTO_STAMP', label: 'Stamp' },
+                        { id: 'DUAL_PARTY', label: 'Dual OTP' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id || 'default'}
+                          type="button"
+                          onClick={() => setDealerSignModeOverride(opt.id)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                            dealerSignModeOverride === opt.id
+                              ? 'bg-slate-900 text-white shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
                   {/* Desk-to-Phone QR Card */}
                   {agreement.signingUrl && qrDataUrl && (

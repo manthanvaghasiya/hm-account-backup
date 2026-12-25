@@ -30,9 +30,9 @@ export default async function LoginPage() {
   const session = await getSession();
 
   return (
-    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[var(--erp-canvas)] selection:bg-[#6d4fc4] selection:text-white">
+    <div className="min-h-full lg:h-screen lg:overflow-hidden w-full grid grid-cols-1 lg:grid-cols-12 bg-[var(--erp-canvas)] selection:bg-[#6d4fc4] selection:text-white">
       {/* LEFT: Bespoke Obsidian Automotive-Finance Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative flex-col justify-between p-10 xl:p-14 bg-[#0b0f17] text-white overflow-hidden border-r border-white/[0.08]">
+      <aside className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative flex-col justify-between p-8 xl:p-12 bg-[#0b0f17] text-white overflow-hidden border-r border-white/[0.08]">
         {/* Architectural hairline grid + subtle logo-matched violet radial wash */}
         <div
           className="absolute inset-0 opacity-[0.045] pointer-events-none"
@@ -68,20 +68,20 @@ export default async function LoginPage() {
         </div>
 
         {/* Center Headline */}
-        <div className="relative z-10 max-w-xl my-12">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#8b75d7]/12 border border-[#9d8bf0]/25 text-[#c4b5fd] text-[11px] font-semibold tracking-wide mb-6">
+        <div className="relative z-10 max-w-xl my-6 xl:my-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#8b75d7]/12 border border-[#9d8bf0]/25 text-[#c4b5fd] text-[11px] font-semibold tracking-wide mb-4 xl:mb-6">
             Internal Dealership Desk
           </div>
-          <h1 className="text-4xl xl:text-[44px] font-semibold tracking-[-0.03em] leading-[1.12] text-white m-0">
+          <h1 className="text-3xl xl:text-[42px] font-semibold tracking-[-0.03em] leading-[1.12] text-white m-0">
             Every rupee, vehicle, and signed deal — crystal clear.
           </h1>
-          <p className="text-[15px] text-slate-400 leading-relaxed mt-4 max-w-lg">
+          <p className="text-[14px] xl:text-[15px] text-slate-400 leading-relaxed mt-3 xl:mt-4 max-w-lg">
             Built specifically for Hariram Motors to manage stock valuation, split payments, partner profit shares, Rojmel, and legally archived agreements in one fast workspace.
           </p>
         </div>
 
         {/* Bottom 3-Point Trust Strip */}
-        <div className="relative z-10 grid grid-cols-3 gap-4 pt-8 border-t border-white/[0.08]">
+        <div className="relative z-10 grid grid-cols-3 gap-4 pt-5 xl:pt-7 border-t border-white/[0.08]">
           {TRUST_POINTS.map((item) => {
             const Icon = item.Icon;
             return (
@@ -102,7 +102,7 @@ export default async function LoginPage() {
       </aside>
 
       {/* RIGHT: Clean Elevated Sign-In Panel */}
-      <main className="lg:col-span-6 xl:col-span-5 flex flex-col items-center justify-center p-5 sm:p-8 lg:p-12">
+      <main className="lg:col-span-6 xl:col-span-5 flex flex-col items-center justify-center p-5 sm:p-8 lg:p-8 xl:p-12 overflow-y-auto">
         <div className="w-full max-w-[420px]">
           {/* Mobile Brand Header */}
           <div className="lg:hidden mb-6 rounded-2xl bg-[#0b0f17] p-5 border border-white/[0.08] flex flex-col items-center text-center shadow-sm">
@@ -119,8 +119,8 @@ export default async function LoginPage() {
             </span>
           </div>
 
-          <div className="surface-card rounded-2xl p-6 sm:p-8">
-            <div className="mb-6">
+          <div className="surface-card rounded-2xl p-6 sm:p-7">
+            <div className="mb-5">
               <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-[var(--erp-text-primary)] m-0">
                 Sign in to your account
               </h2>

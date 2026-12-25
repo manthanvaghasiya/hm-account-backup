@@ -102,8 +102,7 @@ export default async function RootLayout({ children }) {
         <NetworkStatusBanner />
         <Sidebar session={session} initialMonth={initialMonth} initialCollapsed={initialSidebarCollapsed} />
         <div 
-          className="flex-1 min-w-0 flex flex-col overflow-y-auto overflow-x-hidden bg-[var(--erp-canvas)] lg:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 5.25rem)' }}
+          className="flex-1 min-w-0 flex flex-col overflow-y-auto overflow-x-hidden bg-[var(--erp-canvas)] pb-[calc(env(safe-area-inset-bottom,20px)+5.25rem)] lg:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
         >
           <TopBar session={session} initialMonth={initialMonth} />
           <div className="flex-1 min-w-0">

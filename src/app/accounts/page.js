@@ -179,7 +179,7 @@ export default async function AccountsPage() {
             <WalletCards size={18} className="text-emerald-500" />
             <h3 className="text-base sm:text-lg font-bold text-slate-800 dark:text-white m-0 tracking-tight">Cash Drawers</h3>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-stretch">
             {cashAccounts.map(acc => (
               <CompactAccountCard
                 key={acc.id}
@@ -200,7 +200,7 @@ export default async function AccountsPage() {
             <Landmark size={18} className="text-blue-500" />
             <h3 className="text-base sm:text-lg font-bold text-slate-800 dark:text-white m-0 tracking-tight">Bank Accounts</h3>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-stretch">
             {bankAccounts.map(acc => (
               <CompactAccountCard
                 key={acc.id}
@@ -491,23 +491,25 @@ function CompactAccountCard({ account, accentColor = 'emerald', balanceLogic, se
 
   return (
     <AccountHistoryModal account={account} selectedYear={selectedYear} selectedMonth={selectedMonth}>
-      <div className="border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 rounded-xl px-3.5 py-3 sm:px-4 sm:py-3.5 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className={`w-2 h-2 rounded-full ${accentColor === 'emerald' ? 'bg-emerald-500' : 'bg-blue-500'}`} />
-            <strong className="text-xs sm:text-[14px] font-black tracking-tight m-0 leading-tight truncate text-slate-900 dark:text-white" title={account.name}>{account.name}</strong>
+      <div className="h-full min-h-[100px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 rounded-xl p-4 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${accentColor === 'emerald' ? 'bg-emerald-500' : 'bg-blue-500'}`} />
+            <strong className="text-sm font-bold tracking-tight m-0 leading-tight truncate text-slate-900 dark:text-white" title={account.name}>
+              {account.name}
+            </strong>
           </div>
-          {account.openingBalance > 0 ? (
-            <span className="text-[9px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider leading-none mt-1 truncate">Opening: ₹{account.openingBalance.toLocaleString('en-IN')}</span>
-          ) : (
-            <span className="text-[9px] sm:text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider leading-none mt-0.5">Tap for History</span>
-          )}
+          <div className="shrink-0">
+            <DeleteAccountButton accountId={account.id} accountName={account.name} />
+          </div>
         </div>
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <span className={`num text-sm sm:text-lg font-bold tracking-tight ${color}`}>
+        <div className="flex items-end justify-between gap-2">
+          <span className={`num text-xl font-bold tracking-tight leading-none ${color}`}>
             {account.currentBalance < 0 ? '-' : ''}₹{Math.abs(account.currentBalance).toLocaleString('en-IN')}
           </span>
-          <DeleteAccountButton accountId={account.id} accountName={account.name} />
+          <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider shrink-0">
+            History
+          </span>
         </div>
       </div>
     </AccountHistoryModal>

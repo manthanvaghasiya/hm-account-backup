@@ -41,4 +41,6 @@ jobs:
             -e AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" \
             -e AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
             -e AWS_DEFAULT_REGION="auto" \
+            -e BACKUP_RETENTION_DAYS="30" \
+            -e BACKUP_MIN_KEEP="7" \
             hariram-backup-job

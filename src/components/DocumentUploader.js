@@ -511,6 +511,7 @@ export default function DocumentUploader({
                   {isFailed && (
                     <button
                       type="button"
+                      aria-label={`Retry uploading ${item.docType || item.fileName || 'document'}`}
                       onClick={() => handleRetryQueueItem(item)}
                       title="Retry upload"
                       className="p-1.5 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
@@ -520,6 +521,7 @@ export default function DocumentUploader({
                   )}
                   <button
                     type="button"
+                    aria-label={isFailed ? `Dismiss ${item.docType || 'upload'}` : `Cancel uploading ${item.docType || 'document'}`}
                     onClick={() => handleCancelQueueItem(item.id)}
                     title={isFailed ? 'Dismiss' : 'Cancel upload'}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
@@ -588,6 +590,7 @@ export default function DocumentUploader({
                     href={viewUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    aria-label={`View ${doc.docType || 'document'}`}
                     title="View Document"
                     className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
                   >
@@ -595,6 +598,7 @@ export default function DocumentUploader({
                   </a>
                   <button
                     type="button"
+                    aria-label={`Share ${doc.docType || 'document'}`}
                     onClick={() =>
                       shareDocumentWithFallback({
                         fileUrl: viewUrl,
@@ -612,6 +616,7 @@ export default function DocumentUploader({
                   </button>
                   <button
                     type="button"
+                    aria-label={`Remove ${doc.docType || 'document'}`}
                     disabled={deletingKey === doc.fileKey}
                     onClick={() => handleRemove(doc)}
                     title="Remove Document"

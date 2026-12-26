@@ -29,6 +29,9 @@ export async function saveDiaryNote(content) {
     if (!session || !session.userId) {
       return { success: false, error: 'Unauthorized' };
     }
+    if (typeof content !== 'string' || content.length > 20000) {
+      return { success: false, error: 'Diary note must be text under 20,000 characters.' };
+    }
 
     await prisma.user.update({
       where: { id: session.userId },

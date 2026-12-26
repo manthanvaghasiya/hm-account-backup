@@ -29,7 +29,7 @@ export default function SoldHistoryClientList({ sold, accounts = [], embedded = 
 
   const handleOpenAgreement = async (car) => {
     const existingSaleAgr = Array.isArray(car?.agreements)
-      ? car.agreements.find((a) => a.agreementType === 'SALE') || car.agreements[0]
+      ? car.agreements.find((a) => a.agreementType === 'SALE') || null
       : null;
     const vLabel = `${car.make} ${car.model} (${car.registration || 'UNREG'})`;
     if (existingSaleAgr) {

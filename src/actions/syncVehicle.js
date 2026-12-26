@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { calculateVehicleFinancials } from '@/lib/vehicleAccounting';
+import { allocateShares, math } from '@/lib/math';
 
 export async function syncVehicleState(tx, vehicleId) {
   // 1. Fetch vehicle with expenses, partnerships, and tokens
@@ -57,10 +58,15 @@ export async function syncVehicleState(tx, vehicleId) {
   const financials = calculateVehicleFinancials(vehicle, txs);
   const { purchasePrice, purchasePendingBalance, salePrice, salePendingBalance, profit } = financials;
 
-  // 5. Update Partner Profit Shares dynamically!
+  // 5. Update Partner Profit Shares dynamically with exact remainder allocation!
   if (profit !== null && vehicle.partnerships && vehicle.partnerships.length > 0) {
-    for (const partnership of vehicle.partnerships) {
-      const defaultProfitShare = Math.round((profit * (Number(partnership.profitSharePercentage) / 100)) * 100) / 100;
+    const defaultShares = allocateShares(
+      profit,
+      vehicle.partnerships.map((p) => ({ percentage: p.profitSharePercentage || 0 }))
+    );
+    for (let idx = 0; idx < vehicle.partnerships.length; idx++) {
+      const partnership = vehicle.partnerships[idx];
+      const defaultProfitShare = defaultShares[idx];
 
       // Find payouts made to this partner on this vehicle
       const partnerName = partnership.partnerAccount?.name;
@@ -73,10 +79,10 @@ export async function syncVehicleState(tx, vehicleId) {
       const isFullSettled = partnerPayouts.length > 0;
       let profitShare = defaultProfitShare;
       if (isFullSettled && partnerPayouts.length > 0) {
-        const totalPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-        const capitalInvested = Number(partnership.paidAmount || partnership.investmentAmount || 0);
+        const totalPaid = math.sum(partnerPayouts.map(t => t.amount || 0));
+        const capitalInvested = math.round(partnership.paidAmount || partnership.investmentAmount || 0);
         if (totalPaid > capitalInvested && !partnership.isInvestmentPaid) {
-          profitShare = Math.max(0, Math.round((totalPaid - capitalInvested) * 100) / 100);
+          profitShare = Math.max(0, math.sub(totalPaid, capitalInvested));
         } else {
           profitShare = totalPaid;
         }

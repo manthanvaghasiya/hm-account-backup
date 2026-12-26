@@ -20,7 +20,10 @@ import {
 function noStoreJson(data, status = 200) {
   return NextResponse.json(data, {
     status,
-    headers: { 'Cache-Control': 'no-store' },
+    headers: {
+      'Cache-Control': 'no-store, private',
+      'X-Content-Type-Options': 'nosniff',
+    },
   });
 }
 
@@ -108,6 +111,15 @@ export async function POST(request) {
 
     if (!agreement) {
       return noStoreJson({ error: 'Agreement not found.' }, 404);
+    }
+
+    if (agreement.status === 'COMPLETED' && agreement.signedPdfKey) {
+      return noStoreJson({
+        success: true,
+        alreadyCompleted: true,
+        agreementId: agreement.id,
+        status: agreement.status,
+      });
     }
 
     if (!agreement.unsignedPdfKey) {

@@ -66,7 +66,17 @@ export async function updateBrandModels(formData) {
       return { success: false, error: 'All fields are required' };
     }
 
-    const models = modelsString.split(',').map(m => m.trim()).filter(m => m !== '');
+    const seen = new Set();
+    const models = modelsString
+      .split(',')
+      .map((m) => m.trim())
+      .filter((m) => {
+        if (!m) return false;
+        const key = m.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
 
     if (models.length === 0) {
       return { success: false, error: 'At least one valid model is required' };
@@ -77,10 +87,12 @@ export async function updateBrandModels(formData) {
       await tx.vehicleModel.deleteMany({
         where: { make: oldMake }
       });
-      // Insert new ones
+      // Insert new ones safely
       for (const model of models) {
-        await tx.vehicleModel.create({
-          data: { make, model }
+        await tx.vehicleModel.upsert({
+          where: { make_model: { make, model } },
+          update: {},
+          create: { make, model }
         });
       }
     });

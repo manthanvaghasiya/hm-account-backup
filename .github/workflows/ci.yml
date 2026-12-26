@@ -1,0 +1,50 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main, phase2-dev]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      JWT_SECRET_KEY: ci-dummy-secret-key-minimum-32-characters-long
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci_placeholder
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies (deterministic)
+        run: npm ci
+
+      - name: Scan tracked files for accidental secrets
+        run: node scripts/check-secrets.mjs
+
+      - name: Validate Prisma schema & generate client
+        run: |
+          npx prisma validate
+          npx prisma generate
+
+      - name: Run ESLint (advisory until legacy modal Compiler rules are refactored)
+        continue-on-error: true
+        run: npm run lint
+
+      - name: Run math, QA & Phase 2 smoke suites (zero DB mutations)
+        run: |
+          npm run test:math
+          node scripts/qa-suite.mjs
+          node scripts/verify-phase2.mjs
+
+      - name: Production build check
+        env:
+          NODE_ENV: production
+        run: npm run build

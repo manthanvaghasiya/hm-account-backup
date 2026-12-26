@@ -3,6 +3,9 @@
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { requireAuth, requireAdmin } from '@/lib/authGuard';
+import { getIstMonthBounds, getIstYearMonth } from '@/lib/monthHelper';
+import { math, toDecimal } from '@/lib/math';
+import { logAuditEvent } from '@/lib/auditLog';
 
 export async function getAccountsList() {
   try {
@@ -52,14 +55,11 @@ export async function updatePartners(partnersData) {
 export async function getAccountBalances(year, month) {
   try {
     await requireAdmin();
-    const now = new Date();
-    const startOfMonth = (year !== undefined && month !== undefined) 
-      ? new Date(year, month, 1) 
-      : new Date(now.getFullYear(), now.getMonth(), 1);
-      
-    const endOfMonth = (year !== undefined && month !== undefined)
-      ? new Date(year, month + 1, 0, 23, 59, 59, 999)
-      : new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    const { year: curYear, month: curMonth } = getIstYearMonth();
+    const { startDate: startOfMonth, endDate: endOfMonth } =
+      year !== undefined && month !== undefined
+        ? getIstMonthBounds(year, month)
+        : getIstMonthBounds(curYear, curMonth);
 
     const accounts = await prisma.account.findMany({
       orderBy: { createdAt: 'asc' },
@@ -100,16 +100,16 @@ export async function getAccountBalances(year, month) {
       let bankBalance = 0;
       
       acc.transactions.forEach(t => {
-        const amt = Number(t.amount);
+        const amt = toDecimal(t.amount).toNumber();
         const isOpeningInjection = (t.category === 'CAPITAL_INJECTION' || t.description === 'Opening Balance' || t.description === 'Capital Introduced / Opening Balance');
 
         if (acc.type === 'STAFF') {
           if (t.category === 'SALARY') {
-            salaryGiven += amt;
+            salaryGiven = math.add(salaryGiven, amt);
           } else if (t.category === 'UPAD_WITHDRAWAL') {
-            upadGiven += amt;
+            upadGiven = math.add(upadGiven, amt);
           } else if (t.category === 'UPAD_REPAYMENT' || t.category === 'EXPENSE') {
-            upadUsed += amt;
+            upadUsed = math.add(upadUsed, amt);
           }
         }
 
@@ -117,16 +117,15 @@ export async function getAccountBalances(year, month) {
         // (Includes all past transactions, PLUS any explicit "Opening Balance" injections made this month)
         if (t.date < startOfMonth || (isOpeningInjection && t.date <= endOfMonth)) {
           if (t.category !== 'SALARY') {
-            if (t.type === 'CREDIT') openingBalance += amt;
-            else openingBalance -= amt;
+            openingBalance = t.type === 'CREDIT' ? math.add(openingBalance, amt) : math.sub(openingBalance, amt);
           }
         }
 
         // 2. Calculate Monthly In/Out (Operating flow THIS month)
         if (t.date >= startOfMonth && t.date <= endOfMonth && !isOpeningInjection) {
           if (t.category !== 'SALARY') {
-            if (t.type === 'CREDIT') totalPaid += amt;
-            else if (t.type === 'DEBIT') totalExpenses += amt;
+            if (t.type === 'CREDIT') totalPaid = math.add(totalPaid, amt);
+            else if (t.type === 'DEBIT') totalExpenses = math.add(totalExpenses, amt);
           }
         }
 
@@ -134,13 +133,13 @@ export async function getAccountBalances(year, month) {
         if (t.date <= endOfMonth) {
           if (t.category !== 'SALARY') {
             if (t.type === 'CREDIT') {
-              currentBalance += amt;
-              if (t.transactionMode === 'CASH') cashBalance += amt;
-              else if (t.transactionMode === 'BANK') bankBalance += amt;
+              currentBalance = math.add(currentBalance, amt);
+              if (t.transactionMode === 'CASH') cashBalance = math.add(cashBalance, amt);
+              else if (t.transactionMode === 'BANK') bankBalance = math.add(bankBalance, amt);
             } else if (t.type === 'DEBIT') {
-              currentBalance -= amt;
-              if (t.transactionMode === 'CASH') cashBalance -= amt;
-              else if (t.transactionMode === 'BANK') bankBalance -= amt;
+              currentBalance = math.sub(currentBalance, amt);
+              if (t.transactionMode === 'CASH') cashBalance = math.sub(cashBalance, amt);
+              else if (t.transactionMode === 'BANK') bankBalance = math.sub(bankBalance, amt);
             }
           }
         }
@@ -334,7 +333,7 @@ export async function injectCapital(formData) {
 
 export async function deleteAccount(formData) {
   try {
-    await requireAdmin();
+    const actor = await requireAdmin();
     const id = formData.get('id');
     
     // Check if account has transactions
@@ -369,9 +368,23 @@ export async function deleteAccount(formData) {
       return { success: false, error: 'Cannot delete account because it is linked to active vehicles (receivable or payable).' };
     }
 
+    const [linkedUserCount, linkedTokenCount] = await Promise.all([
+      prisma.user.count({ where: { accountId: id } }),
+      prisma.vehicleToken.count({ where: { paymentAccountId: id } }),
+    ]);
+
+    if (linkedUserCount > 0) {
+      return { success: false, error: 'Cannot delete account because it is linked to a staff user profile.' };
+    }
+
+    if (linkedTokenCount > 0) {
+      return { success: false, error: 'Cannot delete account because it is referenced by booking token records.' };
+    }
+
     await prisma.account.delete({
       where: { id }
     });
+    logAuditEvent({ event: 'ACCOUNT_DELETE', actor, target: id });
 
     revalidatePath('/accounts');
     revalidatePath('/rojmel');
@@ -411,10 +424,8 @@ export async function getAccountTransactions(accountId, year, month) {
     let carryOverTx = null;
 
     if (isMonthFiltered) {
-      const parsedYear = Number(year);
-      const parsedMonth = Number(month);
-      const startOfMonth = new Date(parsedYear, parsedMonth, 1);
-      const endOfMonth = new Date(parsedYear, parsedMonth + 1, 0, 23, 59, 59, 999);
+      const { startDate: startOfMonth, endDate: endOfMonth, year: parsedYear, month: parsedMonth } =
+        getIstMonthBounds(year, month);
 
       // 1. Calculate opening carry-over balance before startOfMonth
       rawTransactions.forEach(t => {

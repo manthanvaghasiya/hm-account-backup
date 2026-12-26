@@ -10,7 +10,7 @@ import InventoryClientList from './InventoryClientList';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
-import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
+import { getEffectiveGlobalMonth, getIstMonthBounds } from '@/lib/monthHelper';
 import { PageHeader, KpiCard } from '@/components/ui';
 
 function countAgingOver45(list) {
@@ -32,8 +32,7 @@ export default async function InventoryPage({ searchParams }) {
 
   const cookieStore = await cookies();
   const { year, month } = getEffectiveGlobalMonth(cookieStore);
-  const meterStart = new Date(year, month, 1);
-  const meterEnd = new Date(year, month + 1, 0, 23, 59, 59, 999);
+  const { startDate: meterStart, endDate: meterEnd } = getIstMonthBounds(year, month);
   const unitCostInr = Math.max(1, Number(process.env.NEXT_PUBLIC_ESIGN_UNIT_COST || 25) || 25);
 
   const [{ inStock, sold, allCurrentStock }, { accounts }, vehicleModels, monthAgreements, dealerBuyCnt, dealerSellCnt, dealerTokCnt] = await Promise.all([

@@ -1,4 +1,4 @@
-import { toDecimal, math } from './math.js';
+import { toDecimal, math, allocateShares } from './math.js';
 
 /**
  * Domain service for vehicle financial calculations and transaction classification.
@@ -282,21 +282,21 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
     profit = math.sub(0, totalCost);
   }
 
-  // Compute partner profit shares
+  // Compute partner profit shares with exact remainder allocation (Rs. 0.00 drift when sum === 100%)
   const partnerShares = [];
   if (profit !== null && vehicle.partnerships && vehicle.partnerships.length > 0) {
-    for (const partnership of vehicle.partnerships) {
-      const pct = toDecimal(partnership.profitSharePercentage || 0);
-      const profitShare = Number(
-        toDecimal(profit).times(pct).dividedBy(100).toFixed(2)
-      );
+    const allocated = allocateShares(
+      profit,
+      vehicle.partnerships.map((p) => ({ percentage: p.profitSharePercentage || 0 }))
+    );
+    vehicle.partnerships.forEach((partnership, idx) => {
       partnerShares.push({
         partnershipId: partnership.id,
         partnerAccountId: partnership.partnerAccountId,
-        profitSharePercentage: pct.toNumber(),
-        profitShare
+        profitSharePercentage: toDecimal(partnership.profitSharePercentage || 0).toNumber(),
+        profitShare: allocated[idx],
       });
-    }
+    });
   }
 
   // Defense boundaries

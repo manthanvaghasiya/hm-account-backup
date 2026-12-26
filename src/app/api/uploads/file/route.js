@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import path from 'path';
 import { getSession } from '@/lib/session';
 import { getFileStreamFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
+import { logStructuredError } from '@/lib/auditLog';
 
 const ALLOWED_SERVE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -16,7 +17,7 @@ export async function GET(request) {
     if (!session || session.role !== 'ADMIN') {
       return NextResponse.json(
         { error: 'Unauthorized: Admin access required.' },
-        { status: 401 }
+        { status: 401, headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' } }
       );
     }
 
@@ -63,10 +64,10 @@ export async function GET(request) {
 
     return new Response(stream, { status: 200, headers });
   } catch (error) {
-    console.error('Document fetch error:', error);
+    logStructuredError({ route: 'GET /api/uploads/file', error });
     return NextResponse.json(
       { error: 'Failed to retrieve document from cloud storage.' },
-      { status: 500 }
+      { status: 500, headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' } }
     );
   }
 }

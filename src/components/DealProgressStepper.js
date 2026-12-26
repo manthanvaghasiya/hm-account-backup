@@ -100,7 +100,7 @@ export default function DealProgressStepper({
           {isDealer ? (
             <>
               <FastForward size={13} className="shrink-0 text-amber-600 dark:text-amber-400" />
-              <span className="truncate">Skipped — Fast Dealer</span>
+              <span className="truncate">Fast · No e-Sign</span>
             </>
           ) : isControlled ? (
             <>

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { getR2Client } from '@/lib/r2Storage';
+import { logAuditEvent } from '@/lib/auditLog';
 
 const bucket = process.env.R2_BUCKET_NAME || 'hariram-motor-backups';
 
@@ -42,6 +43,7 @@ export async function GET(request) {
 
     // Stream the dump file to the browser
     const stream = response.Body.transformToWebStream();
+    logAuditEvent({ event: 'BACKUP_DOWNLOAD', actor: session, target: key, outcome: 'SUCCESS' });
 
     return new Response(stream, {
       status: 200,

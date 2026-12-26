@@ -1,7 +1,11 @@
+/**
+ * DEPRECATED legacy JSON backup importer (kept for historical reference only).
+ * For disaster recovery against PostgreSQL `.dump` backups, use `./backup-job/restore.sh`.
+ */
 const path = require('path');
 const fs = require('fs');
-const appRoot = 'e:/hariram motor/accouting/New folder/ACCOUNTING-SOFTWARE';
-const { Pool } = require(path.join(appRoot, 'node_modules/pg'));
+const appRoot = process.cwd();
+const { Pool } = require('pg');
 
 // Get latest backup file
 const backupDir = path.join(appRoot, 'backups');

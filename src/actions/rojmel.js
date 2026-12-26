@@ -4,15 +4,14 @@ import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { requireAdmin, requireAuth } from '@/lib/authGuard';
+import { getIstDayBounds } from '@/lib/monthHelper';
+import { math, toDecimal } from '@/lib/math';
 
 export async function getDailyTransactions(dateString) {
   try {
     await requireAdmin();
-    // Parse date to start and end of day
-    const date = new Date(dateString || new Date());
-    date.setHours(0, 0, 0, 0);
-    const nextDay = new Date(date);
-    nextDay.setDate(nextDay.getDate() + 1);
+    // Exact IST day bounds regardless of server UTC timezone
+    const { startDate: date, nextDayStart: nextDay } = getIstDayBounds(dateString);
 
     const transactions = await prisma.transaction.findMany({
       where: {
@@ -34,11 +33,11 @@ export async function getDailyTransactions(dateString) {
     let bankBalance = 0;
 
     transactions.forEach(t => {
-      const amount = Number(t.amount);
+      const amount = toDecimal(t.amount).toNumber();
       if (t.account.type === 'CASH') {
-        t.type === 'CREDIT' ? cashBalance += amount : cashBalance -= amount;
+        cashBalance = t.type === 'CREDIT' ? math.add(cashBalance, amount) : math.sub(cashBalance, amount);
       } else if (t.account.type === 'BANK') {
-        t.type === 'CREDIT' ? bankBalance += amount : bankBalance -= amount;
+        bankBalance = t.type === 'CREDIT' ? math.add(bankBalance, amount) : math.sub(bankBalance, amount);
       }
     });
 
@@ -91,8 +90,7 @@ export async function getAccounts() {
 export async function addTransaction(formData) {
   try {
     await requireAdmin();
-    const rawAmount = (formData.get('amount') || '0').toString().replace(/,/g, '').trim();
-    const amount = parseFloat(rawAmount);
+    const amount = toDecimal(formData.get('amount')).toNumber();
     const type = formData.get('type')?.toString().trim();
     const transactionMode = formData.get('mode')?.toString().trim();
     const accountId = formData.get('accountId')?.toString().trim();
@@ -148,10 +146,7 @@ export async function addTransaction(formData) {
 export async function getHistoricalCashBalances(targetDateString) {
   try {
     await requireAdmin();
-    const targetDate = new Date(targetDateString || new Date());
-    targetDate.setHours(0, 0, 0, 0);
-    const nextDay = new Date(targetDate);
-    nextDay.setDate(nextDay.getDate() + 1);
+    const { startDate: targetDate, nextDayStart: nextDay } = getIstDayBounds(targetDateString);
 
     let totalOpening = 0; // Opening balance injected via credit transaction
 
@@ -166,9 +161,9 @@ export async function getHistoricalCashBalances(targetDateString) {
     });
 
     priorAggregates.forEach(agg => {
-      const amt = Number(agg._sum.amount || 0);
-      if (agg.type === 'CREDIT') totalOpening += amt;
-      else if (agg.type === 'DEBIT') totalOpening -= amt;
+      const amt = toDecimal(agg._sum.amount || 0).toNumber();
+      if (agg.type === 'CREDIT') totalOpening = math.add(totalOpening, amt);
+      else if (agg.type === 'DEBIT') totalOpening = math.sub(totalOpening, amt);
     });
 
     // Sum all transactions ON targetDate with selective column projection
@@ -187,17 +182,15 @@ export async function getHistoricalCashBalances(targetDateString) {
 
     let closingCash = totalOpening;
     dayTransactions.forEach(t => {
-      const amt = Number(t.amount);
+      const amt = toDecimal(t.amount).toNumber();
       
       // If the transaction is an opening capital injection created TODAY, 
       // we consider it as part of the Opening Cash for today rather than operating income.
       if (t.category === 'CAPITAL_INJECTION' || t.description === 'Opening Balance' || t.description === 'Capital Introduced / Opening Balance') {
-        if (t.type === 'CREDIT') totalOpening += amt;
-        else totalOpening -= amt;
+        totalOpening = t.type === 'CREDIT' ? math.add(totalOpening, amt) : math.sub(totalOpening, amt);
       }
       
-      if (t.type === 'CREDIT') closingCash += amt;
-      else closingCash -= amt;
+      closingCash = t.type === 'CREDIT' ? math.add(closingCash, amt) : math.sub(closingCash, amt);
     });
 
     return { 

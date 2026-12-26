@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { syncVehicleState } from './syncVehicle';
 import { sendAutoDealNotification, buildBookingTokenMessage } from '@/lib/messaging';
 import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
+import { toDecimal, math } from '@/lib/math';
 
 /**
  * Record a new Advance Booking Token
@@ -28,7 +29,7 @@ export async function addToken(formData) {
       } catch {}
     }
     const agreedSalePriceStr = formData.get('agreedSalePrice');
-    const agreedSalePrice = agreedSalePriceStr ? parseFloat(agreedSalePriceStr.replace(/,/g, '')) : null;
+    const agreedSalePrice = agreedSalePriceStr ? toDecimal(agreedSalePriceStr).toNumber() : null;
     if (agreedSalePrice !== null && (!Number.isFinite(agreedSalePrice) || agreedSalePrice <= 0)) {
       return { success: false, error: 'Agreed sale price must be a valid positive number.' };
     }
@@ -45,7 +46,7 @@ export async function addToken(formData) {
     let computedTotalAmount = 0;
 
     for (let i = 0; i < paymentAmounts.length; i++) {
-      const pAmt = parseFloat((paymentAmounts[i] || '0').toString().replace(/,/g, ''));
+      const pAmt = math.round(toDecimal(paymentAmounts[i]));
       const pMode = paymentModes[i];
       const pAccId = paymentAccountIds[i];
       const pDateStr = paymentDates[i];
@@ -58,13 +59,13 @@ export async function addToken(formData) {
           amount: pAmt,
           date: pDate
         });
-        computedTotalAmount += pAmt;
+        computedTotalAmount = math.add(computedTotalAmount, pAmt);
       }
     }
 
     // Fallback for single-payment legacy callers
     if (payments.length === 0) {
-      const fallbackAmount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+      const fallbackAmount = math.round(toDecimal(formData.get('amount')));
       const fallbackAccountId = formData.get('paymentAccountId');
       const fallbackMode = formData.get('paymentMode') || 'BANK';
       const fallbackDate = new Date(formData.get('date') || Date.now());
@@ -255,7 +256,7 @@ export async function editToken(formData) {
       } catch {}
     }
     const agreedSalePriceStr = formData.get('agreedSalePrice');
-    const agreedSalePrice = agreedSalePriceStr ? parseFloat(agreedSalePriceStr.replace(/,/g, '')) : null;
+    const agreedSalePrice = agreedSalePriceStr ? toDecimal(agreedSalePriceStr).toNumber() : null;
     const status = formData.get('status') || 'ACTIVE';
 
     if (!tokenId || !vehicleId || !customerName) {
@@ -285,7 +286,7 @@ export async function editToken(formData) {
     let computedTotalAmount = 0;
 
     for (let i = 0; i < paymentAmounts.length; i++) {
-      const pAmt = parseFloat((paymentAmounts[i] || '0').toString().replace(/,/g, ''));
+      const pAmt = math.round(toDecimal(paymentAmounts[i]));
       const pMode = paymentModes[i];
       const pAccId = paymentAccountIds[i];
       const pDateStr = paymentDates[i];
@@ -298,13 +299,13 @@ export async function editToken(formData) {
           amount: pAmt,
           date: pDate
         });
-        computedTotalAmount += pAmt;
+        computedTotalAmount = math.add(computedTotalAmount, pAmt);
       }
     }
 
     // Fallback for single payment edit
     if (payments.length === 0) {
-      const singleAmount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+      const singleAmount = math.round(toDecimal(formData.get('amount')));
       const singleAccountId = formData.get('paymentAccountId');
       const singleMode = formData.get('paymentMode') || 'BANK';
       const singleDate = new Date(formData.get('date') || Date.now());
@@ -450,6 +451,14 @@ export async function deleteToken(tokenId) {
     }
 
     await prisma.$transaction(async (tx) => {
+      // Atomic conditional delete prevents concurrent removal after token becomes APPLIED
+      const deleted = await tx.vehicleToken.deleteMany({
+        where: { id: tokenId, status: { not: 'APPLIED' } }
+      });
+      if (deleted.count !== 1) {
+        throw new Error('Cannot delete a token that has already been applied to a vehicle sale or removed.');
+      }
+
       // 1. Delete associated Transactions where referenceId is tokenId
       await tx.transaction.deleteMany({
         where: { referenceId: tokenId }
@@ -464,11 +473,6 @@ export async function deleteToken(tokenId) {
           customerName: token.customerName,
           description: { contains: 'Forfeited' }
         }
-      });
-
-      // 3. Delete the Token record
-      await tx.vehicleToken.delete({
-        where: { id: tokenId }
       });
 
       if (token.vehicleId) {
@@ -506,11 +510,14 @@ export async function forfeitToken(tokenId) {
     if (token.status !== 'ACTIVE') return { success: false, error: 'Token is not active' };
 
     await prisma.$transaction(async (tx) => {
-      // 1. Update Token Status to FORFEITED
-      await tx.vehicleToken.update({
-        where: { id: tokenId },
+      // 1. Atomic status transition prevents duplicate forfeited INCOME entries on rapid double-tap
+      const claimed = await tx.vehicleToken.updateMany({
+        where: { id: tokenId, status: 'ACTIVE' },
         data: { status: 'FORFEITED' }
       });
+      if (claimed.count !== 1) {
+        throw new Error('Token is no longer active or was already forfeited.');
+      }
 
       // 2. Record it as an INCOME Expense so it shows up cleanly on the ledger as 100% firm profit.
       await tx.expense.create({
@@ -559,11 +566,14 @@ export async function reactivateToken(tokenId) {
     if (token.status !== 'FORFEITED') return { success: false, error: 'Token is not forfeited' };
 
     await prisma.$transaction(async (tx) => {
-      // 1. Update Token Status to ACTIVE
-      await tx.vehicleToken.update({
-        where: { id: tokenId },
+      // 1. Atomic status transition prevents concurrent double-reactivation
+      const claimed = await tx.vehicleToken.updateMany({
+        where: { id: tokenId, status: 'FORFEITED' },
         data: { status: 'ACTIVE' }
       });
+      if (claimed.count !== 1) {
+        throw new Error('Token is not forfeited or was already reactivated.');
+      }
 
       // 2. Remove only the exact forfeited expense for this token
       await tx.expense.deleteMany({

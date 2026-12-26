@@ -27,6 +27,7 @@ import {
   buildSaleMessage,
 } from '@/lib/messaging';
 import { headers } from 'next/headers';
+import { logAuditEvent } from '@/lib/auditLog';
 
 function serializeAgreement(a) {
   if (!a) return null;
@@ -191,51 +192,67 @@ export async function generateVehicleAgreement({
           }
         : null;
 
-    // Create or reuse an unsigned DRAFT record first to obtain agreementId
-    let agreementRecord;
+    // Serialize draft creation/reuse per (vehicleId, agreementType, tokenId) to block concurrent duplicates
+    const agrLockKey = `hm_agr_${vehicle.id}_${agreementType}_${resolvedTokenId || 'none'}`;
     let resolvedPlace = cleanPlace || 'Surat, Gujarat';
     let resolvedRcDetails = cleanRcInput || {};
     let resolvedBillDetails = cleanBillInput || {};
-    const canReuseExisting =
-      existingMatching &&
-      (['DRAFT', 'FAILED', 'EXPIRED'].includes(existingMatching.status) ||
-        (forceRegenerate && existingMatching.status === 'PENDING_SIGN'));
 
-    if (canReuseExisting) {
-      const prevTrail =
-        existingMatching.auditTrail &&
-        typeof existingMatching.auditTrail === 'object' &&
-        !Array.isArray(existingMatching.auditTrail)
-          ? existingMatching.auditTrail
-          : {};
-      const wasPendingSign = existingMatching.status === 'PENDING_SIGN';
-      resolvedPlace = cleanPlace || prevTrail.place || 'Surat, Gujarat';
-      resolvedRcDetails = cleanRcInput || prevTrail.rcDetails || {};
-      resolvedBillDetails = cleanBillInput || prevTrail.billBookDetails || {};
-      agreementRecord = await prisma.vehicleAgreement.update({
-        where: { id: existingMatching.id },
-        data: {
-          partyType,
-          signerName: partyName,
-          signerMobile: partyMobile,
-          dealAmount: financials.totalAmount,
-          checklistDocs: docsSnapshot,
-          ...(wasPendingSign ? { signingUrl: null, esignTransactionId: null } : {}),
-          status: 'DRAFT',
-          failureReason: null,
-          auditTrail: sanitizeAuditObject({
-            ...prevTrail,
-            place: redactRawGovIds(resolvedPlace),
-            rcDetails: resolvedRcDetails,
-            billBookDetails: resolvedBillDetails,
-            outdated: false,
-            regeneratedAt: new Date().toISOString(),
-            ...(wasPendingSign ? { resetFromPendingSignAt: new Date().toISOString() } : {}),
-          }),
+    const agreementRecord = await prisma.$transaction(async (tx) => {
+      try {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${agrLockKey}))`;
+      } catch {}
+
+      const latestMatching = await tx.vehicleAgreement.findFirst({
+        where: {
+          vehicleId: vehicle.id,
+          agreementType,
+          ...(agreementType === 'BOOKING_TOKEN' && resolvedTokenId ? { tokenId: resolvedTokenId } : {}),
         },
+        orderBy: { createdAt: 'desc' },
       });
-    } else {
-      agreementRecord = await prisma.vehicleAgreement.create({
+
+      const canReuseExisting =
+        latestMatching &&
+        (['DRAFT', 'FAILED', 'EXPIRED'].includes(latestMatching.status) ||
+          (forceRegenerate && latestMatching.status === 'PENDING_SIGN'));
+
+      if (canReuseExisting) {
+        const prevTrail =
+          latestMatching.auditTrail &&
+          typeof latestMatching.auditTrail === 'object' &&
+          !Array.isArray(latestMatching.auditTrail)
+            ? latestMatching.auditTrail
+            : {};
+        const wasPendingSign = latestMatching.status === 'PENDING_SIGN';
+        resolvedPlace = cleanPlace || prevTrail.place || 'Surat, Gujarat';
+        resolvedRcDetails = cleanRcInput || prevTrail.rcDetails || {};
+        resolvedBillDetails = cleanBillInput || prevTrail.billBookDetails || {};
+        return tx.vehicleAgreement.update({
+          where: { id: latestMatching.id },
+          data: {
+            partyType,
+            signerName: partyName,
+            signerMobile: partyMobile,
+            dealAmount: financials.totalAmount,
+            checklistDocs: docsSnapshot,
+            ...(wasPendingSign ? { signingUrl: null, esignTransactionId: null } : {}),
+            status: 'DRAFT',
+            failureReason: null,
+            auditTrail: sanitizeAuditObject({
+              ...prevTrail,
+              place: redactRawGovIds(resolvedPlace),
+              rcDetails: resolvedRcDetails,
+              billBookDetails: resolvedBillDetails,
+              outdated: false,
+              regeneratedAt: new Date().toISOString(),
+              ...(wasPendingSign ? { resetFromPendingSignAt: new Date().toISOString() } : {}),
+            }),
+          },
+        });
+      }
+
+      return tx.vehicleAgreement.create({
         data: {
           vehicleId: vehicle.id,
           tokenId: resolvedTokenId,
@@ -254,7 +271,7 @@ export async function generateVehicleAgreement({
           }),
         },
       });
-    }
+    });
 
     // Fetch real recorded payments for SALE (`સોદો કરનારનો હિસાબ`) or PURCHASE (`ચુકવણીની વિગત`)
     let paymentHistory = [];
@@ -350,12 +367,19 @@ export async function generateVehicleAgreement({
       },
     });
 
-    const updated = await prisma.vehicleAgreement.update({
-      where: { id: agreementRecord.id },
-      data: {
-        unsignedPdfKey: pdfKey,
-      },
-    });
+    let updated;
+    try {
+      updated = await prisma.vehicleAgreement.update({
+        where: { id: agreementRecord.id },
+        data: {
+          unsignedPdfKey: pdfKey,
+        },
+      });
+    } catch (dbErr) {
+      // Prevent orphan R2 PDF key if DB update fails after upload
+      await deleteFileFromR2(pdfKey).catch(() => {});
+      throw dbErr;
+    }
 
     revalidatePath('/inventory');
     return {
@@ -390,7 +414,7 @@ export async function getVehicleAgreements(vehicleId) {
 
 export async function saveOfflineSignedAgreement({ agreementId, signedFileKey }) {
   try {
-    await requireAdmin();
+    const actor = await requireAdmin();
     if (!agreementId || !isSafeDocumentKey(signedFileKey)) {
       return { success: false, error: 'Invalid agreement or uploaded file key.' };
     }
@@ -399,6 +423,12 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
       where: { id: agreementId },
       select: { status: true },
     });
+    if (!existingBefore) {
+      return { success: false, error: 'Agreement not found.' };
+    }
+    if (existingBefore.status === 'COMPLETED') {
+      return { success: false, error: 'Cannot overwrite an already Aadhaar e-Signed legal agreement.' };
+    }
 
     const updated = await prisma.vehicleAgreement.update({
       where: { id: agreementId },
@@ -453,6 +483,7 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
     }
 
     revalidatePath('/inventory');
+    logAuditEvent({ event: 'AGREEMENT_OFFLINE_SIGNED', actor, target: agreementId, meta: { agreementType: updated.agreementType } });
     return {
       success: true,
       agreement: serializeAgreement(updated),
@@ -465,7 +496,7 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
 
 export async function cancelOfflineSignedAgreement({ agreementId }) {
   try {
-    await requireAdmin();
+    const actor = await requireAdmin();
     if (!agreementId) {
       return { success: false, error: 'Agreement ID is required.' };
     }
@@ -506,6 +537,7 @@ export async function cancelOfflineSignedAgreement({ agreementId }) {
     }
 
     revalidatePath('/inventory');
+    logAuditEvent({ event: 'AGREEMENT_OFFLINE_CANCELLED', actor, target: agreementId });
     return {
       success: true,
       agreement: serializeAgreement(reverted),

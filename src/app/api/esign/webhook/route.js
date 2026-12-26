@@ -3,6 +3,8 @@ import prisma from '@/lib/prisma';
 import { verifyEsignWebhookSecret, fetchSignedArtifactFromProvider } from '@/lib/esign';
 import { buildAgreementPdfKey, uploadFileToR2 } from '@/lib/r2Storage';
 import { redactRawGovIds, sanitizeAuditObject } from '@/lib/validations';
+import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
+import { logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
 import {
   sendAutoDealNotification,
   buildBookingTokenMessage,
@@ -13,8 +15,37 @@ import {
 function noStoreJson(data, status = 200) {
   return NextResponse.json(data, {
     status,
-    headers: { 'Cache-Control': 'no-store' },
+    headers: {
+      'Cache-Control': 'no-store, private',
+      'X-Content-Type-Options': 'nosniff',
+    },
   });
+}
+
+function isSafeExternalHttpsUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host === '0.0.0.0' ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      host === '::1' ||
+      host.startsWith('[')
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function sanitizeMaskedAadhaar(raw) {
@@ -40,8 +71,8 @@ async function resolveSignedArtifact(payload, agreement, transactionId) {
   let auditPdfBuffer = null;
   if (typeof payload?.auditTrail === 'string' && payload.auditTrail.startsWith('JVBERi')) {
     auditPdfBuffer = Buffer.from(payload.auditTrail, 'base64');
-  } else if (typeof payload?.auditTrailUrl === 'string' && payload.auditTrailUrl.startsWith('https://')) {
-    const aRes = await fetch(payload.auditTrailUrl).catch(() => null);
+  } else if (isSafeExternalHttpsUrl(payload?.auditTrailUrl)) {
+    const aRes = await fetchWithTimeout(payload.auditTrailUrl, {}, 12_000).catch(() => null);
     if (aRes?.ok) auditPdfBuffer = Buffer.from(await aRes.arrayBuffer());
   }
 
@@ -56,8 +87,8 @@ async function resolveSignedArtifact(payload, agreement, transactionId) {
     payload?.data?.fileUrl ||
     payload?.result?.signedUrl;
 
-  if (fileUrl && typeof fileUrl === 'string' && fileUrl.startsWith('https://')) {
-    const res = await fetch(fileUrl);
+  if (isSafeExternalHttpsUrl(fileUrl)) {
+    const res = await fetchWithTimeout(fileUrl, {}, 12_000);
     if (!res.ok) {
       throw new Error(`Failed to fetch signed PDF from provider (${res.status})`);
     }
@@ -283,7 +314,10 @@ export async function POST(request) {
       signedPdfKey: updated.signedPdfKey,
     });
   } catch (error) {
-    console.error('e-Sign webhook error:', error);
-    return noStoreJson({ error: error.message || 'Webhook processing failed.' }, 500);
+    logStructuredError({ route: '/api/esign/webhook', error });
+    return noStoreJson(
+      { error: toFriendlyErrorMessage(error, 'Webhook processing failed.') },
+      500
+    );
   }
 }

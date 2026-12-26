@@ -272,8 +272,8 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
           res.alreadySentRecently
             ? 'Already sent recently — skipped duplicate.'
             : res.isMock
-            ? 'Retried (DRY_RUN mode — no live SMS/WhatsApp key)'
-            : 'Message re-sent successfully!'
+              ? 'Saved in Test Mode (no live SMS/WhatsApp connected yet — use manual WhatsApp)'
+              : 'Message re-sent successfully!'
         );
       } else if (res?.fallbackUrl) {
         window.open(res.fallbackUrl, '_blank', 'noopener,noreferrer');
@@ -439,11 +439,10 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
                 key={t.id}
                 type="button"
                 onClick={() => setTypeFilter(t.id)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors border ${
-                  typeFilter === t.id
-                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-indigo-600 dark:border-indigo-600'
-                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors border ${typeFilter === t.id
+                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-indigo-600 dark:border-indigo-600'
+                  : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
               >
                 {t.label}
               </button>
@@ -463,11 +462,10 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
               key={s.id}
               type="button"
               onClick={() => setStatusFilter(s.id)}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors border ${
-                statusFilter === s.id
-                  ? 'bg-indigo-600 text-white border-indigo-600'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
-              }`}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors border ${statusFilter === s.id
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                }`}
             >
               {s.label}
             </button>
@@ -507,17 +505,16 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
                       {latestLog && (() => {
                         const isDryRun =
                           latestLog.status === 'QUEUED' || latestLog.provider === 'MOCK';
-                        const displayStatus = isDryRun ? 'DRY_RUN' : latestLog.status;
+                        const displayStatus = isDryRun ? 'Test Mode' : latestLog.status;
                         return (
                           <span className="inline-flex items-center gap-1.5">
                             <span
-                              className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                latestLog.status === 'SENT' && !isDryRun
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : latestLog.status === 'FAILED'
+                              className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${latestLog.status === 'SENT' && !isDryRun
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : latestLog.status === 'FAILED'
                                   ? 'bg-rose-50 text-rose-700'
                                   : 'bg-amber-50 text-amber-700'
-                              }`}
+                                }`}
                             >
                               <MessageSquare size={10} />
                               {latestLog.channel}: {displayStatus}

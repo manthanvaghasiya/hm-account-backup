@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { getSession } from '@/lib/session';
 import { parseRequestedMode } from '@/lib/paymentParser';
+import { toDecimal, math } from '@/lib/math';
 
 function processExpense(exp) {
   const processed = {
@@ -32,7 +33,10 @@ function processExpense(exp) {
 export async function getRecentExpenses(dateString = null) {
   try {
     const session = await getSession();
-    const isAdmin = session?.role === 'ADMIN';
+    if (!session || !session.userId) {
+      return { success: false, error: 'Unauthorized', expenses: [] };
+    }
+    const isAdmin = session.role === 'ADMIN';
 
     let dateFilter = {};
     if (dateString) {
@@ -268,7 +272,10 @@ export async function addExpense(formData) {
       return { success: false, error: 'Unauthorized: Staff cannot submit Income entries.' };
     }
     const description = formData.get('description');
-    const amount = Math.round(parseFloat((formData.get('amount') || '0').toString().replace(/,/g, '')) * 100) / 100 || 0;
+    const amount = math.round(toDecimal(formData.get('amount')));
+    if (amount <= 0) {
+      return { success: false, error: 'Amount must be a valid positive number.' };
+    }
     const date = new Date(formData.get('date') || Date.now());
     
     const vehicleId = formData.get('vehicleId'); // Optional, only if CAR_EXPENSE
@@ -289,19 +296,19 @@ export async function addExpense(formData) {
       let requestedBank = 0;
 
       for (let i = 0; i < paymentModes.length; i++) {
-        const amt = Math.round(parseFloat((paymentAmounts[i] || '0').toString().replace(/,/g, '')) * 100) / 100 || 0;
+        const amt = math.round(toDecimal(paymentAmounts[i]));
         if (paymentModes[i] && amt > 0) {
           if (paymentModes[i] === 'CASH') {
             payments.push({ mode: 'CASH', accountId: dbUser.accountId, amount: amt });
-            requestedCash += amt;
-            totalPaid += amt;
+            requestedCash = math.add(requestedCash, amt);
+            totalPaid = math.add(totalPaid, amt);
           } else if (paymentModes[i] === 'BANK') {
             payments.push({ mode: 'BANK', accountId: dbUser.accountId, amount: amt });
-            requestedBank += amt;
-            totalPaid += amt;
+            requestedBank = math.add(requestedBank, amt);
+            totalPaid = math.add(totalPaid, amt);
           } else if (paymentModes[i] === 'UGHRANI' && paymentAccountIds[i]) {
             payments.push({ mode: 'UGHRANI', accountId: paymentAccountIds[i], amount: amt });
-            totalPaid += amt;
+            totalPaid = math.add(totalPaid, amt);
           }
         }
       }
@@ -340,14 +347,14 @@ export async function addExpense(formData) {
       }
     } else {
       for (let i = 0; i < paymentModes.length; i++) {
-        const amt = Math.round(parseFloat((paymentAmounts[i] || '0').toString().replace(/,/g, '')) * 100) / 100 || 0;
+        const amt = math.round(toDecimal(paymentAmounts[i]));
         if (paymentModes[i] && paymentAccountIds[i] && amt > 0) {
           payments.push({
             mode: paymentModes[i],
             accountId: paymentAccountIds[i],
             amount: amt
           });
-          totalPaid += amt;
+          totalPaid = math.add(totalPaid, amt);
         }
       }
     }
@@ -359,10 +366,10 @@ export async function addExpense(formData) {
       paymentDataStr = JSON.stringify({
         payments,
         receivableAccountId,
-        pendingBalance: amount - totalPaid
+        pendingBalance: math.sub(amount, totalPaid)
       });
     } else {
-      if (totalPaid !== amount && payments.length > 0) {
+      if (math.round(totalPaid) !== math.round(amount) && payments.length > 0) {
         return { success: false, error: 'For expenses, your payment allocations must exactly match the total expense amount.' };
       }
       paymentDataStr = JSON.stringify({
@@ -650,7 +657,7 @@ export async function addTransfer(formData) {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
 
-    const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+    const amount = math.round(toDecimal(formData.get('amount')));
     const date = new Date(formData.get('date') || Date.now());
     const description = formData.get('description');
     
@@ -1109,7 +1116,7 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
 
-    const parsedAmt = Math.round(parseFloat(String(data?.amount ?? '0').replace(/,/g, '')) * 100) / 100;
+    const parsedAmt = math.round(toDecimal(data?.amount));
     if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
       return { success: false, error: 'Amount must be a valid positive number.' };
     }
@@ -1679,8 +1686,6 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
             expToUpdate.description.includes(t.customerName) &&
             expToUpdate.description.includes(`(Ref: ${t.vehicle?.make || ''} ${t.vehicle?.registration || 'UNREG'})`)
           );
-          
-          console.log("UPDATE_EXPENSE DEBUG - Matched Token:", matchedToken ? matchedToken.id : 'null');
 
           if (matchedToken) {
             const newAmount = Math.round(parseFloat(String(data.amount || '0').replace(/,/g, '')) * 100) / 100;

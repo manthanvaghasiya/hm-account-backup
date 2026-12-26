@@ -6,9 +6,10 @@ import { createSession, deleteSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { checkRateLimit, recordFailedAttempt, resetRateLimit } from '@/lib/rateLimit';
+import { logAuditEvent } from '@/lib/auditLog';
 
-// Precomputed valid bcrypt hash for constant-time comparison on nonexistent usernames
-const DUMMY_HASH = '$2a$10$wN31X2yH6eMvG6N5Y1ZqKu8rVnN.Zq01G4u0H4U1ZqKu8rVnN.Zq0';
+// Valid 60-char bcrypt hash generated at module load for constant-time comparison on unknown usernames
+const DUMMY_HASH = bcrypt.hashSync('hariram-timing-shield-placeholder', 10);
 
 export async function login(prevStateOrFormData, maybeFormData) {
   const formData = maybeFormData instanceof FormData ? maybeFormData : (prevStateOrFormData instanceof FormData ? prevStateOrFormData : null);
@@ -39,6 +40,7 @@ export async function login(prevStateOrFormData, maybeFormData) {
   const rateLimitStatus = checkRateLimit(rateLimitKey);
   if (!rateLimitStatus.allowed) {
     const minutes = Math.ceil((rateLimitStatus.lockoutSeconds || 900) / 60);
+    logAuditEvent({ event: 'AUTH_LOGIN', target: username, outcome: 'LOCKED_OUT', meta: { ip: clientIp } });
     return {
       success: false,
       error: `Security Alert: Too many failed login attempts. Access is locked for ${minutes} minutes to protect your ledger.`
@@ -54,6 +56,7 @@ export async function login(prevStateOrFormData, maybeFormData) {
     if (!user) {
       await bcrypt.compare(password, DUMMY_HASH);
       const attempt = recordFailedAttempt(rateLimitKey);
+      logAuditEvent({ event: 'AUTH_LOGIN', target: username, outcome: 'FAILED_UNKNOWN_USER', meta: { ip: clientIp } });
       const remainingMsg = attempt.remainingAttempts > 0 
         ? ` (${attempt.remainingAttempts} attempt${attempt.remainingAttempts === 1 ? '' : 's'} remaining)`
         : ' (Account temporarily locked for 15 minutes)';
@@ -64,6 +67,7 @@ export async function login(prevStateOrFormData, maybeFormData) {
     const isValid = await bcrypt.compare(password, user.password);
     if (!isValid) {
       const attempt = recordFailedAttempt(rateLimitKey);
+      logAuditEvent({ event: 'AUTH_LOGIN', actor: user, target: username, outcome: 'FAILED_PASSWORD', meta: { ip: clientIp } });
       const remainingMsg = attempt.remainingAttempts > 0 
         ? ` (${attempt.remainingAttempts} attempt${attempt.remainingAttempts === 1 ? '' : 's'} remaining)`
         : ' (Account temporarily locked for 15 minutes)';
@@ -75,6 +79,7 @@ export async function login(prevStateOrFormData, maybeFormData) {
 
     // 5. Create session with Remember Me lifespan preference
     await createSession(user, { rememberMe });
+    logAuditEvent({ event: 'AUTH_LOGIN', actor: user, target: username, outcome: 'SUCCESS', meta: { ip: clientIp, rememberMe } });
     
     // 6. Role-based executive redirect
     if (user.role === 'ADMIN') {

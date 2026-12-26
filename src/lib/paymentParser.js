@@ -1,3 +1,5 @@
+import { math } from './math.js';
+
 /**
  * Utility functions for safely parsing and formatting expense payment modes.
  * Supports simple mode strings ('CASH', 'BANK', 'UGHRANI') and split payment JSON objects.
@@ -41,13 +43,13 @@ export function parseRequestedMode(rawMode) {
       const payments = Array.isArray(parsed?.payments)
         ? parsed.payments.map(p => ({
             mode: p.mode || 'CASH',
-            amount: Number(p.amount || 0),
+            amount: math.round(p.amount || 0),
             accountId: p.accountId || null,
             customLabel: p.customLabel || null
           }))
         : [];
 
-      const pendingBalance = Number(parsed?.pendingBalance || 0);
+      const pendingBalance = math.round(parsed?.pendingBalance || 0);
       const isSplit = payments.length > 0;
 
       return {
@@ -90,9 +92,10 @@ export function formatRequestedMode(payments = [], pendingBalance = 0) {
   return JSON.stringify({
     payments: payments.map(p => ({
       mode: p.mode,
-      amount: Number(p.amount || 0),
-      accountId: p.accountId || null
+      amount: math.round(p.amount || 0),
+      accountId: p.accountId || null,
+      ...(p.customLabel ? { customLabel: p.customLabel } : {})
     })),
-    pendingBalance: Number(pendingBalance || 0)
+    pendingBalance: math.round(pendingBalance || 0)
   });
 }

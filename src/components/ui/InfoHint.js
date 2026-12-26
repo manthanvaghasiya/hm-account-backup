@@ -55,7 +55,7 @@ export default function InfoHint({ text, label = 'More information', className =
       {open && (
         <span
           role="tooltip"
-          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 sm:w-64 p-2.5 rounded-xl bg-slate-900 dark:bg-[#1e293b] text-slate-100 text-[11px] font-medium leading-relaxed shadow-xl border border-white/10 z-[100] pointer-events-none normal-case tracking-normal text-left fade-in-up"
+          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 sm:w-64 max-w-[calc(100vw-2rem)] p-2.5 rounded-xl bg-slate-900 dark:bg-[#1e293b] text-slate-100 text-[11px] font-medium leading-relaxed shadow-xl border border-white/10 z-[100] pointer-events-none normal-case tracking-normal text-left fade-in-up"
         >
           {text}
         </span>

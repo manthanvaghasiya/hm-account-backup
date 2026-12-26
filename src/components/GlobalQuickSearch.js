@@ -79,7 +79,7 @@ export default function GlobalQuickSearch({
           setActiveIndex(0);
           return true;
         });
-      } else if (e.key === 'Escape') {
+      } else if (e.key === 'Escape' && isOpen) {
         closePalette();
       }
     };
@@ -91,7 +91,7 @@ export default function GlobalQuickSearch({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('open-quick-search', onExternalOpen);
     };
-  }, [openPalette, closePalette]);
+  }, [isOpen, openPalette, closePalette]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -250,6 +250,7 @@ export default function GlobalQuickSearch({
                 <input
                   ref={inputRef}
                   type="text"
+                  aria-label="Search pages and vehicles"
                   value={query}
                   onChange={(e) => handleQueryChange(e.target.value)}
                   onKeyDown={handleInputKeyDown}

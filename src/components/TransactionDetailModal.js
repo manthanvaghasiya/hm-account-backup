@@ -107,6 +107,9 @@ export default function TransactionDetailModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Transaction Details"
         className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col animate-in slide-in-from-bottom duration-300"
         style={{ maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 28px)' }}
         onClick={(e) => e.stopPropagation()}
@@ -141,6 +144,7 @@ export default function TransactionDetailModal({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              aria-label="Share query on WhatsApp"
               onClick={() => openWhatsAppQuery(transaction, accounts)}
               className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer"
               title="Share Query on WhatsApp"
@@ -149,6 +153,7 @@ export default function TransactionDetailModal({
             </button>
             <button
               type="button"
+              aria-label="Share transaction details"
               onClick={() => shareTransactionNative(transaction, accounts, () => toast.success('Details copied to clipboard!'))}
               className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer"
               title="Share via device"
@@ -156,6 +161,8 @@ export default function TransactionDetailModal({
               <Share2 size={15} />
             </button>
             <button
+              type="button"
+              aria-label="Close transaction details"
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
             >

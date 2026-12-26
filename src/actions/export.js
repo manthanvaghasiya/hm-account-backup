@@ -2,6 +2,7 @@
 
 import prisma from '@/lib/prisma';
 import { getSession } from '@/lib/session';
+import { math } from '@/lib/math';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const IST_OFFSET = '+05:30';
@@ -181,12 +182,12 @@ export async function getExportData(startDateStr, endDateStr) {
     const vehicleMap = new Map();
     const allVehicles = allVehiclesRaw.map(v => {
       const vPayouts = payoutMap.get(v.id) || [];
-      const legacyExp = Number(v.legacyExpenses || 0);
-      const standardExpenses = (v.expenses || []).reduce((sum, exp) => sum + Number(exp.amount || 0), 0);
-      const totalExpenses = standardExpenses + legacyExp;
-      const purchasePrice = Number(v.purchasePrice || 0);
-      const salePrice = v.salePrice != null ? Number(v.salePrice) : null;
-      const totalCost = purchasePrice + totalExpenses;
+      const legacyExp = math.round(v.legacyExpenses || 0);
+      const standardExpenses = math.sum((v.expenses || []).map(exp => exp.amount || 0));
+      const totalExpenses = math.add(standardExpenses, legacyExp);
+      const purchasePrice = math.round(v.purchasePrice || 0);
+      const salePrice = v.salePrice != null ? math.round(v.salePrice) : null;
+      const totalCost = math.add(purchasePrice, totalExpenses);
 
       let partnerProfitShare = 0;
       for (const p of v.partnerships || []) {
@@ -195,18 +196,18 @@ export async function getExportData(startDateStr, endDateStr) {
             ? (t.description?.includes(p.partnerAccount.name) || v.partnerships.length === 1)
             : true
         );
-        const cap = Number(v.isLegacy ? p.investmentAmount : (p.paidAmount || p.investmentAmount || 0));
+        const cap = math.round(v.isLegacy ? p.investmentAmount : (p.paidAmount || p.investmentAmount || 0));
         if (pPayouts.length > 0) {
-          const actualPaid = pPayouts.reduce((s, t) => s + Number(t.amount || 0), 0);
-          partnerProfitShare += actualPaid > cap ? Math.max(0, actualPaid - cap) : actualPaid;
+          const actualPaid = math.sum(pPayouts.map(t => t.amount || 0));
+          partnerProfitShare = math.add(partnerProfitShare, actualPaid > cap ? Math.max(0, math.sub(actualPaid, cap)) : actualPaid);
         } else {
-          const gross = salePrice != null ? salePrice - purchasePrice : 0;
-          partnerProfitShare += Math.round((gross * (Number(p.profitSharePercentage || 0) / 100)) * 100) / 100;
+          const gross = salePrice != null ? math.sub(salePrice, purchasePrice) : 0;
+          partnerProfitShare = math.add(partnerProfitShare, math.div(math.mul(gross, p.profitSharePercentage || 0), 100));
         }
       }
 
-      const grossProfit = v.status === 'SOLD' && salePrice != null ? salePrice - purchasePrice : null;
-      const firmNetProfit = grossProfit != null ? grossProfit - partnerProfitShare : null;
+      const grossProfit = v.status === 'SOLD' && salePrice != null ? math.sub(salePrice, purchasePrice) : null;
+      const firmNetProfit = grossProfit != null ? math.sub(grossProfit, partnerProfitShare) : null;
 
       const latestAgr = agreementStatusMap.get(v.id) || null;
       const exportPartyType =
@@ -322,17 +323,17 @@ export async function getExportData(startDateStr, endDateStr) {
       let periodCredit = 0;
       let periodDebit = 0;
       for (const t of accTxs) {
-        const amt = Number(t.amount || 0);
-        if (t.type === 'CREDIT') periodCredit += amt;
-        else if (t.type === 'DEBIT') periodDebit += amt;
+        const amt = math.round(t.amount || 0);
+        if (t.type === 'CREDIT') periodCredit = math.add(periodCredit, amt);
+        else if (t.type === 'DEBIT') periodDebit = math.add(periodDebit, amt);
       }
       return {
         ...acc,
-        openingBalance: Number(acc.openingBalance || 0),
+        openingBalance: math.round(acc.openingBalance || 0),
         profitShare: Number(acc.profitShare || 0),
         periodCredit,
         periodDebit,
-        periodNet: periodCredit - periodDebit,
+        periodNet: math.sub(periodCredit, periodDebit),
         txCount: accTxs.length
       };
     });

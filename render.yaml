@@ -25,7 +25,7 @@ services:
     plan: free             # Render Free Tier: $0.00 / month (750 free hours)
     region: singapore
     branch: main
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     startCommand: npm start
     envVars:
       - key: NODE_ENV
@@ -59,6 +59,12 @@ services:
       - key: R2_DOCS_BUCKET_NAME
         sync: false
       - key: ESIGN_PROVIDER
+        sync: false
+      - key: DEALER_SIGN_MODE
+        value: AUTO_STAMP
+      - key: DEALER_SIGNER_NAME
+        sync: false
+      - key: DEALER_SIGNER_MOBILE
         sync: false
       - key: NEXT_PUBLIC_ESIGN_UNIT_COST
         value: "25"

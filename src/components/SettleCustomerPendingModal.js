@@ -163,8 +163,11 @@ export default function SettleCustomerPendingModal({
       className="fixed inset-0 z-[100002] flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[2px] animate-in fade-in duration-200"
     >
       <div 
+        role="dialog"
+        aria-modal="true"
+        aria-label={isLoanAgentCar ? 'Settle Loan Agent Payment' : 'Settle Customer Payment'}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden max-h-[92vh]"
+        className="w-full max-w-lg bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden max-h-[92dvh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50">
@@ -189,6 +192,7 @@ export default function SettleCustomerPendingModal({
           </div>
           <button 
             type="button" 
+            aria-label="Close settlement modal"
             onClick={onClose}
             className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >

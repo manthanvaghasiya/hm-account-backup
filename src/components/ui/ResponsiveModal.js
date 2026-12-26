@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -31,18 +31,26 @@ export default function ResponsiveModal({
   className = '',
 }) {
   const mounted = useSyncExternalStore(emptySubscribe, getClientSnapshot, getServerSnapshot);
+  const titleId = useId();
+  const dialogRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    const prevFocused = document.activeElement;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose?.();
     };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKeyDown);
+    const focusTimer = setTimeout(() => dialogRef.current?.focus(), 0);
     return () => {
+      clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
+      if (prevFocused && typeof prevFocused.focus === 'function') {
+        try { prevFocused.focus(); } catch {}
+      }
     };
   }, [isOpen, onClose]);
 
@@ -53,12 +61,15 @@ export default function ResponsiveModal({
       className="fixed inset-0 z-[100000] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/60 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={typeof title === 'string' ? title : 'Dialog'}
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={!title ? 'Dialog' : undefined}
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${MAX_WIDTHS[size] || MAX_WIDTHS.md} max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-t-[24px] sm:rounded-2xl surface-elevated overflow-hidden fade-in-up ${className}`}
+        className={`w-full ${MAX_WIDTHS[size] || MAX_WIDTHS.md} max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-[24px] sm:rounded-2xl surface-elevated overflow-hidden fade-in-up outline-none ${className}`}
       >
         {/* Mobile grab handle */}
         <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
@@ -76,7 +87,7 @@ export default function ResponsiveModal({
               )}
               <div className="min-w-0">
                 {title && (
-                  <h2 className="text-[15px] sm:text-base font-semibold text-[var(--erp-text-primary)] m-0 truncate">
+                  <h2 id={titleId} className="text-[15px] sm:text-base font-semibold text-[var(--erp-text-primary)] m-0 truncate">
                     {title}
                   </h2>
                 )}

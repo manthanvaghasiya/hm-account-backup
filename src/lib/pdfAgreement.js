@@ -84,8 +84,13 @@ async function loadSaleBgBytes() {
 
 function formatInrPlain(amount) {
   const num = Number(amount || 0);
-  if (!Number.isFinite(num)) return '0';
-  return `${Math.round(num).toLocaleString('en-IN')}/-`;
+  if (!Number.isFinite(num)) return '0/-';
+  const rounded = Math.round(num * 100) / 100;
+  const hasPaise = Math.abs(rounded - Math.round(rounded)) >= 0.001;
+  return `${rounded.toLocaleString('en-IN', {
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: hasPaise ? 2 : 0,
+  })}/-`;
 }
 
 function formatNumericDate(d) {
@@ -283,8 +288,16 @@ async function renderGujaratiSaleBillBookPdf({
         ? `${fullDate.slice(0, 6)}${fullDate.slice(8, 10)}`
         : fullDate.slice(0, 8);
       const pMode = sanitizeWinAnsi(p.mode || 'CASH').toUpperCase().slice(0, 6);
-      const pAmtText = Math.round(pAmt).toLocaleString('en-IN');
-      const rBalText = Math.round(runningBal).toLocaleString('en-IN');
+      const pAmtText = (() => {
+        const r = Math.round(pAmt * 100) / 100;
+        const p = Math.abs(r - Math.round(r)) >= 0.001;
+        return r.toLocaleString('en-IN', { minimumFractionDigits: p ? 2 : 0, maximumFractionDigits: p ? 2 : 0 });
+      })();
+      const rBalText = (() => {
+        const r = Math.round(runningBal * 100) / 100;
+        const p = Math.abs(r - Math.round(r)) >= 0.001;
+        return r.toLocaleString('en-IN', { minimumFractionDigits: p ? 2 : 0, maximumFractionDigits: p ? 2 : 0 });
+      })();
       page.drawText(pDate, { x: colDate, y: ry, size: 6.0, font: fontRegular, color: ink });
       page.drawText(pMode, { x: colMode, y: ry, size: 5.9, font: fontBold, color: muted });
       page.drawText(pAmtText, {
@@ -548,8 +561,16 @@ async function renderGujaratiPurchaseBillBookPdf({
         ? `${fullDate.slice(0, 6)}${fullDate.slice(8, 10)}`
         : fullDate.slice(0, 8);
       const pMode = sanitizeWinAnsi(p.mode || 'CASH').toUpperCase().slice(0, 6);
-      const pAmtText = Math.round(pAmt).toLocaleString('en-IN');
-      const rBalText = Math.round(runningBal).toLocaleString('en-IN');
+      const pAmtText = (() => {
+        const r = Math.round(pAmt * 100) / 100;
+        const p = Math.abs(r - Math.round(r)) >= 0.001;
+        return r.toLocaleString('en-IN', { minimumFractionDigits: p ? 2 : 0, maximumFractionDigits: p ? 2 : 0 });
+      })();
+      const rBalText = (() => {
+        const r = Math.round(runningBal * 100) / 100;
+        const p = Math.abs(r - Math.round(r)) >= 0.001;
+        return r.toLocaleString('en-IN', { minimumFractionDigits: p ? 2 : 0, maximumFractionDigits: p ? 2 : 0 });
+      })();
       page.drawText(pDate, { x: colDate, y: ry, size: 6.0, font: fontRegular, color: ink });
       page.drawText(pMode, { x: colMode, y: ry, size: 5.9, font: fontBold, color: muted });
       page.drawText(pAmtText, {
@@ -733,7 +754,12 @@ function sanitizeWinAnsi(value) {
 function formatRs(amount) {
   const num = Number(amount || 0);
   if (!Number.isFinite(num)) return 'Rs. 0';
-  return `Rs. ${Math.round(num).toLocaleString('en-IN')}`;
+  const rounded = Math.round(num * 100) / 100;
+  const hasPaise = Math.abs(rounded - Math.round(rounded)) >= 0.001;
+  return `Rs. ${rounded.toLocaleString('en-IN', {
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: hasPaise ? 2 : 0,
+  })}`;
 }
 
 function formatDate(d) {
@@ -936,8 +962,11 @@ export async function generateAgreementPdfBuffer({
   const commNum = Math.max(0, Number(commissionAmount || 0) || 0);
   const baseAmount = Number(financials.totalAmount || 0);
   const paidNum = Number(financials.paidAmount || 0);
-  const pendingNum = Math.max(0, Number(financials.pendingAmount || 0));
-  const totalWithComm = commNum > 0 ? baseAmount + commNum : baseAmount;
+  const totalWithComm = commNum > 0 ? Math.round((baseAmount + commNum) * 100) / 100 : baseAmount;
+  const pendingNum =
+    agreementType === 'SALE' && commNum > 0
+      ? Math.max(0, Math.round((totalWithComm - paidNum) * 100) / 100)
+      : Math.max(0, Number(financials.pendingAmount || 0));
 
   const dueDaysClean = String(balanceDueDays || '').replace(/[^\d]/g, '').slice(0, 3);
   const dueDateDisplay = (() => {
@@ -1620,7 +1649,7 @@ export async function generateAgreementPdfBuffer({
               '1. Broker / Dealership Note: Vehicle is purchased subject to clear title, original RC, and valid KYC verification.',
               '2. Document Cooperation: Seller agrees to sign Form 29/30, NOC (if applicable), and complete Aadhaar/RTO OTP whenever requested.',
               '3. Prior Liabilities: Any traffic e-challan, loan hypothecation, court case, or tax dues before handover belong solely to the Seller.',
-              `4. Showroom Hours: ${SHOWROOM.hours}. Queries: ${SHOWROOM.phones}.`,
+              `4. Showroom Hours: ${SHOWROOM.hours}. Queries: ${sanitizeWinAnsi(sharedPhones.phone1)} / ${sanitizeWinAnsi(sharedPhones.phone2)}.`,
             ]
           : BILL_BOOK_RULES.slice(0, 4);
       for (const rule of summaryRules) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { getFileStreamFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
+import { logStructuredError } from '@/lib/auditLog';
 
 export const maxDuration = 60;
 
@@ -67,10 +68,10 @@ export async function GET(request, context) {
 
     return new Response(stream, { status: 200, headers });
   } catch (error) {
-    console.error('Agreement PDF stream error:', error);
+    logStructuredError({ route: 'GET /api/agreements/[id]/pdf', error });
     return NextResponse.json(
       { error: 'Failed to load agreement PDF.' },
-      { status: 500 }
+      { status: 500, headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' } }
     );
   }
 }

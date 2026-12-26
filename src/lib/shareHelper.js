@@ -128,10 +128,14 @@ export async function shareTransactionNative(transaction, accounts = [], onCopie
   }
 
   // Fallback to clipboard
-  if (typeof navigator !== 'undefined' && navigator.clipboard) {
-    await navigator.clipboard.writeText(text);
-    if (onCopiedFallback) onCopiedFallback();
-    return true;
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (onCopiedFallback) onCopiedFallback();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   return false;

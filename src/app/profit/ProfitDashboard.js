@@ -17,6 +17,7 @@ import FoundersUpadModal from './FoundersUpadModal';
 import EditPartnersModal from './EditPartnersModal';
 import { cookies } from 'next/headers';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
+import { allocateShares, math } from '@/lib/math';
 import { PageHeader, Card, KpiCard, ProgressMeter, InfoHint } from '@/components/ui';
 
 export default async function ProfitDashboard() {
@@ -67,13 +68,14 @@ export default async function ProfitDashboard() {
 
   if (!data) return null;
 
-  const totalLedgerNet = (data.totalLedgerIncome || 0) - (data.totalLedgerExpenses || 0);
-  const totalPartnerShare = foundersList.reduce(
-    (sum, f) => sum + Math.floor((data.founderNetProfit || 0) * ((f.profitShare || 0) / 100)),
-    0
+  const totalLedgerNet = math.sub(data.totalLedgerIncome || 0, data.totalLedgerExpenses || 0);
+  const founderShares = allocateShares(
+    data.founderNetProfit || 0,
+    foundersList.map((f) => ({ percentage: f.profitShare || 0 }))
   );
-  const totalFoundersUpad = foundersList.reduce((sum, f) => sum + Number(f.upadTaken || 0), 0);
-  const totalRetained = totalPartnerShare - totalFoundersUpad;
+  const totalPartnerShare = math.sum(founderShares);
+  const totalFoundersUpad = math.sum(foundersList.map((f) => Number(f.upadTaken || 0)));
+  const totalRetained = math.sub(totalPartnerShare, totalFoundersUpad);
 
   const bridgeSteps = [
     {
@@ -321,11 +323,11 @@ export default async function ProfitDashboard() {
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {foundersList.map((founder) => {
+            {foundersList.map((founder, founderIdx) => {
               const sharePercent = (founder.profitShare || 0) / 100;
-              const profitShare = Math.floor((data.founderNetProfit || 0) * sharePercent);
+              const profitShare = founderShares[founderIdx] ?? 0;
               const drawn = Number(founder.upadTaken || 0);
-              const retained = profitShare - drawn;
+              const retained = math.sub(profitShare, drawn);
               const recent = founder.recentUpar || [];
               const drawnRatio = profitShare > 0 ? Math.min(100, (drawn / profitShare) * 100) : drawn > 0 ? 100 : 0;
 

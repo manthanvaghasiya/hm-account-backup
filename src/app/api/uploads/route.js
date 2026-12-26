@@ -7,6 +7,7 @@ import {
   deleteFileFromR2,
   isSafeDocumentKey,
 } from '@/lib/r2Storage';
+import { logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -129,9 +130,9 @@ export async function POST(request) {
       },
     });
   } catch (error) {
-    console.error('Upload error:', error);
+    logStructuredError({ route: 'POST /api/uploads', error });
     return noStoreJson(
-      { success: false, error: error.message || 'Failed to upload document.' },
+      { success: false, error: toFriendlyErrorMessage(error, 'Failed to upload document.') },
       500
     );
   }
@@ -172,9 +173,9 @@ export async function DELETE(request) {
     await deleteFileFromR2(key);
     return noStoreJson({ success: true, key });
   } catch (error) {
-    console.error('Delete upload error:', error);
+    logStructuredError({ route: 'DELETE /api/uploads', error });
     return noStoreJson(
-      { success: false, error: error.message || 'Failed to delete document.' },
+      { success: false, error: toFriendlyErrorMessage(error, 'Failed to delete document.') },
       500
     );
   }

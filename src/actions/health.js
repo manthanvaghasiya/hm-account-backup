@@ -15,6 +15,7 @@ import {
   getPreferredAutoChannel,
   getAutoNotifyLang,
 } from '@/lib/messaging';
+import { logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
 
 
 
@@ -229,7 +230,7 @@ export async function getSystemHealthData(year, monthIndex) {
 
     } catch (dbErr) {
 
-      console.warn('Could not query live DB sizes:', dbErr.message);
+      logStructuredError({ action: 'getSystemHealthData.dbSizes', error: dbErr });
 
     }
 
@@ -275,7 +276,7 @@ export async function getSystemHealthData(year, monthIndex) {
 
       bucket: process.env.R2_BUCKET_NAME || 'hariram-motor-backups',
 
-      account: process.env.R2_ACCOUNT_ID || 'Unconfigured',
+      account: process.env.R2_ACCOUNT_ID ? 'Configured' : 'Unconfigured',
 
       totalSnapshots: 0,
 
@@ -303,7 +304,7 @@ export async function getSystemHealthData(year, monthIndex) {
 
       recentSnapshots: [],
 
-      isDailyBackupHealthy: true,
+      isDailyBackupHealthy: false,
 
       lastCheckTime: new Date().toISOString(),
 
@@ -317,16 +318,21 @@ export async function getSystemHealthData(year, monthIndex) {
       const bucket = process.env.R2_BUCKET_NAME || 'hariram-motor-backups';
       const r2Client = getR2Client();
       if (r2Client) {
-        const listRes = await r2Client.send(new ListObjectsV2Command({
-          Bucket: bucket,
-          Prefix: 'backup-',
-          MaxKeys: 100
-        }));
-        if (listRes.Contents && listRes.Contents.length > 0) {
-          11
+        const listRes = await r2Client.send(
+          new ListObjectsV2Command({
+            Bucket: bucket,
+            Prefix: 'backup-',
+            MaxKeys: 100
+          }),
+          { abortSignal: AbortSignal.timeout(15_000) }
+        );
+        const dumpObjects = (listRes.Contents || []).filter(
+          (obj) => obj?.Key && obj.Key.endsWith('.dump')
+        );
+        if (dumpObjects.length > 0) {
           // Sort newest first
 
-          const sorted = listRes.Contents.sort((a, b) => new Date(b.LastModified) - new Date(a.LastModified));
+          const sorted = dumpObjects.sort((a, b) => new Date(b.LastModified) - new Date(a.LastModified));
 
           const newest = sorted[0];
 
@@ -577,9 +583,10 @@ export async function getSystemHealthData(year, monthIndex) {
       }
     } catch (r2Err) {
 
-        console.warn('R2 backup check warning:', r2Err.message);
+        logStructuredError({ action: 'getSystemHealthData.r2Backups', error: r2Err });
 
-        r2Backups.isDailyBackupHealthy = true;
+        r2Backups.isDailyBackupHealthy = false;
+        r2Backups.checkError = toFriendlyErrorMessage(r2Err, 'Unable to verify backups in R2.');
 
       }
 
@@ -602,7 +609,8 @@ export async function getSystemHealthData(year, monthIndex) {
               Prefix: 'vehicles/',
               MaxKeys: 1000,
               ...(continuationToken ? { ContinuationToken: continuationToken } : {}),
-            })
+            }),
+            { abortSignal: AbortSignal.timeout(15_000) }
           );
           r2DocsReachable = true;
           for (const obj of docsRes.Contents || []) {
@@ -613,7 +621,8 @@ export async function getSystemHealthData(year, monthIndex) {
           pages += 1;
         } while (continuationToken && pages < 5);
       } catch (docsErr) {
-        r2DocsError = docsErr?.message || 'Unable to access docs bucket';
+        logStructuredError({ action: 'getSystemHealthData.r2Docs', error: docsErr });
+        r2DocsError = toFriendlyErrorMessage(docsErr, 'Unable to access docs bucket.');
       }
 
       const r2DocsLimitGB = 10;
@@ -819,7 +828,7 @@ export async function getSystemHealthData(year, monthIndex) {
 
           lastRunDuration: r2Backups.latestBackup?.durationSeconds || '25.8s',
 
-          lastRunStatus: 'Successful',
+          lastRunStatus: r2Backups.isDailyBackupHealthy ? 'Successful' : 'Attention Required',
 
           totalRunsLogged: r2Backups.totalSnapshots,
 
@@ -894,9 +903,10 @@ export async function getSystemHealthData(year, monthIndex) {
         },
 
         billing: (() => {
+          const d = new Date();
           const isOct2026 = (currentYear === 2026 && currentMonthIndex === 9);
           const isBeforeOct2026 = (currentYear < 2026 || (currentYear === 2026 && currentMonthIndex < 9));
-          const isCurrentActive = (currentYear === d.getFullYear() && currentMonthIndex === d.getMonth());
+          const isCurrentActive = (currentYear === istNow.year && currentMonthIndex === istNow.month);
 
           const daysInMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
           const totalHoursInMonth = daysInMonth * 24;
@@ -1237,13 +1247,13 @@ export async function getSystemHealthData(year, monthIndex) {
 
     } catch (error) {
 
-      console.error('getSystemHealthData Error:', error);
+      logStructuredError({ action: 'getSystemHealthData', error });
 
       return {
 
         success: false,
 
-        error: error.message
+        error: toFriendlyErrorMessage(error, 'Failed to load system health metrics.')
 
       };
 
@@ -1274,8 +1284,8 @@ export async function getFailedMessageLogs() {
       })),
     };
   } catch (error) {
-    console.error('getFailedMessageLogs Error:', error);
-    return { success: false, error: error.message || 'Failed to load failed message logs.' };
+    logStructuredError({ action: 'getFailedMessageLogs', error });
+    return { success: false, error: toFriendlyErrorMessage(error, 'Failed to load failed message logs.') };
   }
 }
 
@@ -1359,8 +1369,8 @@ export async function retryMessageLog(logId) {
 
     return res;
   } catch (error) {
-    console.error('retryMessageLog Error:', error);
-    return { success: false, error: error.message || 'Retry failed.' };
+    logStructuredError({ action: 'retryMessageLog', error });
+    return { success: false, error: toFriendlyErrorMessage(error, 'Retry failed.') };
   }
 }
 
@@ -1397,8 +1407,8 @@ export async function cleanupPendingUploadsAction() {
     });
     return { success: true, ...result };
   } catch (error) {
-    console.error('cleanupPendingUploadsAction Error:', error);
-    return { success: false, error: error.message || 'Failed to clean abandoned temp uploads.' };
+    logStructuredError({ action: 'cleanupPendingUploadsAction', error });
+    return { success: false, error: toFriendlyErrorMessage(error, 'Failed to clean abandoned temp uploads.') };
   }
 }
 

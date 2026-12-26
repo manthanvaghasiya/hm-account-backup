@@ -156,9 +156,9 @@ export default function TopBar({ session, initialMonth }) {
               type="button"
               onClick={openSearch}
               aria-label="Search vehicles"
-              className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-secondary)] hover:text-[var(--erp-accent)] transition-colors cursor-pointer"
+              className="md:hidden w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-secondary)] hover:text-[var(--erp-accent)] transition-colors cursor-pointer"
             >
-              <Search size={15} />
+              <Search size={16} />
             </button>
           </>
         )}
@@ -172,7 +172,7 @@ export default function TopBar({ session, initialMonth }) {
           />
         </div>
 
-        <ThemeToggle compact={true} className="!w-8 !h-8 !rounded-lg" />
+        <ThemeToggle compact={true} className="!w-10 !h-10 md:!w-8 md:!h-8 !rounded-xl md:!rounded-lg" />
       </div>
 
       {/* Single global command-palette listener mounted on ALL viewports (mobile, tablet & desktop) */}

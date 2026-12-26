@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { getSignatureCoordinates } from '@/lib/pdfAgreement';
+import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
 
 const A4_HEIGHT = 841.89;
 
@@ -136,14 +137,14 @@ export async function createEmbeddedEsignSession({
       callbackUrl: webhookUrl,
     };
 
-    const res = await fetch(endpoint, {
+    const res = await fetchWithTimeout(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Auth-Token': process.env.LEEGALITY_AUTH_TOKEN,
       },
       body: JSON.stringify(payload),
-    });
+    }, 15_000);
 
     const data = await res.json().catch(() => ({}));
     const invitee = data?.data?.invitees?.[0];
@@ -179,14 +180,14 @@ export async function createEmbeddedEsignSession({
       redirectUrl: `${baseUrl}/inventory?esign_done=${agreement.id}`,
     };
 
-    const res = await fetch(endpoint, {
+    const res = await fetchWithTimeout(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: process.env.SIGNZY_API_KEY,
       },
       body: JSON.stringify(payload),
-    });
+    }, 15_000);
 
     const data = await res.json().catch(() => ({}));
     const result = data?.result || data?.data || data;
@@ -385,19 +386,20 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
 
   const downloadHttpsBuffer = async (url, label) => {
     if (!url || typeof url !== 'string' || !url.startsWith('https://')) return null;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, {}, 12_000);
     if (!res.ok) throw new Error(`${label} download failed (${res.status})`);
     return Buffer.from(await res.arrayBuffer());
   };
 
   if (provider === 'LEEGALITY' && process.env.LEEGALITY_AUTH_TOKEN) {
     const base = process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0';
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${base}/sign/request/status?documentId=${encodeURIComponent(transactionId)}`,
       {
         method: 'GET',
         headers: { 'X-Auth-Token': process.env.LEEGALITY_AUTH_TOKEN },
-      }
+      },
+      12_000
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -435,12 +437,13 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
 
   if (provider === 'SIGNZY' && process.env.SIGNZY_API_KEY) {
     const base = process.env.SIGNZY_BASE_URL || 'https://api-preproduction.signzy.app';
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${base}/api/v3/aadhaar-esign/details?transactionId=${encodeURIComponent(transactionId)}`,
       {
         method: 'GET',
         headers: { Authorization: process.env.SIGNZY_API_KEY },
-      }
+      },
+      12_000
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

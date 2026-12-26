@@ -3,20 +3,14 @@
 import prisma from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { parseRequestedMode } from '@/lib/paymentParser';
+import { getIstMonthBounds, getIstDayBounds } from '@/lib/monthHelper';
 
 export async function getAllExpenses(year, month) {
   try {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
 
-    let startDate = new Date(year, month, 1);
-    let endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
-    
-    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-      const d = new Date();
-      startDate = new Date(d.getFullYear(), d.getMonth(), 1);
-      endDate = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-    }
+    const { startDate, endDate } = getIstMonthBounds(year, month);
 
     const allExpenses = await prisma.expense.findMany({
       where: {
@@ -193,13 +187,9 @@ export async function getAllExpenses(year, month) {
         if (aIsOpening && !bIsOpening) return 1;
         if (!aIsOpening && bIsOpening) return -1;
         
-        const dateA = new Date(a.date);
-        const dateB = new Date(b.date);
-        dateA.setHours(0, 0, 0, 0);
-        dateB.setHours(0, 0, 0, 0);
-        const dateDiff = dateB.getTime() - dateA.getTime();
-        
-        if (dateDiff !== 0) return dateDiff;
+        const dayA = getIstDayBounds(a.date).dateString;
+        const dayB = getIstDayBounds(b.date).dateString;
+        if (dayA !== dayB) return dayB.localeCompare(dayA);
         
         return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
       });
@@ -216,14 +206,7 @@ export async function getAllIncome(year, month) {
     const session = await getSession();
     if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
 
-    let startDate = new Date(year, month, 1);
-    let endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
-    
-    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-      const d = new Date();
-      startDate = new Date(d.getFullYear(), d.getMonth(), 1);
-      endDate = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-    }
+    const { startDate, endDate } = getIstMonthBounds(year, month);
 
     const transactionsRaw = await prisma.transaction.findMany({
       where: {
@@ -295,13 +278,9 @@ export async function getAllIncome(year, month) {
       if (aIsOpening && !bIsOpening) return 1;
       if (!aIsOpening && bIsOpening) return -1;
       
-      const dateA = new Date(a.date);
-      const dateB = new Date(b.date);
-      dateA.setHours(0, 0, 0, 0);
-      dateB.setHours(0, 0, 0, 0);
-      const dateDiff = dateB.getTime() - dateA.getTime();
-      
-      if (dateDiff !== 0) return dateDiff;
+      const dayA = getIstDayBounds(a.date).dateString;
+      const dayB = getIstDayBounds(b.date).dateString;
+      if (dayA !== dayB) return dayB.localeCompare(dayA);
       
       return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
     });

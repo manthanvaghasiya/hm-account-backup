@@ -238,6 +238,9 @@ export default function HealthDashboard() {
       healthIssues.push({ level: 'warning', text: `${p2.failedMessageLogsCount} failed message(s)` });
     }
   }
+  if (data?.backups && data.backups.isHealthy === false) {
+    healthIssues.push({ level: 'danger', text: 'Nightly DB backup check overdue or failed' });
+  }
   const hasDanger = healthIssues.some((i) => i.level === 'danger');
   const hasAnyIssue = healthIssues.length > 0;
 
@@ -566,9 +569,11 @@ export default function HealthDashboard() {
 
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold mt-2.5">
+          <div className={`flex items-center gap-1.5 text-xs font-semibold mt-2.5 ${
+            data?.backups?.isHealthy === false ? 'text-rose-600' : 'text-emerald-600'
+          }`}>
 
-            <CheckCircle size={13} /> Run #{data?.dockerCron?.totalRunsLogged ?? 5}: Successful (100%) | 0.5c-512mb Docker
+            {data?.backups?.isHealthy === false ? <AlertTriangle size={13} /> : <CheckCircle size={13} />} Run #{data?.dockerCron?.totalRunsLogged ?? 0}: {data?.dockerCron?.lastRunStatus || 'Pending Check'} | 0.5c-512mb Docker
 
           </div>
 
@@ -654,7 +659,9 @@ export default function HealthDashboard() {
                     ? 'text-amber-600'
                     : 'text-emerald-700'
                 }`}>
-                {data.phase2Readiness.esignProvider}
+                {data.phase2Readiness.esignProvider === 'UNCONFIGURED'
+                  ? 'Print & Sign Mode'
+                  : data.phase2Readiness.esignProvider}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
                 {data.phase2Readiness.pendingAgreementsCount} pending sign
@@ -663,13 +670,13 @@ export default function HealthDashboard() {
 
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                Webhook Secret
+                e-Sign Security Key
               </div>
               <div className={`text-sm font-bold ${data.phase2Readiness.esignWebhookSecretConfigured ? 'text-emerald-700' : 'text-amber-600'}`}>
-                {data.phase2Readiness.esignWebhookSecretConfigured ? 'Configured' : 'Missing'}
+                {data.phase2Readiness.esignWebhookSecretConfigured ? 'Configured' : 'Not Set'}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                ESIGN_WEBHOOK_SECRET
+                Protects incoming sign confirmations
               </div>
             </div>
 
@@ -694,7 +701,7 @@ export default function HealthDashboard() {
                   {data.phase2Readiness.failedMessageLogsCount}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
-                  MessageLog status FAILED
+                  Failed message deliveries
                 </div>
               </div>
               {data.phase2Readiness.failedMessageLogsCount > 0 && (

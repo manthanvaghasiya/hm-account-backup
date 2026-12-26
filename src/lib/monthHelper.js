@@ -37,6 +37,33 @@ export function getIstMonthBounds(year, monthIndex) {
   return { startDate, endDate, year: safeYear, month: safeMonth };
 }
 
+/**
+ * Returns exact UTC Date bounds covering a single IST day [00:00:00.000+05:30, 23:59:59.999+05:30].
+ * Accepts YYYY-MM-DD or any Date/timestamp (resolved in Asia/Kolkata).
+ */
+export function getIstDayBounds(dateInput) {
+  let ymd = '';
+  if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+    ymd = dateInput.trim();
+  } else {
+    const safe = dateInput ? new Date(dateInput) : new Date();
+    const valid = Number.isNaN(safe.getTime()) ? new Date() : safe;
+    ymd = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(valid);
+  }
+  const startDate = new Date(`${ymd}T00:00:00.000+05:30`);
+  const endDate = new Date(`${ymd}T23:59:59.999+05:30`);
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    return getIstDayBounds(new Date());
+  }
+  const nextDayStart = new Date(endDate.getTime() + 1);
+  return { startDate, endDate, nextDayStart, dateString: ymd };
+}
+
 export function getEffectiveGlobalMonth(cookieStore, now = new Date()) {
   const { year: currentYear, month: currentMonth } = getIstYearMonth(now);
 
@@ -68,11 +95,19 @@ export function getEffectiveGlobalMonth(cookieStore, now = new Date()) {
     };
   }
 
-  const parts = String(rawMonth).split('-');
-  const year = Number(parts[0]);
-  const month = Number(parts[1]);
+  const match = /^(\d{4})-(\d{1,2})$/.exec(String(rawMonth).trim());
+  const year = match ? Number(match[1]) : NaN;
+  const month = match ? Number(match[2]) : NaN;
 
-  if (isNaN(year) || isNaN(month)) {
+  if (
+    !match ||
+    !Number.isInteger(year) ||
+    year < 1970 ||
+    year > 2100 ||
+    !Number.isInteger(month) ||
+    month < 0 ||
+    month > 11
+  ) {
     return {
       year: currentYear,
       month: currentMonth,

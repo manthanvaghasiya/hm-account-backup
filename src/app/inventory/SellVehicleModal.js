@@ -502,7 +502,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
       {mounted && isOpen && createPortal(
         <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center bg-slate-900/60 backdrop-blur-md p-0 md:p-4 transition-all">
           <div className="absolute inset-0" onClick={handleDiscardClose}></div>
-          <div className="bg-white rounded-t-[1.75rem] md:rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90vh] md:h-[85vh] md:max-w-3xl overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-8 duration-500 ease-out border border-slate-100">
+          <div role="dialog" aria-modal="true" aria-label="Sell Vehicle" className="bg-white rounded-t-[1.75rem] md:rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90dvh] md:h-[85dvh] md:max-w-3xl overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-8 duration-500 ease-out border border-slate-100">
             {/* Mobile Drag Indicator */}
             <div className="md:hidden flex justify-center pt-3 pb-1 bg-white shrink-0">
               <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
@@ -517,6 +517,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
               </div>
               <button 
                 type="button"
+                aria-label="Close Sell Vehicle modal"
                 onClick={handleDiscardClose}
                 className="text-slate-400 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border-none cursor-pointer p-2 rounded-full transition-colors"
               >
@@ -1114,6 +1115,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
                           {payments.length > 1 && (
                             <button 
                               type="button" 
+                              aria-label="Remove payment source"
                               onClick={() => removePayment(p.id)}
                               className="p-3 text-slate-400 hover:bg-red-50 hover:text-red-600 rounded-lg transition-colors shrink-0"
                               title="Remove Payment"

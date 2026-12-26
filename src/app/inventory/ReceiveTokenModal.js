@@ -373,7 +373,10 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
         onClick={handleDiscardClose}
       >
         <div
-          className="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-4 duration-300"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Receive Advance Token"
+          className="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-4 duration-300"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Mobile Drag Indicator */}
@@ -404,6 +407,7 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
             </div>
             <button
               type="button"
+              aria-label="Close Receive Token modal"
               onClick={handleDiscardClose}
               className="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 transition-colors"
             >
@@ -631,6 +635,7 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
                             {payments.length > 1 && (
                               <button
                                 type="button"
+                                aria-label="Remove payment"
                                 onClick={() => removePayment(p.id)}
                                 className="text-slate-400 hover:text-red-600 p-1 rounded-md hover:bg-red-50 transition-colors"
                                 title="Remove this payment"

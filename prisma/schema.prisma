@@ -63,6 +63,10 @@ model Vehicle {
   @@index([purchaseDate])
   @@index([saleDate])
   @@index([status, saleDate])
+  @@index([status, purchaseDate])
+  @@index([status, createdAt])
+  @@index([payableAccountId])
+  @@index([receivableAccountId])
 }
 
 model Expense {
@@ -85,7 +89,9 @@ model Expense {
 
   @@index([date])
   @@index([status])
+  @@index([status, date])
   @@index([vehicleId])
+  @@index([vehicleId, date])
   @@index([expenseType, date])
   @@index([submittedById])
 }
@@ -123,10 +129,13 @@ model Transaction {
   account         Account             @relation(fields: [accountId], references: [id])
 
   @@index([date])
+  @@index([date, type])
   @@index([accountId])
   @@index([type])
   @@index([referenceId])
+  @@index([referenceId, category])
   @@index([category])
+  @@index([category, date])
   @@index([accountId, date])
 }
 
@@ -218,7 +227,9 @@ model VehicleToken {
   agreements       VehicleAgreement[]
 
   @@index([vehicleId])
+  @@index([vehicleId, status])
   @@index([status])
+  @@index([status, date])
 }
 
 enum TokenStatus {
@@ -291,8 +302,12 @@ model VehicleAgreement {
   token              VehicleToken?   @relation(fields: [tokenId], references: [id], onDelete: SetNull)
 
   @@index([vehicleId])
+  @@index([vehicleId, agreementType, status])
   @@index([tokenId])
   @@index([status])
+  @@index([status, createdAt])
+  @@index([status, updatedAt])
+  @@index([createdAt])
 }
 
 model MessageLog {
@@ -310,4 +325,6 @@ model MessageLog {
 
   @@index([referenceId])
   @@index([eventType, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
 }

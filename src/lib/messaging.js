@@ -1,4 +1,5 @@
 import prisma from '@/lib/prisma';
+import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
 
 const DRY_RUN_DEDUPE_WINDOW_MS = 60 * 1000;
 
@@ -137,7 +138,7 @@ async function dispatchSmsApi({ mobile10, message, templateId, templateParams })
   const msg91Key = process.env.MSG91_AUTH_KEY;
 
   if (webhookUrl) {
-    const res = await fetch(webhookUrl, {
+    const res = await fetchWithTimeout(webhookUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -151,7 +152,7 @@ async function dispatchSmsApi({ mobile10, message, templateId, templateParams })
         templateId,
         params: templateParams,
       }),
-    });
+    }, 10_000);
     if (!res.ok) {
       throw new Error(`SMS webhook failed with status ${res.status}`);
     }
@@ -160,7 +161,7 @@ async function dispatchSmsApi({ mobile10, message, templateId, templateParams })
   }
 
   if (msg91Key && (templateId || process.env.MSG91_DEFAULT_TEMPLATE_ID)) {
-    const res = await fetch('https://control.msg91.com/api/v5/flow/', {
+    const res = await fetchWithTimeout('https://control.msg91.com/api/v5/flow/', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -177,7 +178,7 @@ async function dispatchSmsApi({ mobile10, message, templateId, templateParams })
           },
         ],
       }),
-    });
+    }, 10_000);
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.type === 'error') {
       throw new Error(data.message || `MSG91 failed (${res.status})`);
@@ -235,7 +236,7 @@ async function dispatchWhatsAppApi({ mobile10, message, templateName, templatePa
   const normalizedLang = normalizeNotifyLang(lang);
 
   if (webhookUrl) {
-    const res = await fetch(webhookUrl, {
+    const res = await fetchWithTimeout(webhookUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -250,7 +251,7 @@ async function dispatchWhatsAppApi({ mobile10, message, templateName, templatePa
         templateName,
         params: templateParams,
       }),
-    });
+    }, 10_000);
     if (!res.ok) {
       throw new Error(`WhatsApp webhook failed with status ${res.status}`);
     }
@@ -267,7 +268,7 @@ async function dispatchWhatsAppApi({ mobile10, message, templateName, templatePa
       lang: normalizedLang,
     });
 
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://graph.facebook.com/v20.0/${metaPhoneId}/messages`,
       {
         method: 'POST',
@@ -276,7 +277,8 @@ async function dispatchWhatsAppApi({ mobile10, message, templateName, templatePa
           Authorization: `Bearer ${metaToken}`,
         },
         body: JSON.stringify(payload),
-      }
+      },
+      10_000
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

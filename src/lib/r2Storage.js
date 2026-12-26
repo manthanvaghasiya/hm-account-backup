@@ -34,6 +34,8 @@ const secretAccessKey =
   process.env.R2_SECRET_ACCESS_KEY ||
   '';
 
+const R2_OP_TIMEOUT_MS = 15_000;
+
 let cachedClient = null;
 
 /**
@@ -183,8 +185,9 @@ const MIME_TO_EXT = {
 export function buildVehicleDocKey({ vehicleId, docType, originalName, mimeType }) {
   const scope = vehicleId ? `vehicles/${sanitizeSegment(vehicleId)}` : 'vehicles/pending';
   const safeDoc = sanitizeSegment(docType, 'document');
-  const extMatch = (originalName || '').toLowerCase().match(/\.([a-z0-9]{2,5})$/);
-  const ext = extMatch ? extMatch[1] : (MIME_TO_EXT[(mimeType || '').toLowerCase()] || 'bin');
+  // Derive extension strictly from validated MIME allowlist (never trust raw filename extension)
+  const normalizedMime = String(mimeType || '').toLowerCase().trim();
+  const ext = MIME_TO_EXT[normalizedMime] || 'bin';
   const rand = crypto.randomBytes(4).toString('hex');
   return `${scope}/docs/${safeDoc}-${Date.now()}-${rand}.${ext}`;
 }
@@ -222,7 +225,8 @@ export async function uploadFileToR2({
       ContentType: contentType,
       CacheControl: 'private, max-age=31536000',
       Metadata: metadata,
-    })
+    }),
+    { abortSignal: AbortSignal.timeout(R2_OP_TIMEOUT_MS) }
   );
 
   return {
@@ -246,7 +250,8 @@ export async function getFileStreamFromR2(key) {
     new GetObjectCommand({
       Bucket: bucket,
       Key: key,
-    })
+    }),
+    { abortSignal: AbortSignal.timeout(R2_OP_TIMEOUT_MS) }
   );
 
   return {
@@ -271,7 +276,8 @@ export async function getFileBufferFromR2(key) {
     new GetObjectCommand({
       Bucket: bucket,
       Key: key,
-    })
+    }),
+    { abortSignal: AbortSignal.timeout(R2_OP_TIMEOUT_MS) }
   );
 
   const bytes = await response.Body.transformToByteArray();
@@ -295,7 +301,8 @@ export async function deleteFileFromR2(key) {
     new DeleteObjectCommand({
       Bucket: bucket,
       Key: key,
-    })
+    }),
+    { abortSignal: AbortSignal.timeout(R2_OP_TIMEOUT_MS) }
   );
   return { deleted: true, key };
 }
@@ -326,7 +333,8 @@ export async function cleanupOrphanPendingUploads({
         Bucket: bucket,
         Prefix: 'vehicles/pending/',
         ContinuationToken: continuationToken,
-      })
+      }),
+      { abortSignal: AbortSignal.timeout(R2_OP_TIMEOUT_MS) }
     );
     const contents = Array.isArray(res?.Contents) ? res.Contents : [];
     for (const obj of contents) {

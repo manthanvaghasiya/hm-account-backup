@@ -224,7 +224,7 @@ export default function GlobalMonthSelector({
           type="button"
           onClick={handlePrevMonth}
           aria-label="Previous Month"
-          className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+          className="w-10 h-10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
           title="Previous Month"
         >
           <ChevronLeft size={16} />
@@ -241,7 +241,7 @@ export default function GlobalMonthSelector({
           type="button"
           onClick={handleNextMonth}
           aria-label="Next Month"
-          className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+          className="w-10 h-10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
           title="Next Month"
         >
           <ChevronRight size={16} />

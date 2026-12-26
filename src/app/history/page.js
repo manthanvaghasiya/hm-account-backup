@@ -5,7 +5,8 @@ import { BookOpen, Receipt, TrendingUp } from 'lucide-react';
 import { cookies } from 'next/headers';
 import LedgerTabs from './LedgerTabs';
 import prisma from '@/lib/prisma';
-import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
+import { getEffectiveGlobalMonth, getIstMonthBounds } from '@/lib/monthHelper';
+import { math } from '@/lib/math';
 
 import { PageHeader } from '@/components/ui';
 
@@ -61,12 +62,14 @@ export default async function HistoryPage() {
     };
   });
 
+  const { startDate: monthStart, endDate: monthEnd } = getIstMonthBounds(year, month);
+
   const soldVehiclesRaw = await prisma.vehicle.findMany({
     where: {
       status: 'SOLD',
       saleDate: {
-        gte: new Date(year, month, 1),
-        lte: new Date(year, month + 1, 0, 23, 59, 59, 999)
+        gte: monthStart,
+        lte: monthEnd
       }
     },
     include: {
@@ -74,24 +77,28 @@ export default async function HistoryPage() {
     }
   });
 
+  // Matches 4ff9840 cash-basis rule in profit.js & export.js (repairs are deducted in totalExpenses)
   const firmCarProfitThisMonth = soldVehiclesRaw.reduce((acc, car) => {
-    const partnerProfitShare = (car.partnerships || []).reduce((sum, p) => sum + (Math.round((Number(car.profit || 0) * (Number(p.profitSharePercentage) / 100)) * 100) / 100), 0);
-    const grossProfit = Number(car.salePrice || 0) - Number(car.purchasePrice || 0);
-    return acc + Math.max(0, (grossProfit - partnerProfitShare));
+    const grossProfit = math.sub(car.salePrice || 0, car.purchasePrice || 0);
+    const partnerProfitShare = (car.partnerships || []).reduce(
+      (sum, p) => math.add(sum, math.div(math.mul(grossProfit, p.profitSharePercentage || 0), 100)),
+      0
+    );
+    return math.add(acc, Math.max(0, math.sub(grossProfit, partnerProfitShare)));
   }, 0);
 
   const { calculateCashBasisExpense, calculateCashBasisIncome } = require('@/lib/cashBasis');
 
   // Calculate totals using the unified Cash-Basis module
   const totalExpenses = expenses?.reduce((sum, exp) => {
-    return sum + calculateCashBasisExpense(exp, accountsRaw);
+    return math.add(sum, calculateCashBasisExpense(exp, accountsRaw));
   }, 0) || 0;
 
   const rawOperatingIncome = income?.reduce((sum, inc) => {
-    return sum + calculateCashBasisIncome(inc, accountsRaw);
+    return math.add(sum, calculateCashBasisIncome(inc, accountsRaw));
   }, 0) || 0;
 
-  const totalIncome = rawOperatingIncome + firmCarProfitThisMonth;
+  const totalIncome = math.add(rawOperatingIncome, firmCarProfitThisMonth);
 
   const soldVehicles = soldVehiclesRaw.map(v => ({
     id: v.id,

@@ -310,7 +310,7 @@ export default function TransactionReceiptModal({
     <div className="fixed inset-0 z-[100002] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="absolute inset-0" onClick={onClose} />
       
-      <div className="bg-[var(--erp-surface)] rounded-t-3xl md:rounded-2xl shadow-2xl border border-[var(--erp-border)] w-full max-w-lg overflow-hidden flex flex-col relative z-10 fade-in-up max-h-[92dvh]">
+      <div role="dialog" aria-modal="true" aria-label={isLoanBooking ? 'Loan File Voucher' : 'Digital Payment Receipt'} className="bg-[var(--erp-surface)] rounded-t-3xl md:rounded-2xl shadow-2xl border border-[var(--erp-border)] w-full max-w-lg overflow-hidden flex flex-col relative z-10 fade-in-up max-h-[92dvh]">
         {/* Mobile Drag Indicator */}
         <div className="md:hidden flex justify-center pt-2.5 pb-1 bg-[#0b0f17] shrink-0">
           <div className="w-10 h-1 bg-white/25 rounded-full" />

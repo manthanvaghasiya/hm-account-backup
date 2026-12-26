@@ -41,7 +41,7 @@ export function getAgreementStatusSummary(car, mode = 'PURCHASE') {
   const targetAgr =
     mode === 'SALE'
       ? agreements.find((a) => a.agreementType === 'SALE') || null
-      : agreements.find((a) => a.agreementType === 'PURCHASE') || agreements[0] || null;
+      : agreements.find((a) => a.agreementType === 'PURCHASE') || null;
   const isSigned = targetAgr
     ? ['COMPLETED', 'OFFLINE_SIGNED'].includes(targetAgr.status)
     : false;

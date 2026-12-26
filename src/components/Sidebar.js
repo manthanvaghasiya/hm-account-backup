@@ -220,11 +220,16 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
         setIsMobileSheetOpen(false);
       }
     }
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setIsMobileSheetOpen(false);
+    };
     if (isMobileSheetOpen) {
       document.addEventListener('mousedown', handleOutsideMobileSheet);
+      window.addEventListener('keydown', handleKey);
     }
     return () => {
       document.removeEventListener('mousedown', handleOutsideMobileSheet);
+      window.removeEventListener('keydown', handleKey);
     };
   }, [isMobileSheetOpen]);
 
@@ -325,6 +330,8 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
           {role === 'STAFF' ? (
             <button
               type="button"
+              aria-label="More navigation options"
+              aria-expanded={isMobileSheetOpen}
               onClick={() => setIsMobileSheetOpen((prev) => !prev)}
               className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5"
             >
@@ -351,6 +358,8 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
           ) : (
             <button
               type="button"
+              aria-label="More navigation options"
+              aria-expanded={isMobileSheetOpen}
               onClick={() => setIsMobileSheetOpen((prev) => !prev)}
               className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5"
             >
@@ -394,6 +403,9 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
           />
           <div
             ref={mobileSheetRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="More navigation menu"
             className="bg-slate-50 dark:bg-[#0D111D] rounded-t-[2rem] relative z-50 animate-in slide-in-from-bottom-full duration-300 shadow-2xl border-t border-slate-200/80 dark:border-white/[0.1] text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden"
             style={{
               maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 24px)',
@@ -556,6 +568,7 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
         <button
           type="button"
           onClick={toggleDesktopSidebar}
+          aria-expanded={isDesktopExpanded}
           aria-label={isDesktopExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
           title={isDesktopExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
           className="hidden lg:flex items-center justify-center w-6 h-6 rounded-full absolute top-[34px] -right-3 z-40 bg-[#121728] border border-white/[0.16] text-slate-400 hover:text-white hover:border-[#8B75D7]/70 hover:bg-[#192038] hover:shadow-[0_0_14px_rgba(139,117,215,0.45)] shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B75D7]"

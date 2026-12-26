@@ -228,7 +228,12 @@ export default function AgreementPreviewModal({
         cleanup();
       };
 
-      document.body.appendChild(printFrame);
+      try {
+        document.body.appendChild(printFrame);
+      } catch (appendErr) {
+        URL.revokeObjectURL(blobUrl);
+        throw appendErr;
+      }
     } catch {
       window.open(pdfUrl, '_blank', 'noopener,noreferrer');
     } finally {
@@ -549,7 +554,10 @@ export default function AgreementPreviewModal({
       onClick={handleModalClose}
     >
       <div
-        className="bg-slate-50 w-full max-w-6xl h-[100dvh] sm:h-[92vh] sm:rounded-3xl shadow-[0_32px_90px_-20px_rgba(15,23,42,0.55)] border border-slate-200/80 flex flex-col overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className="bg-slate-50 w-full max-w-6xl h-[100dvh] sm:h-[92dvh] sm:rounded-3xl shadow-[0_32px_90px_-20px_rgba(15,23,42,0.55)] border border-slate-200/80 flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Hidden File Input for Offline Wet-Sign */}

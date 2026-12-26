@@ -16,10 +16,33 @@ const nextConfig = {
     agentUpgrade: 'security',
   },
   async headers() {
+    const scriptEval = process.env.NODE_ENV === 'production' ? '' : " 'unsafe-eval'";
+    const cspDirectives = [
+      "default-src 'self'",
+      `script-src 'self' 'unsafe-inline'${scriptEval}`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "connect-src 'self' https://*.r2.cloudflarestorage.com https://*.leegality.com https://*.signzy.app",
+      "frame-src 'self' blob: https://*.leegality.com https://*.signzy.app",
+      "object-src 'self' blob:",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'self'",
+    ].join('; ');
+
     return [
       {
         source: '/:path*',
         headers: [
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=31536000; includeSubDomains',
+          },
+          {
+            key: 'Content-Security-Policy',
+            value: cspDirectives,
+          },
           {
             key: 'X-Frame-Options',
             value: 'SAMEORIGIN',

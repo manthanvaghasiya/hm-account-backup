@@ -3,6 +3,7 @@
  * Usage: node scripts/qa-suite.mjs
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -60,7 +61,18 @@ const { sanitizeSpreadsheetCell } = await imp('src/app/export/exportMetrics.js')
 const { checkRateLimit, recordFailedAttempt, resetRateLimit } = await imp('src/lib/rateLimit.js');
 const { generateAgreementPdfBuffer } = await imp('src/lib/pdfAgreement.js');
 const { generateVehicleDossierPdf } = await imp('src/lib/pdfDossier.js');
-const { containsRawGovId, redactRawGovIds, sanitizeAuditObject } = await imp('src/lib/validations.js');
+const {
+  containsRawGovId,
+  redactRawGovIds,
+  sanitizeAuditObject,
+  normalizeRegistration,
+  isValidIndianMobile,
+  isValidModelYear,
+  AddVehicleSchema,
+  SellVehicleSchema,
+  AddExpenseSchema,
+  MaskedIdRefSchema,
+} = await imp('src/lib/validations.js');
 const {
   buildVehicleExportRows,
   buildAgreementExportRows,
@@ -428,6 +440,250 @@ await test('Export formatters preserve legacy vehicle column order and exclude s
     },
   ]);
   assert.equal(mRows[0]['Recipient (Masked)'], 'XXXXXX3210');
+});
+
+// 6. PILLAR 02 DATA INTEGRITY, SCHEMA, CONCURRENCY & VALIDATION
+await test('Schema integrity: Vehicle.registration non-unique index, zero Float currency, safe relations', () => {
+  const schema = fs.readFileSync(path.join(ROOT, 'prisma/schema.prisma'), 'utf8');
+  assert.ok(schema.includes('@@index([registration])'), 'Vehicle.registration must be indexed');
+  assert.ok(!/registration\s+String\??\s+@unique/.test(schema), 'Vehicle.registration must NOT be @unique (buy-backs)');
+  assert.ok(!/\bFloat\b/.test(schema), 'Schema must use Decimal (zero Float columns)');
+  assert.ok(schema.includes('esignTransactionId String?         @unique'), 'esignTransactionId must remain @unique');
+  assert.ok(schema.includes('@@unique([make, model])'), 'VehicleModel must enforce unique make+model');
+  assert.ok(/token\s+VehicleToken\?\s+@relation\([^)]*onDelete:\s*SetNull/.test(schema), 'VehicleAgreement.token must SetNull on delete');
+});
+
+await test('Registration normalization blocks IN_STOCK dupes while allowing SOLD buy-backs', () => {
+  assert.equal(normalizeRegistration('gj-05 ab 1234'), 'GJ05AB1234');
+  assert.equal(normalizeRegistration('GJ05AB1234'), 'GJ05AB1234');
+  assert.equal(normalizeRegistration('  gj 01-kl 8812 '), 'GJ01KL8812');
+  assert.equal(isValidIndianMobile('9876543210'), true);
+  assert.equal(isValidIndianMobile('5876543210'), false);
+  assert.equal(isValidModelYear('2026'), true);
+  assert.equal(isValidModelYear('2041'), false);
+  assert.equal(isValidModelYear('1979'), false);
+
+  const invSrc = fs.readFileSync(path.join(ROOT, 'src/actions/inventory.js'), 'utf8');
+  assert.ok(invSrc.includes("pg_advisory_xact_lock(hashtext(${'hm_reg_' + normalizedRegTarget}))"), 'addVehicle must lock normalized reg inside tx');
+  assert.ok(invSrc.includes("where: { id: vehicleId, status: 'IN_STOCK' }"), 'sellVehicle must atomically claim IN_STOCK row');
+  assert.ok(invSrc.includes('Cannot change party type'), 'Signed agreements must lock partyType changes');
+});
+
+await test('Concurrency, R2 orphan cleanup, over-settlement & delete safety guards present', () => {
+  const tokSrc = fs.readFileSync(path.join(ROOT, 'src/actions/tokens.js'), 'utf8');
+  assert.ok(tokSrc.includes("where: { id: tokenId, status: 'ACTIVE' }"), 'forfeitToken must atomically transition ACTIVE');
+  assert.ok(tokSrc.includes("where: { id: tokenId, status: 'FORFEITED' }"), 'reactivateToken must atomically transition FORFEITED');
+  assert.ok(tokSrc.includes("where: { id: tokenId, status: { not: 'APPLIED' } }"), 'deleteToken must atomically guard APPLIED');
+
+  const profitSrc = fs.readFileSync(path.join(ROOT, 'src/actions/profit.js'), 'utf8');
+  const upadSrc = fs.readFileSync(path.join(ROOT, 'src/actions/upad.js'), 'utf8');
+  assert.ok(profitSrc.includes('FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE'), 'payPendingBalance must row-lock Vehicle');
+  assert.ok(upadSrc.includes('FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE'), 'receiveAgentCarPayment must row-lock Vehicle');
+
+  const agrSrc = fs.readFileSync(path.join(ROOT, 'src/actions/agreements.js'), 'utf8');
+  assert.ok(agrSrc.includes('pg_advisory_xact_lock(hashtext(${agrLockKey}))'), 'generateVehicleAgreement must serialize draft creation');
+  assert.ok(agrSrc.includes('deleteFileFromR2(pdfKey)'), 'generateVehicleAgreement must clean up orphan R2 key on DB failure');
+  assert.ok(agrSrc.includes('Cannot overwrite an already Aadhaar e-Signed'), 'saveOfflineSignedAgreement must protect COMPLETED e-Sign');
+
+  const accSrc = fs.readFileSync(path.join(ROOT, 'src/actions/accounts.js'), 'utf8');
+  assert.ok(accSrc.includes('vehicleToken.count'), 'deleteAccount must check booking token references');
+  assert.ok(accSrc.includes('user.count'), 'deleteAccount must check linked staff user profiles');
+
+  const userSrc = fs.readFileSync(path.join(ROOT, 'src/actions/users.js'), 'utf8');
+  assert.ok(userSrc.includes('last remaining ADMIN'), 'users.js must protect last ADMIN account');
+
+  const rowPartsSrc = fs.readFileSync(path.join(ROOT, 'src/app/inventory/VehicleRowParts.js'), 'utf8');
+  assert.ok(!rowPartsSrc.includes('|| agreements[0]'), 'PURCHASE badge must never fall back to BOOKING_TOKEN');
+});
+
+await test('Strict Zod validation rejects bad years, huge/negative amounts, raw IDs & invalid mobiles', () => {
+  // AddVehicleSchema
+  assert.equal(AddVehicleSchema.safeParse({ make: 'Maruti', model: 'Swift', year: 2024, registration: 'GJ-05 AB 1234', purchasePrice: '5,00,000', purchasePartyType: 'CUSTOMER' }).success, true);
+  assert.equal(AddVehicleSchema.safeParse({ make: 'Maruti', model: 'Swift', year: 2041, purchasePrice: 500000 }).success, false);
+  assert.equal(AddVehicleSchema.safeParse({ make: 'Maruti', model: 'Swift', purchasePrice: -100 }).success, false);
+  assert.equal(AddVehicleSchema.safeParse({ make: 'Maruti', model: 'Swift', purchasePrice: 2_000_000_000 }).success, false);
+  assert.equal(AddVehicleSchema.safeParse({ make: 'Maruti', model: 'Swift', purchasePrice: 500000, legacyExpenses: -1 }).success, false);
+  assert.equal(AddVehicleSchema.safeParse({ make: 'Maruti', model: 'Swift', purchasePrice: 500000, registration: 'BAD!' }).success, false);
+  assert.equal(AddVehicleSchema.safeParse({ make: 'Maruti', model: 'Swift', purchasePrice: 500000, sellerMobile: '12345' }).success, false);
+
+  // SellVehicleSchema
+  const uuid = '11111111-1111-4111-8111-111111111111';
+  assert.equal(SellVehicleSchema.safeParse({ vehicleId: uuid, salePrice: 600000, salePartyType: 'CUSTOMER', customerName: 'Buyer', customerMobile: '' }).success, false);
+  assert.equal(SellVehicleSchema.safeParse({ vehicleId: uuid, salePrice: 600000, salePartyType: 'DEALER', customerName: 'Dealer', customerMobile: '' }).success, true);
+  assert.equal(SellVehicleSchema.safeParse({ vehicleId: 'not-a-uuid', salePrice: 600000, salePartyType: 'DEALER', customerName: 'Dealer' }).success, false);
+  assert.equal(SellVehicleSchema.safeParse({ vehicleId: uuid, salePrice: 0, salePartyType: 'DEALER', customerName: 'Dealer' }).success, false);
+
+  // AddExpenseSchema
+  assert.equal(AddExpenseSchema.safeParse({ amount: 5000, description: 'Oil change', expenseType: 'CAR_EXPENSE' }).success, true);
+  assert.equal(AddExpenseSchema.safeParse({ amount: 200_000_000, description: 'Huge', expenseType: 'OFFICE_EXPENSE' }).success, false);
+  assert.equal(AddExpenseSchema.safeParse({ amount: 0, description: 'Zero', expenseType: 'OFFICE_EXPENSE' }).success, false);
+
+  // MaskedIdRefSchema: allow redacted last-4, strictly reject raw 12-digit sequences
+  const rawSeq = ['12', '34', '56', '78', '90', '12'].join('');
+  assert.equal(MaskedIdRefSchema.safeParse('XXXX-XXXX-9012').success, true);
+  assert.equal(MaskedIdRefSchema.safeParse('****9012').success, true);
+  assert.equal(MaskedIdRefSchema.safeParse(null).success, true);
+  assert.equal(MaskedIdRefSchema.safeParse(rawSeq).success, false);
+  assert.equal(MaskedIdRefSchema.safeParse('1234').success, false);
+});
+
+// 7. PILLAR 03 OWASP ASVS LEVEL 2 SECURITY TESTS
+await test('Security: MIME-derived R2 keys block disguised HTML/SVG extensions', async () => {
+  const { buildVehicleDocKey } = await imp('src/lib/r2Storage.js');
+  const htmlAsJpg = buildVehicleDocKey({
+    vehicleId: 'veh-1',
+    docType: 'RC Book',
+    originalName: 'evil.html',
+    mimeType: 'image/jpeg',
+  });
+  const svgAsPdf = buildVehicleDocKey({
+    vehicleId: 'veh-1',
+    docType: 'KYC',
+    originalName: 'payload.svg',
+    mimeType: 'application/pdf',
+  });
+  assert.ok(htmlAsJpg.endsWith('.jpg'), `Expected .jpg, got ${htmlAsJpg}`);
+  assert.ok(svgAsPdf.endsWith('.pdf'), `Expected .pdf, got ${svgAsPdf}`);
+  assert.ok(!htmlAsJpg.includes('.html') && !svgAsPdf.includes('.svg'));
+});
+
+await test('Security: auth guards, password-hash scrubbing, SSRF filter, HSTS/CSP & audit redaction', async () => {
+  const usersPage = fs.readFileSync(path.join(ROOT, 'src/app/users/page.js'), 'utf8');
+  assert.ok(usersPage.includes('select:') && !usersPage.includes('password: true'), 'UsersPage must never pass password hashes to Client Components');
+  assert.ok(usersPage.includes('type="password"'), 'Create User password input must be masked');
+
+  const expSrc = fs.readFileSync(path.join(ROOT, 'src/actions/expenses.js'), 'utf8');
+  assert.ok(expSrc.includes("if (!session || !session.userId)"), 'getRecentExpenses must reject ANON explicitly');
+
+  const healthSrc = fs.readFileSync(path.join(ROOT, 'src/actions/health.js'), 'utf8');
+  assert.ok(!healthSrc.includes("account: process.env.R2_ACCOUNT_ID || 'Unconfigured'"), 'health.js must not echo raw R2_ACCOUNT_ID');
+
+  const webhookSrc = fs.readFileSync(path.join(ROOT, 'src/app/api/esign/webhook/route.js'), 'utf8');
+  assert.ok(webhookSrc.includes('isSafeExternalHttpsUrl'), 'webhook must guard external URL fetches against SSRF');
+
+  const diarySrc = fs.readFileSync(path.join(ROOT, 'src/actions/diary.js'), 'utf8');
+  assert.ok(diarySrc.includes('content.length > 20000'), 'saveDiaryNote must cap note length');
+
+  const nextCfg = fs.readFileSync(path.join(ROOT, 'next.config.mjs'), 'utf8');
+  assert.ok(nextCfg.includes('Strict-Transport-Security') && nextCfg.includes('Content-Security-Policy') && nextCfg.includes("frame-ancestors 'self'"));
+
+  const authSrc = fs.readFileSync(path.join(ROOT, 'src/actions/auth.js'), 'utf8');
+  assert.ok(authSrc.includes('bcrypt.hashSync('), 'auth.js must use valid 60-char dummy bcrypt hash');
+
+  const proxySrc = fs.readFileSync(path.join(ROOT, 'src/proxy.js'), 'utf8');
+  assert.ok(proxySrc.includes("algorithms: ['HS256']"), 'proxy.js must pin HS256');
+  const sessionSrc = fs.readFileSync(path.join(ROOT, 'src/lib/session.js'), 'utf8');
+  assert.ok(sessionSrc.includes('httpOnly: true') && sessionSrc.includes("sameSite: 'lax'") && sessionSrc.includes("algorithms: ['HS256']"));
+
+  // Verify auditLog redacts raw 12-digit IDs and strips transient URLs without throwing
+  const { logAuditEvent } = await imp('src/lib/auditLog.js');
+  const origInfo = console.info;
+  let captured = '';
+  const rawSeq = ['12', '34', ' ', '56', '78', ' ', '90', '12'].join('');
+  console.info = (msg) => { captured = String(msg); };
+  try {
+    logAuditEvent({
+      event: 'TEST_AUDIT',
+      actor: { userId: 'u1', role: 'ADMIN', username: 'admin' },
+      target: `Ref ${rawSeq}`,
+      meta: { fileUrl: 'https://secret.example.com/temp.pdf', note: rawSeq },
+    });
+  } finally {
+    console.info = origInfo;
+  }
+  assert.ok(!captured.includes(rawSeq) && captured.includes('XXXX-XXXX-9012'));
+  assert.ok(!captured.includes('secret.example.com'));
+});
+
+await test('Security: HMAC & timing-safe webhook verification rejects bad/missing secrets', () => {
+  const prev = process.env.ESIGN_WEBHOOK_SECRET;
+  process.env.ESIGN_WEBHOOK_SECRET = 'qa-webhook-secret-test-value-32b';
+  try {
+    const raw = '{"status":"COMPLETED"}';
+    const badReq = { headers: { get: (k) => (k === 'x-webhook-secret' ? 'wrong-secret' : null) } };
+    const goodReq = { headers: { get: (k) => (k === 'x-webhook-secret' ? process.env.ESIGN_WEBHOOK_SECRET : null) } };
+    const noneReq = { headers: { get: () => null } };
+    assert.equal(verifyEsignWebhookSecret(badReq, raw), false);
+    assert.equal(verifyEsignWebhookSecret(noneReq, raw), false);
+    assert.equal(verifyEsignWebhookSecret(goodReq, raw), true);
+  } finally {
+    if (prev === undefined) delete process.env.ESIGN_WEBHOOK_SECRET;
+    else process.env.ESIGN_WEBHOOK_SECRET = prev;
+  }
+});
+
+// 8. PILLAR 04 RELIABILITY, TIMEOUTS, ERROR HANDLING, BACKUPS & DR
+await test('Reliability: all external fetch calls use fetchWithTimeout & zero console.log in src/actions', () => {
+  for (const rel of [
+    'src/lib/esign.js',
+    'src/lib/messaging.js',
+    'src/app/api/esign/webhook/route.js',
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.ok(src.includes('fetchWithTimeout('), `${rel} must use fetchWithTimeout`);
+    assert.ok(!/\bfetch\s*\(/.test(src), `${rel} must not contain raw untimed fetch() calls`);
+  }
+
+  const actionsDir = path.join(ROOT, 'src/actions');
+  for (const file of fs.readdirSync(actionsDir).filter((f) => f.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(actionsDir, file), 'utf8');
+    assert.ok(!/\bconsole\.log\s*\(/.test(src), `src/actions/${file} must not leave console.log debug lines`);
+  }
+
+  const healthSrc = fs.readFileSync(path.join(ROOT, 'src/actions/health.js'), 'utf8');
+  assert.ok(!/isDailyBackupHealthy\s*=\s*true;[\s\S]{0,10}/.test(healthSrc.split('catch (r2Err)')[1]?.slice(0, 180) || ''), 'health.js must never fake backup health on R2 error');
+  assert.ok(healthSrc.includes('const d = new Date();'), 'health.js billing IIFE must define d (no ReferenceError)');
+  assert.ok(healthSrc.includes("obj.Key.endsWith('.dump')"), 'health.js must exclude .sha256 sidecars from dump snapshot list');
+});
+
+await test('Reliability: toFriendlyErrorMessage masks raw Prisma/network errors & redacts structured logs', async () => {
+  const { toFriendlyErrorMessage, logStructuredError } = await imp('src/lib/auditLog.js');
+  assert.ok(!/P2002|prisma/i.test(toFriendlyErrorMessage({ code: 'P2002', message: 'Unique constraint P2002 on prisma' })));
+  assert.ok(!/ECONNREFUSED/i.test(toFriendlyErrorMessage({ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED 10.0.0.1:5432' })));
+  assert.ok(/Offline Wet-Sign/i.test(toFriendlyErrorMessage(new Error('Use Offline Wet-Sign'))));
+  assert.ok(/too long/i.test(toFriendlyErrorMessage({ name: 'TimeoutError', code: 'ETIMEDOUT', message: 'External service timed out' })));
+
+  const origErr = console.error;
+  let captured = '';
+  console.error = (m) => { captured = String(m); };
+  const fakeDbUrl = ['postgres', '://', 'testuser', ':', 'testpass', '@host/db'].join('');
+  try {
+    logStructuredError({
+      route: '/api/test',
+      error: new Error(`${fakeDbUrl} Bearer abcdef123456 https://x.com/a?tok=1 9876543210`),
+    });
+  } finally {
+    console.error = origErr;
+  }
+  assert.ok(!captured.includes('testpass') && !captured.includes('abcdef123456') && !captured.includes('tok=1') && !captured.includes('9876543210'));
+});
+
+await test('Reliability: backup.sh, restore.sh, r2-manifest.mjs, DR runbook & traced PDF templates', () => {
+  const backupSh = fs.readFileSync(path.join(ROOT, 'backup-job/backup.sh'), 'utf8');
+  assert.ok(backupSh.includes('set -euo pipefail'), 'backup.sh must use set -euo pipefail');
+  assert.ok(backupSh.includes('[[ ! -s "$FILEPATH" ]]'), 'backup.sh must validate non-empty dump');
+  assert.ok(backupSh.includes('pg_restore --list'), 'backup.sh must validate archive TOC');
+  assert.ok(backupSh.includes('sha256sum'), 'backup.sh must compute SHA-256 checksum');
+  assert.ok(backupSh.includes('BACKUP_RETENTION_DAYS'), 'backup.sh must enforce retention policy');
+
+  const restoreSh = fs.readFileSync(path.join(ROOT, 'backup-job/restore.sh'), 'utf8');
+  assert.ok(restoreSh.includes('set -euo pipefail') && restoreSh.includes('--confirm-target'), 'restore.sh must default to dry-run and require --confirm-target');
+  assert.ok(fs.existsSync(path.join(ROOT, 'backup-job/r2-manifest.mjs')), 'r2-manifest.mjs must exist');
+  assert.ok(fs.existsSync(path.join(ROOT, 'docs/DISASTER_RECOVERY.md')), 'docs/DISASTER_RECOVERY.md must exist');
+
+  const nextCfg = fs.readFileSync(path.join(ROOT, 'next.config.mjs'), 'utf8');
+  for (const asset of [
+    'public/without_background_logo.png',
+    'public/icon-192.png',
+    'public/templates/sale-bg.png',
+    'public/templates/purchase-bg.png',
+  ]) {
+    assert.ok(fs.existsSync(path.join(ROOT, asset)), `Missing required runtime asset: ${asset}`);
+    assert.ok(nextCfg.includes(`./${asset}`), `next.config.mjs must trace ./${asset}`);
+  }
+
+  const pingSrc = fs.readFileSync(path.join(ROOT, 'src/app/api/ping/route.ts'), 'utf8');
+  assert.ok(pingSrc.includes("check") && pingSrc.includes("SELECT 1") && pingSrc.includes('503'), 'api/ping must expose cached ?check=ready DB probe');
 });
 
 console.log(`\nALL ${passed.length} QA PASS 1 CHECKS PASSED.`);

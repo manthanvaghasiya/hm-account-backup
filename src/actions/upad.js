@@ -5,13 +5,14 @@ import { revalidatePath } from 'next/cache';
 import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { requireAdmin } from '@/lib/authGuard';
 import { syncVehicleState } from './syncVehicle';
+import { toDecimal, math } from '@/lib/math';
 import crypto from 'crypto';
 
 export async function giveAdvance(formData) {
   try {
     await requireAdmin();
     const accountId = formData.get('accountId');
-    const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+    const amount = math.round(toDecimal(formData.get('amount')));
     const dateStr = formData.get('date');
     const description = formData.get('description');
     const sourceAccountId = formData.get('sourceAccountId');
@@ -90,7 +91,7 @@ export async function settleBill(formData) {
   try {
     await requireAdmin();
     const accountId = formData.get('accountId');
-    const amount = parseFloat((formData.get('amount') || '0').replace(/,/g, ''));
+    const amount = math.round(toDecimal(formData.get('amount')));
     const dateStr = formData.get('date');
     const description = formData.get('description');
     const sourceAccountId = formData.get('sourceAccountId');
@@ -173,8 +174,8 @@ export async function receiveAgentCarPayment(formData) {
     const customerName = formData.get('customerName')?.toString().trim();
     const customerMobile = formData.get('customerMobile')?.toString().trim();
     const ledgerAccountId = formData.get('ledgerAccountId');
-    const rawAmount = formData.get('amount')?.toString().replace(/,/g, '') || '0';
-    const amount = Math.round(parseFloat(rawAmount) * 100) / 100 || 0;
+    const rawAmount = formData.get('amount')?.toString() || '0';
+    const amount = math.round(toDecimal(rawAmount));
     const dateStr = formData.get('date');
     const description = formData.get('description')?.toString().trim();
     
@@ -193,8 +194,11 @@ export async function receiveAgentCarPayment(formData) {
       let vehicle = null;
       let vehicleDetails = '';
       
-      // 1. Fetch Vehicle and Update Pending Balance
+      // 1. Fetch Vehicle (row-locked to prevent concurrent over-settlement) and Update Pending Balance
       if (vehicleId) {
+        try {
+          await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE`;
+        } catch {}
         vehicle = await tx.vehicle.findUnique({ 
           where: { id: vehicleId },
           include: { receivableAccount: true }
@@ -311,8 +315,8 @@ export async function receiveAdvancePayment(formData) {
 
     const accountId = formData.get('accountId');
     const destinationAccountId = formData.get('destinationAccountId');
-    const rawAmount = formData.get('amount')?.toString().replace(/,/g, '') || '0';
-    const amount = Math.round(parseFloat(rawAmount) * 100) / 100 || 0;
+    const rawAmount = formData.get('amount')?.toString() || '0';
+    const amount = math.round(toDecimal(rawAmount));
     const dateStr = formData.get('date');
     const description = formData.get('description');
     

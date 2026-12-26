@@ -1,3 +1,5 @@
+import { math } from './math.js';
+
 const NON_OPERATING_INCOME_EXACT = new Set([
   'Opening Balance',
   'Capital Introduced / Opening Balance'
@@ -37,7 +39,7 @@ export function calculateCashBasisExpense(exp, allAccounts = []) {
   // 3. INCLUDE standard Operating Expenses IN FULL, regardless of payment source!
   // If we buy a chair for 7,000 on Ughrani (Raja), it is a 7,000 expense NOW.
   if (exp.rawCategory === 'EXPENSE') {
-    return Number(exp.amount || 0);
+    return math.round(exp.amount || 0);
   }
 
   return 0;
@@ -75,6 +77,6 @@ export function calculateCashBasisIncome(inc, allAccounts = []) {
   }
 
   // Everything else is Operating Income!
-  return Number(inc.amount || 0);
+  return math.round(inc.amount || 0);
 }
 

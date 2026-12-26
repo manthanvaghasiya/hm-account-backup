@@ -72,6 +72,7 @@ skills-lock.json
 !README.md
 !AGENTS.md
 !SKILL.md
+!docs/*.md
 check_db.js
 delete-pg.js
 link-users.js

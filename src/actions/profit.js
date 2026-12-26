@@ -7,6 +7,7 @@ import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { requireAdmin } from '@/lib/authGuard';
 import { syncVehicleState } from './syncVehicle';
 import { getIstMonthBounds } from '@/lib/monthHelper';
+import { math, toDecimal } from '@/lib/math';
 
 export async function getMonthlyProfitData(year, monthIndex) {
   try {
@@ -75,9 +76,9 @@ export async function getMonthlyProfitData(year, monthIndex) {
     });
     const inStockCount = inStockVehicles.length;
     const inStockValue = inStockVehicles.reduce((sum, v) => {
-      const partnerInvestment = v.partnerships?.reduce((pSum, p) => pSum + Number(p.investmentAmount || 0), 0) || 0;
-      const firmPending = Number(v.purchasePendingBalance || 0);
-      return sum + Math.max(0, Number(v.purchasePrice || 0) - partnerInvestment - firmPending);
+      const partnerInvestment = math.sum(v.partnerships?.map((p) => p.investmentAmount || 0) || []);
+      const firmPending = math.round(v.purchasePendingBalance || 0);
+      return math.add(sum, Math.max(0, math.sub(math.sub(v.purchasePrice || 0, partnerInvestment), firmPending)));
     }, 0);
 
     // 5. Process calculations
@@ -107,8 +108,8 @@ export async function getMonthlyProfitData(year, monthIndex) {
       const carProfit = Number(v.profit || 0);
       
       // We calculate the Gross Profit (Sale - Purchase) for Ledger / UI purposes
-      const carGrossProfit = Number(v.salePrice || 0) - Number(v.purchasePrice || 0);
-      totalGrossProfit += carGrossProfit;
+      const carGrossProfit = math.sub(v.salePrice || 0, v.purchasePrice || 0);
+      totalGrossProfit = math.add(totalGrossProfit, carGrossProfit);
 
       // Calculate Partner Share for this car (based on actual settled profit if full settlement exists, else standard formula)
       let carPartnerShare = 0;
@@ -122,23 +123,23 @@ export async function getMonthlyProfitData(year, monthIndex) {
 
           let share = 0;
           if (isSettled) {
-            const actualPaid = partnerPayouts.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-            const capitalInvested = Number(p.paidAmount || p.investmentAmount || 0);
+            const actualPaid = math.sum(partnerPayouts.map(t => t.amount || 0));
+            const capitalInvested = math.round(p.paidAmount || p.investmentAmount || 0);
             if (actualPaid > capitalInvested) {
-              share = Math.max(0, actualPaid - capitalInvested);
+              share = Math.max(0, math.sub(actualPaid, capitalInvested));
             } else {
               share = actualPaid;
             }
           } else {
-            share = carGrossProfit * (Number(p.profitSharePercentage) / 100);
+            share = math.div(math.mul(carGrossProfit, p.profitSharePercentage || 0), 100);
           }
 
           if (share > 0) {
-            carPartnerShare += share;
+            carPartnerShare = math.add(carPartnerShare, share);
           }
         });
       }
-      totalPartnerDeductions += carPartnerShare;
+      totalPartnerDeductions = math.add(totalPartnerDeductions, carPartnerShare);
 
       return {
         ...v,
@@ -193,31 +194,31 @@ export async function getMonthlyProfitData(year, monthIndex) {
       const isAdvance = (exp.rawCategory === 'UPAD_WITHDRAWAL' || exp.rawCategory === 'UPAD_REPAYMENT' || exp.rawCategory === 'SALARY');
       
       if (isAdvance) {
-        totalAdvanceAmount += cashBasisAmount;
+        totalAdvanceAmount = math.add(totalAdvanceAmount, cashBasisAmount);
       } else if (exp.expenseType === 'OFFICE_EXPENSE') {
-        totalOfficeExpenseAmount += cashBasisAmount;
+        totalOfficeExpenseAmount = math.add(totalOfficeExpenseAmount, cashBasisAmount);
       } else if (exp.expenseType === 'CAR_EXPENSE') {
-        totalCarExpenseAmount += cashBasisAmount;
+        totalCarExpenseAmount = math.add(totalCarExpenseAmount, cashBasisAmount);
       } else if (exp.expenseType === 'PARTNER_SETTLEMENT') {
         // Exclude partner capital/profit settlement from firm operational expenses
       } else {
-        totalOfficeExpenseAmount += cashBasisAmount; // Fallback
+        totalOfficeExpenseAmount = math.add(totalOfficeExpenseAmount, cashBasisAmount); // Fallback
       }
 
-      return sum + cashBasisAmount;
+      return math.add(sum, cashBasisAmount);
     }, 0) || 0;
 
     // Firm Car Profit (Gross Profit minus Partner Deductions) for Overview card
-    const netCarProfit = totalGrossProfit - totalPartnerDeductions;
-    const netProfit = netCarProfit - totalOfficeExpenseAmount - totalCarExpenseAmount - totalAdvanceAmount;
+    const netCarProfit = math.sub(totalGrossProfit, totalPartnerDeductions);
+    const netProfit = math.sub(math.sub(math.sub(netCarProfit, totalOfficeExpenseAmount), totalCarExpenseAmount), totalAdvanceAmount);
 
-    const rawOperatingIncome = ledgerIncome?.reduce((sum, inc) => sum + calculateCashBasisIncome(inc, allAccounts), 0) || 0;
+    const rawOperatingIncome = ledgerIncome?.reduce((sum, inc) => math.add(sum, calculateCashBasisIncome(inc, allAccounts)), 0) || 0;
     
-    const totalLedgerIncome = rawOperatingIncome + Math.max(0, netCarProfit);
+    const totalLedgerIncome = math.add(rawOperatingIncome, Math.max(0, netCarProfit));
 
     // Founders distribution uses the exact same cash-basis operating income (excluding UPAD_WITHDRAWAL,
     // UPAD_REPAYMENT, SALARY, CAPITAL_INJECTION, transfers, tokens, and internal auto-entries) plus firm net car profit minus expenses.
-    const founderNetProfit = rawOperatingIncome + netCarProfit - totalLedgerExpenses;
+    const founderNetProfit = math.sub(math.add(rawOperatingIncome, netCarProfit), totalLedgerExpenses);
 
     return {
       success: true,
@@ -325,7 +326,7 @@ export async function payPendingBalance(formData) {
   try {
     await requireAdmin();
     const vehicleId = formData.get('vehicleId');
-    const amount = parseFloat((formData.get('amount') || '0').toString().replace(/,/g, ''));
+    const amount = toDecimal(formData.get('amount')).toNumber();
     const mode = formData.get('mode'); // 'CASH' or 'BANK'
     const paymentAccountId = formData.get('paymentAccountId');
     const paymentType = formData.get('paymentType') || 'PAYABLE';
@@ -339,6 +340,9 @@ export async function payPendingBalance(formData) {
     }
 
     await prisma.$transaction(async (tx) => {
+      try {
+        await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE`;
+      } catch {}
       const vehicle = await tx.vehicle.findUnique({
         where: { id: vehicleId }
       });
@@ -632,11 +636,8 @@ export async function getFoundersData(year, monthIndex) {
     
     let dateFilter = {};
     if (year !== undefined && monthIndex !== undefined) {
-      const gte = new Date(year, monthIndex, 1);
-      const lte = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
-      if (!isNaN(gte.getTime()) && !isNaN(lte.getTime())) {
-        dateFilter = { gte: gte.toISOString(), lte: lte.toISOString() };
-      }
+      const { startDate: gte, endDate: lte } = getIstMonthBounds(year, monthIndex);
+      dateFilter = { gte: gte.toISOString(), lte: lte.toISOString() };
     }
 
     const result = [];

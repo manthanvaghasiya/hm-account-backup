@@ -1,3 +1,5 @@
+import { math } from '../../lib/math.js';
+
 /**
  * Pure financial metrics and spreadsheet sanitization utilities for Export Inspector.
  * Eliminates contra/non-cash overcounting, out-of-period sold vehicle inflation, and CSV formula injection.
@@ -16,14 +18,14 @@ export function computeFilteredTxMetrics(transactions) {
     if (accType && accType !== 'CASH' && accType !== 'BANK') continue;
     if (t.transactionMode === 'PENDING') continue;
 
-    const amt = Number(t.amount || 0);
-    if (t.type === 'CREDIT') inflow += amt;
-    else if (t.type === 'DEBIT') outflow += amt;
+    const amt = math.round(t.amount || 0);
+    if (t.type === 'CREDIT') inflow = math.add(inflow, amt);
+    else if (t.type === 'DEBIT') outflow = math.add(outflow, amt);
   }
   return {
     inflow,
     outflow,
-    net: inflow - outflow,
+    net: math.sub(inflow, outflow),
     count: (transactions || []).length
   };
 }
@@ -62,15 +64,15 @@ export function computeExportMetrics(data) {
     if (accType && accType !== 'CASH' && accType !== 'BANK') continue;
     if (t.transactionMode === 'PENDING') continue;
 
-    const amt = Number(t.amount || 0);
+    const amt = math.round(t.amount || 0);
     if (t.type === 'CREDIT') {
-      totalCredit += amt;
-      if (t.transactionMode === 'CASH' || accType === 'CASH') cashCredit += amt;
-      else bankCredit += amt;
+      totalCredit = math.add(totalCredit, amt);
+      if (t.transactionMode === 'CASH' || accType === 'CASH') cashCredit = math.add(cashCredit, amt);
+      else bankCredit = math.add(bankCredit, amt);
     } else if (t.type === 'DEBIT') {
-      totalDebit += amt;
-      if (t.transactionMode === 'CASH' || accType === 'CASH') cashDebit += amt;
-      else bankDebit += amt;
+      totalDebit = math.add(totalDebit, amt);
+      if (t.transactionMode === 'CASH' || accType === 'CASH') cashDebit = math.add(cashDebit, amt);
+      else bankDebit = math.add(bankDebit, amt);
     }
   }
 
@@ -87,22 +89,22 @@ export function computeExportMetrics(data) {
   });
 
   const totalTradingProfit = soldInPeriod.reduce(
-    (sum, v) => sum + Number(v.firmNetProfit ?? v.profit ?? 0),
+    (sum, v) => math.add(sum, v.firmNetProfit ?? v.profit ?? 0),
     0
   );
   const totalGrossTradingProfit = soldInPeriod.reduce((sum, v) => {
     if (v.salePrice == null || v.purchasePrice == null) return sum;
-    return sum + (Number(v.salePrice) - Number(v.purchasePrice));
+    return math.add(sum, math.sub(v.salePrice, v.purchasePrice));
   }, 0);
 
   const approvedExpenses = (data.expenses || []).filter(e => !e.status || e.status === 'APPROVED');
-  const expensesSum = approvedExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const expensesSum = math.sum(approvedExpenses.map(e => e.amount || 0));
 
   return {
     totalTx: txs.length,
     totalCredit,
     totalDebit,
-    netFlow: totalCredit - totalDebit,
+    netFlow: math.sub(totalCredit, totalDebit),
     cashCredit,
     cashDebit,
     bankCredit,

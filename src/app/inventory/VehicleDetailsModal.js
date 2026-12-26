@@ -117,6 +117,9 @@ export default function VehicleDetailsModal({
           onClick={onClose}
         >
           <div 
+            role="dialog"
+            aria-modal="true"
+            aria-label="Vehicle details"
             className="bg-slate-50 w-full max-w-md sm:max-w-lg h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >

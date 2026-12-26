@@ -17,6 +17,15 @@ export default async function UsersPage() {
 
   const users = await prisma.user.findMany({
     orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      name: true,
+      username: true,
+      role: true,
+      accountId: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
 
   const vehicleModels = await prisma.vehicleModel.findMany({
@@ -71,10 +80,12 @@ export default async function UsersPage() {
               Password
             </label>
             <input
-              type="text"
+              type="password"
               name="password"
               required
-              placeholder="Strong password"
+              minLength={6}
+              autoComplete="new-password"
+              placeholder="Strong password (min 6 chars)"
               className="w-full h-10 px-3 rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] text-[var(--erp-text-primary)] placeholder:text-[var(--erp-text-muted)] outline-none focus:ring-2 focus:ring-[var(--erp-accent-ring)] focus:border-[var(--erp-accent)] focus:bg-[var(--erp-surface)] transition-all text-sm font-medium"
             />
           </div>

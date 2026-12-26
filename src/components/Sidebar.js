@@ -812,11 +812,6 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
             <div className="text-[12px] font-semibold text-white leading-tight">
               {hoveredTip.label}
             </div>
-            {hoveredTip.sublabel && (
-              <div className="text-[9.5px] font-medium uppercase tracking-[0.14em] text-[#A794EB] leading-tight mt-0.5">
-                {hoveredTip.sublabel}
-              </div>
-            )}
           </div>
         )}
       </aside>

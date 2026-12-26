@@ -30,9 +30,9 @@ export default async function LoginPage() {
   const session = await getSession();
 
   return (
-    <div className="min-h-full lg:h-screen lg:overflow-hidden w-full grid grid-cols-1 lg:grid-cols-12 bg-[var(--erp-canvas)] selection:bg-[#6d4fc4] selection:text-white">
+    <div className="fixed inset-0 z-10 w-full overflow-y-auto lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12 bg-[var(--erp-canvas)] selection:bg-[#6d4fc4] selection:text-white">
       {/* LEFT: Bespoke Obsidian Automotive-Finance Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative flex-col justify-between p-8 xl:p-12 bg-[#0b0f17] text-white overflow-hidden border-r border-white/[0.08]">
+      <aside className="hidden lg:flex lg:col-span-6 xl:col-span-7 h-full relative flex-col justify-between p-7 xl:p-9 bg-[#0b0f17] text-white overflow-hidden border-r border-white/[0.08]">
         {/* Architectural hairline grid + subtle logo-matched violet radial wash */}
         <div
           className="absolute inset-0 opacity-[0.045] pointer-events-none"
@@ -68,8 +68,8 @@ export default async function LoginPage() {
         </div>
 
         {/* Center Headline */}
-        <div className="relative z-10 max-w-xl my-6 xl:my-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#8b75d7]/12 border border-[#9d8bf0]/25 text-[#c4b5fd] text-[11px] font-semibold tracking-wide mb-4 xl:mb-6">
+        <div className="relative z-10 max-w-xl my-4 xl:my-5">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#8b75d7]/12 border border-[#9d8bf0]/25 text-[#c4b5fd] text-[11px] font-semibold tracking-wide mb-3 xl:mb-4">
             Internal Dealership Desk
           </div>
           <h1 className="text-3xl xl:text-[42px] font-semibold tracking-[-0.03em] leading-[1.12] text-white m-0">
@@ -81,7 +81,7 @@ export default async function LoginPage() {
         </div>
 
         {/* Bottom 3-Point Trust Strip */}
-        <div className="relative z-10 grid grid-cols-3 gap-4 pt-5 xl:pt-7 border-t border-white/[0.08]">
+        <div className="relative z-10 grid grid-cols-3 gap-4 pt-4 xl:pt-5 border-t border-white/[0.08]">
           {TRUST_POINTS.map((item) => {
             const Icon = item.Icon;
             return (
@@ -102,8 +102,8 @@ export default async function LoginPage() {
       </aside>
 
       {/* RIGHT: Clean Elevated Sign-In Panel */}
-      <main className="lg:col-span-6 xl:col-span-5 flex flex-col items-center justify-center p-5 sm:p-8 lg:p-8 xl:p-12 overflow-y-auto">
-        <div className="w-full max-w-[420px]">
+      <main className="lg:col-span-6 xl:col-span-5 lg:h-full min-h-0 flex flex-col items-center p-5 sm:p-8 lg:p-6 xl:p-10 pb-[max(env(safe-area-inset-bottom,16px),24px)] lg:pb-6 overflow-y-auto">
+        <div className="w-full max-w-[420px] my-auto">
           {/* Mobile Brand Header */}
           <div className="lg:hidden mb-6 rounded-2xl bg-[#0b0f17] p-5 border border-white/[0.08] flex flex-col items-center text-center shadow-sm">
             <Image

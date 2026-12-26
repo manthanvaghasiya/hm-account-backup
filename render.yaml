@@ -52,6 +52,10 @@ services:
       # Values with sync: false are entered securely inside Render Dashboard (never committed to Git).
       - key: NEXT_PUBLIC_APP_URL
         sync: false
+      - key: SHOWROOM_PHONE_1
+        sync: false
+      - key: SHOWROOM_PHONE_2
+        sync: false
       - key: R2_DOCS_BUCKET_NAME
         sync: false
       - key: ESIGN_PROVIDER

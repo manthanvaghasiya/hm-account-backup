@@ -1,90 +1,72 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { Search, Clock, BadgeCent, ChevronRight, AlertTriangle, CarFront, History, FileCheck2, Fingerprint, Loader2, ChevronDown, Coins } from 'lucide-react';
+import {
+  Search,
+  CarFront,
+  History,
+  ChevronDown,
+  ChevronRight,
+  Coins,
+  LayoutGrid,
+  List,
+  X,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import SoldHistoryClientList from './SoldHistoryClientList';
 import { generateVehicleAgreement } from '@/actions/agreements';
+import { Card, EmptyState } from '@/components/ui';
+import {
+  IndianPlateBadge,
+  VehicleAgeBadge,
+  DocsScoreMeter,
+  PartyChip,
+  AgreementActionPill,
+  getAgreementStatusSummary,
+  getDocsCompleteness,
+  calculateDaysInStock,
+} from './VehicleRowParts';
 
 const VehicleDetailsModal = dynamic(() => import('./VehicleDetailsModal'), { ssr: false });
 const ReceiveTokenModal = dynamic(() => import('./ReceiveTokenModal'), { ssr: false });
 const AgreementPreviewModal = dynamic(() => import('./AgreementPreviewModal'), { ssr: false });
 
-const AGREEMENT_STATUS_LABELS = {
-  COMPLETED: 'Signed',
-  OFFLINE_SIGNED: 'Offline Signed',
-  PENDING_SIGN: 'Pending e-Sign',
-  DRAFT: 'Draft',
-  FAILED: 'Retry e-Sign',
-  EXPIRED: 'Expired',
-};
+const VALID_FILTERS = new Set([
+  'ALL',
+  'AVAILABLE',
+  'BOOKED',
+  'PENDING_ESIGN',
+  'MISSING_DOCS',
+  'DEALER',
+  'SOLD',
+]);
 
-function getAgreementStatusSummary(car) {
-  const agreements = Array.isArray(car?.agreements) ? car.agreements : [];
-  const purchaseAgr = agreements.find((a) => a.agreementType === 'PURCHASE') || agreements[0] || null;
-  const isSigned = agreements.some((a) => ['COMPLETED', 'OFFLINE_SIGNED'].includes(a.status));
-  const isCustomer = car?.purchasePartyType !== 'DEALER';
-  const hasPendingAgr = agreements.some(
-    (a) => a.partyType !== 'DEALER' && !['COMPLETED', 'OFFLINE_SIGNED'].includes(a.status)
-  );
-  const needsCustomerEsign = isCustomer && (!purchaseAgr || hasPendingAgr);
-  const statusLabel = purchaseAgr?.status
-    ? AGREEMENT_STATUS_LABELS[purchaseAgr.status] || purchaseAgr.status.replace('_', ' ')
-    : isCustomer
-    ? 'Pending e-Sign'
-    : 'No OTP';
-
-  return {
-    purchaseAgr,
-    isSigned,
-    isCustomer,
-    partyLabel: isCustomer ? 'CUSTOMER' : 'DEALER',
-    statusLabel,
-    needsCustomerEsign,
-    isDealer: !isCustomer && !needsCustomerEsign,
-  };
-}
-
-const CORE_DOC_NAMES = ['RC Book', 'Aadhar Card', 'PAN Card', 'NOC', 'Second Key', 'TTO', 'Insurance'];
-
-function getDocsCompleteness(car) {
-  const received = Array.isArray(car?.receivedDocs) ? car.receivedDocs : [];
-  const uploaded = Array.isArray(car?.uploadedDocs) ? car.uploadedDocs : [];
-  const uniqueSet = new Set(
-    [...received, ...uploaded.map((u) => u?.docType).filter(Boolean)]
-      .map((d) => String(d).trim().toLowerCase())
-      .filter((d) => CORE_DOC_NAMES.some((c) => c.toLowerCase() === d))
-  );
-  const count = Math.min(CORE_DOC_NAMES.length, Math.max(received.length, uniqueSet.size));
-  const total = CORE_DOC_NAMES.length;
-  const pct = Math.round((count / total) * 100);
-  return { count, total, pct };
-}
-
-const VALID_FILTERS = new Set(['ALL', 'AVAILABLE', 'BOOKED', 'PENDING_ESIGN', 'MISSING_DOCS', 'DEALER', 'SOLD']);
-
-export default function InventoryClientList({ inStock, sold, accounts = [], initialSelectedCar = null, initialFilter = 'ALL', esignMeter = null }) {
+export default function InventoryClientList({
+  inStock,
+  sold,
+  accounts = [],
+  initialSelectedCar = null,
+  initialFilter = 'ALL',
+  esignMeter = null,
+}) {
   const router = useRouter();
   const [selectedCar, setSelectedCar] = useState(initialSelectedCar);
-
-  useEffect(() => {
-    if (initialSelectedCar) {
-      setSelectedCar(initialSelectedCar);
-    }
-  }, [initialSelectedCar?.id]);
   const [receivingTokenCar, setReceivingTokenCar] = useState(null);
   const [previewAgreement, setPreviewAgreement] = useState(null);
   const [previewVehicleLabel, setPreviewVehicleLabel] = useState('');
   const [openingAgreementCarId, setOpeningAgreementCarId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState(VALID_FILTERS.has(initialFilter) ? initialFilter : 'ALL');
+  const [statusFilter, setStatusFilter] = useState(
+    VALID_FILTERS.has(initialFilter) ? initialFilter : 'ALL'
+  );
+  const [viewMode, setViewMode] = useState('TABLE'); // 'TABLE' | 'GRID' (desktop)
   const [showEsignMeter, setShowEsignMeter] = useState(false);
 
   const handleOpenVehicleAgreement = async (e, car) => {
     e.stopPropagation();
-    const { purchaseAgr } = getAgreementStatusSummary(car);
+    const { purchaseAgr } = getAgreementStatusSummary(car, 'PURCHASE');
     const vLabel = `${car.make} ${car.model} (${car.registration || 'UNREG'})`;
     if (purchaseAgr) {
       setPreviewVehicleLabel(vLabel);
@@ -110,497 +92,579 @@ export default function InventoryClientList({ inStock, sold, accounts = [], init
     }
   };
 
-  const calculateDaysInStock = (purchaseDate) => {
-    if (!purchaseDate) return null;
-    const diffTime = Math.abs(new Date() - new Date(purchaseDate));
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  };
+  const filterCounts = useMemo(() => {
+    const list = inStock || [];
+    return {
+      ALL: list.length,
+      AVAILABLE: list.filter((c) => !c.tokens?.some((t) => t.status === 'ACTIVE')).length,
+      BOOKED: list.filter((c) => c.tokens?.some((t) => t.status === 'ACTIVE')).length,
+      PENDING_ESIGN: list.filter((c) => getAgreementStatusSummary(c, 'PURCHASE').needsCustomerEsign)
+        .length,
+      MISSING_DOCS: list.filter((c) => {
+        const { count, total } = getDocsCompleteness(c);
+        return count < total;
+      }).length,
+      DEALER: list.filter((c) => c.purchasePartyType === 'DEALER').length,
+      SOLD: sold?.length || 0,
+    };
+  }, [inStock, sold]);
 
   const filteredStock = useMemo(() => {
     if (!inStock) return [];
     let filtered = inStock;
 
     if (statusFilter === 'BOOKED') {
-      filtered = filtered.filter(car => car.tokens?.some(t => t.status === 'ACTIVE'));
+      filtered = filtered.filter((car) => car.tokens?.some((t) => t.status === 'ACTIVE'));
     } else if (statusFilter === 'AVAILABLE') {
-      filtered = filtered.filter(car => !car.tokens?.some(t => t.status === 'ACTIVE'));
+      filtered = filtered.filter((car) => !car.tokens?.some((t) => t.status === 'ACTIVE'));
     } else if (statusFilter === 'PENDING_ESIGN') {
-      filtered = filtered.filter(car => getAgreementStatusSummary(car).needsCustomerEsign);
+      filtered = filtered.filter(
+        (car) => getAgreementStatusSummary(car, 'PURCHASE').needsCustomerEsign
+      );
     } else if (statusFilter === 'MISSING_DOCS') {
-      filtered = filtered.filter(car => {
+      filtered = filtered.filter((car) => {
         const { count, total } = getDocsCompleteness(car);
         return count < total;
       });
     } else if (statusFilter === 'DEALER') {
-      filtered = filtered.filter(car => car.purchasePartyType === 'DEALER');
+      filtered = filtered.filter((car) => car.purchasePartyType === 'DEALER');
     }
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      filtered = filtered.filter(car =>
-        car.make?.toLowerCase().includes(q) ||
-        car.model?.toLowerCase().includes(q) ||
-        car.year?.toString().includes(q) ||
-        car.registration?.toLowerCase().includes(q)
+      filtered = filtered.filter(
+        (car) =>
+          car.make?.toLowerCase().includes(q) ||
+          car.model?.toLowerCase().includes(q) ||
+          car.year?.toString().includes(q) ||
+          car.registration?.toLowerCase().includes(q) ||
+          car.sellerName?.toLowerCase().includes(q)
       );
     }
     return filtered;
   }, [inStock, searchQuery, statusFilter]);
 
+  const filterOptions = [
+    { id: 'ALL', label: 'All Stock', count: filterCounts.ALL, tone: 'accent' },
+    { id: 'AVAILABLE', label: 'Available', count: filterCounts.AVAILABLE, tone: 'success' },
+    { id: 'BOOKED', label: 'Booked', count: filterCounts.BOOKED, tone: 'info' },
+    { id: 'PENDING_ESIGN', label: 'Pending e-Sign', count: filterCounts.PENDING_ESIGN, tone: 'warning' },
+    { id: 'MISSING_DOCS', label: 'Missing Docs', count: filterCounts.MISSING_DOCS, tone: 'danger' },
+    { id: 'DEALER', label: 'Dealer', count: filterCounts.DEALER, tone: 'accent' },
+    { id: 'SOLD', label: 'Sold', count: filterCounts.SOLD, tone: 'neutral' },
+  ];
+
+  const getStockMetrics = (car) => {
+    const partnerPending = (car.partnerships || []).reduce(
+      (sum, p) => sum + (Number(p.investmentAmount) - Number(p.paidAmount || 0)),
+      0
+    );
+    const hasFirmPending = Number(car.purchasePendingBalance) > 0;
+    const hasPartnerPending = partnerPending > 0;
+    const daysInStock = calculateDaysInStock(car.purchaseDate);
+    const isBooked = car.tokens?.some((t) => t.status === 'ACTIVE');
+    const partnerInvestment = (car.partnerships || []).reduce(
+      (sum, p) => sum + Number(p.investmentAmount || 0),
+      0
+    );
+    const firmInvestment = Math.max(0, Number(car.purchasePrice || 0) - partnerInvestment);
+    const totalCost = Math.max(1, Number(car.totalCost || 0));
+    const purchPct = Math.round((Number(car.purchasePrice || 0) / totalCost) * 100);
+    const repairPct = Math.max(0, 100 - purchPct);
+    return {
+      partnerPending,
+      hasFirmPending,
+      hasPartnerPending,
+      daysInStock,
+      isBooked,
+      partnerInvestment,
+      firmInvestment,
+      purchPct,
+      repairPct,
+    };
+  };
 
   return (
-    <div className="w-full pb-2 flex flex-col gap-6 md:gap-8">
-      {/* ACTIVE STOCK SECTION */}
-      <div className="md:bg-white dark:md:bg-slate-900 md:border md:border-slate-200 dark:md:border-slate-800 md:rounded-xl md:shadow-sm overflow-hidden flex flex-col">
-        {statusFilter !== 'SOLD' && (
-          <div className="px-2 md:px-6 py-3 md:py-5 md:border-b border-slate-100 dark:border-slate-800 md:bg-slate-50/50 dark:md:bg-slate-900/60 flex items-center justify-between mb-2 md:mb-0">
-            <div className="flex items-center gap-2">
-              <CarFront size={18} className="text-indigo-600 dark:text-indigo-400" />
-              <h2 className="m-0 text-slate-900 dark:text-slate-100 text-base md:text-lg font-bold">Showroom Stock</h2>
+    <div className="w-full flex flex-col gap-5 sm:gap-6">
+      {/* ACTIVE STOCK & FILTERS */}
+      <Card padding={false} className="overflow-hidden">
+        {/* Card Header */}
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--erp-border)] flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[var(--erp-accent-soft)] border border-[var(--erp-accent-border)] text-[var(--erp-accent)] flex items-center justify-center shrink-0">
+              {statusFilter === 'SOLD' ? <History size={16} /> : <CarFront size={16} />}
             </div>
-            <span className="text-[10px] md:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider bg-white dark:bg-slate-800 md:bg-transparent dark:md:bg-transparent border border-slate-200 dark:border-slate-700 md:border-none px-2 md:px-3 py-0.5 md:py-1 rounded-full shadow-sm md:shadow-none">{filteredStock.length} Cars</span>
+            <div className="min-w-0">
+              <h2 className="m-0 text-sm sm:text-[15px] font-semibold text-[var(--erp-text-primary)] tracking-[-0.01em] truncate">
+                {statusFilter === 'SOLD' ? 'Sold Vehicles (This Month)' : 'Showroom Stock'}
+              </h2>
+              <p className="m-0 text-[11px] text-[var(--erp-text-muted)]">
+                {statusFilter === 'SOLD'
+                  ? `${sold?.length || 0} completed sales`
+                  : `${filteredStock.length} of ${inStock?.length || 0} active vehicles`}
+              </p>
+            </div>
           </div>
-        )}
 
-        <div className="p-0 md:p-6 flex flex-col gap-3 md:gap-4">
+          <div className="flex items-center gap-2">
+            {/* Compact Desktop View Toggle */}
+            {statusFilter !== 'SOLD' && (
+              <div
+                className="hidden md:inline-flex items-center rounded-lg bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] p-0.5"
+                role="group"
+                aria-label="Stock layout"
+              >
+                <button
+                  type="button"
+                  onClick={() => setViewMode('TABLE')}
+                  aria-pressed={viewMode === 'TABLE'}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                    viewMode === 'TABLE'
+                      ? 'bg-[var(--erp-surface)] text-[var(--erp-text-primary)] shadow-2xs'
+                      : 'text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)]'
+                  }`}
+                >
+                  <List size={13} />
+                  <span>Table</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('GRID')}
+                  aria-pressed={viewMode === 'GRID'}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                    viewMode === 'GRID'
+                      ? 'bg-[var(--erp-surface)] text-[var(--erp-text-primary)] shadow-2xs'
+                      : 'text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)]'
+                  }`}
+                >
+                  <LayoutGrid size={13} />
+                  <span>Cards</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Search + Filter Pills + Optional e-Sign Meter */}
+        <div className="px-4 sm:px-5 py-3 border-b border-[var(--erp-border)] bg-[var(--erp-surface-subtle)]/40 flex flex-col gap-3">
           {esignMeter && (
-            <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
+            <div className="rounded-xl bg-[var(--erp-surface)] border border-[var(--erp-border)] px-3 py-2">
               <button
                 type="button"
                 onClick={() => setShowEsignMeter((prev) => !prev)}
                 className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
               >
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--erp-accent)]">
                     <Coins size={13} />
                     <span>Month e-Sign Meter</span>
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200">
-                    {esignMeter.customerEsignCount} e-Sign (Est. ₹{Number(esignMeter.estimatedCostInr || 0).toLocaleString('en-IN')})
+                  <span className="num text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--erp-accent-soft)] text-[var(--erp-accent)] border border-[var(--erp-accent-border)]">
+                    {esignMeter.customerEsignCount} e-Sign · Est. ₹
+                    {Number(esignMeter.estimatedCostInr || 0).toLocaleString('en-IN')}
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200">
-                    Saved ₹{Number(esignMeter.estimatedSavedInr || 0).toLocaleString('en-IN')} ({esignMeter.dealerBypassedCount} Dealer)
+                  <span className="num text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--erp-success-soft)] text-[var(--erp-success)] border border-[var(--erp-success-border)]">
+                    Saved ₹{Number(esignMeter.estimatedSavedInr || 0).toLocaleString('en-IN')} (
+                    {esignMeter.dealerBypassedCount} Dealer)
                   </span>
                 </div>
-                <ChevronDown size={14} className={`text-slate-400 transition-transform shrink-0 ${showEsignMeter ? 'rotate-180' : ''}`} />
+                <ChevronDown
+                  size={14}
+                  className={`text-[var(--erp-text-muted)] transition-transform shrink-0 ${
+                    showEsignMeter ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
               {showEsignMeter && (
-                <div className="mt-2 pt-2 border-t border-slate-200 dark:border-slate-700 grid grid-cols-3 gap-2 text-[11px]">
+                <div className="mt-2.5 pt-2.5 border-t border-[var(--erp-border)] grid grid-cols-3 gap-3 text-xs">
                   <div>
-                    <span className="text-slate-500 dark:text-slate-400 block">Est. @ ₹{esignMeter.unitCostInr}/sign</span>
-                    <strong className="text-slate-900 dark:text-slate-100">₹{Number(esignMeter.estimatedCostInr || 0).toLocaleString('en-IN')}</strong>
+                    <span className="text-[10px] text-[var(--erp-text-muted)] block">
+                      Est. @ ₹{esignMeter.unitCostInr}/sign
+                    </span>
+                    <strong className="num text-[var(--erp-text-primary)]">
+                      ₹{Number(esignMeter.estimatedCostInr || 0).toLocaleString('en-IN')}
+                    </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500 dark:text-slate-400 block">Dealer Bypass Saved</span>
-                    <strong className="text-emerald-700 dark:text-emerald-400">₹{Number(esignMeter.estimatedSavedInr || 0).toLocaleString('en-IN')}</strong>
+                    <span className="text-[10px] text-[var(--erp-text-muted)] block">
+                      Dealer Bypass Saved
+                    </span>
+                    <strong className="num text-[var(--erp-success)]">
+                      ₹{Number(esignMeter.estimatedSavedInr || 0).toLocaleString('en-IN')}
+                    </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500 dark:text-slate-400 block">Offline Wet-Signed</span>
-                    <strong className="text-slate-900 dark:text-slate-100">{esignMeter.offlineSignedCount}</strong>
+                    <span className="text-[10px] text-[var(--erp-text-muted)] block">
+                      Offline Wet-Signed
+                    </span>
+                    <strong className="num text-[var(--erp-text-primary)]">
+                      {esignMeter.offlineSignedCount}
+                    </strong>
                   </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* Search & Filters */}
-          <div className="flex flex-col md:flex-row gap-2 md:gap-3 bg-white dark:bg-slate-900 p-2 md:p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-            <div className="relative flex-1">
-              <div className="absolute inset-y-0 left-0 pl-2.5 md:pl-3 flex items-center pointer-events-none">
-                <Search size={14} className="text-slate-400 md:w-4 md:h-4" />
-              </div>
+          <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+            {/* Search Input */}
+            <div className="relative flex-1 min-w-0 lg:max-w-sm">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--erp-text-muted)] pointer-events-none"
+              />
               <input
                 type="text"
-                placeholder="Search by Make, Model, or Reg (e.g. Swift, GJ-05)..."
+                placeholder="Search make, model, plate, seller..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 md:pl-9 pr-3 py-1.5 md:py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs md:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
+                className="w-full h-9 pl-9 pr-8 rounded-xl bg-[var(--erp-surface)] border border-[var(--erp-border)] text-xs sm:text-[13px] font-medium text-[var(--erp-text-primary)] placeholder:text-[var(--erp-text-muted)] outline-none focus:border-[var(--erp-accent)] focus:ring-2 focus:ring-[var(--erp-accent-ring)] transition-all"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)] cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
-            <div className="flex gap-0.5 md:gap-1.5 bg-slate-50 dark:bg-slate-800/60 p-0.5 md:p-1 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 w-full md:w-auto overflow-x-auto">
-              <button
-                onClick={() => setStatusFilter('ALL')}
-                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'ALL' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                All
-              </button>
-              <button
-                onClick={() => setStatusFilter('AVAILABLE')}
-                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'AVAILABLE' ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                Available
-              </button>
-              <button
-                onClick={() => setStatusFilter('BOOKED')}
-                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'BOOKED' ? 'bg-white dark:bg-slate-700 shadow-sm text-blue-700 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                Booked
-              </button>
-              <button
-                onClick={() => setStatusFilter('PENDING_ESIGN')}
-                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'PENDING_ESIGN' ? 'bg-white dark:bg-slate-700 shadow-sm text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                Pending e-Sign
-              </button>
-              <button
-                onClick={() => setStatusFilter('MISSING_DOCS')}
-                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'MISSING_DOCS' ? 'bg-white dark:bg-slate-700 shadow-sm text-rose-700 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                Missing Docs
-              </button>
-              <button
-                onClick={() => setStatusFilter('DEALER')}
-                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'DEALER' ? 'bg-white dark:bg-slate-700 shadow-sm text-indigo-700 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                Dealer
-              </button>
-              <button
-                onClick={() => setStatusFilter('SOLD')}
-                className={`flex-1 md:flex-none px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-md transition-colors text-center whitespace-nowrap ${statusFilter === 'SOLD' ? 'bg-white dark:bg-slate-700 shadow-sm text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                Sold
-              </button>
+
+            {/* Filter Pills with Live Counts */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0">
+              {filterOptions.map((opt) => {
+                const active = statusFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setStatusFilter(opt.id)}
+                    className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+                      active
+                        ? 'bg-[var(--erp-accent)] text-white dark:text-[#0b0f17] border-[var(--erp-accent)] shadow-2xs'
+                        : 'bg-[var(--erp-surface)] text-[var(--erp-text-secondary)] border-[var(--erp-border)] hover:border-[var(--erp-border-strong)] hover:text-[var(--erp-text-primary)]'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={`num text-[10px] px-1.5 py-[1px] rounded-full leading-tight ${
+                        active
+                          ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#0b0f17]'
+                          : 'bg-[var(--erp-surface-subtle)] text-[var(--erp-text-muted)]'
+                      }`}
+                    >
+                      {opt.count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+        </div>
 
-          {statusFilter === 'SOLD' ? (
-            <SoldHistoryClientList sold={sold} accounts={accounts} />
-          ) : filteredStock.length === 0 ? (
-            <div className="text-center py-10 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-800 border-dashed">
-              <p className="text-slate-500 dark:text-slate-400 font-medium">No vehicles found matching your criteria.</p>
-            </div>
-          ) : (
-            <>
-              {/* Mobile Card Layout */}
-              <div className="flex flex-col gap-2.5 md:hidden">
-                {filteredStock.map(car => {
-                  const partnerPending = (car.partnerships || []).reduce((sum, p) => sum + (Number(p.investmentAmount) - Number(p.paidAmount || 0)), 0);
-                  const hasFirmPending = Number(car.purchasePendingBalance) > 0;
-                  const hasPartnerPending = partnerPending > 0;
-                  const daysInStock = calculateDaysInStock(car.purchaseDate);
-                  const isBooked = car.tokens?.some(t => t.status === 'ACTIVE');
+        {/* BODY: SOLD VIEW vs STOCK VIEW */}
+        {statusFilter === 'SOLD' ? (
+          <div className="p-3 sm:p-5">
+            <SoldHistoryClientList sold={sold} accounts={accounts} embedded={true} />
+          </div>
+        ) : filteredStock.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={CarFront}
+              title="No matching vehicles"
+              description="Try clearing your search query or switching to All Stock."
+            />
+          </div>
+        ) : (
+          <>
+            {/* Mobile Cards OR Desktop Grid View */}
+            <div
+              className={`${
+                viewMode === 'GRID'
+                  ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 p-3.5 sm:p-5'
+                  : 'flex flex-col gap-3 p-3.5 md:hidden'
+              }`}
+            >
+              {filteredStock.map((car) => {
+                const m = getStockMetrics(car);
+                const agr = getAgreementStatusSummary(car, 'PURCHASE');
+                const isBusy = openingAgreementCarId === car.id;
 
-                  // Cost breakdown math
-                  const totalCost = car.totalCost || 1;
-                  const purchPct = Math.round((car.purchasePrice / totalCost) * 100);
-                  const repairPct = 100 - purchPct;
-
-                  const partnerInvestment = (car.partnerships || []).reduce((sum, p) => sum + Number(p.investmentAmount || 0), 0);
-                  const firmInvestment = Math.max(0, car.purchasePrice - partnerInvestment);
-
-                  return (
-                    <div
-                      key={car.id}
-                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 shadow-sm flex flex-col gap-1.5 interactive-card relative overflow-hidden"
-                    >
-                      <div className="flex justify-between items-start" onClick={() => setSelectedCar(car)}>
-                        <div className="w-full">
-                          <div className="flex items-start justify-between">
-                            <h3 className="m-0 text-slate-900 dark:text-slate-100 font-bold text-[15px] tracking-tight flex items-center gap-1.5 flex-wrap leading-tight">
-                              <span>{car.make} {car.model}</span>
-                              {car.year ? (
-                                <span className="text-indigo-600 dark:text-indigo-400 font-bold text-[12px] bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200/60 dark:border-indigo-800/60">
-                                  ({car.year})
-                                </span>
-                              ) : (
-                                <span 
-                                  onClick={(e) => { e.stopPropagation(); setSelectedCar(car); }}
-                                  className="text-[10px] font-semibold text-slate-400 hover:text-indigo-600 dark:text-slate-500 dark:hover:text-indigo-400 bg-slate-100/70 dark:bg-slate-800/60 px-1.5 py-0.5 rounded border border-dashed border-slate-300 dark:border-slate-700 cursor-pointer"
-                                  title="Click to add model year"
-                                >
-                                  + Year
-                                </span>
-                              )}
-                              {car.isLegacy && <span className="bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-amber-200 dark:border-amber-800">OLD</span>}
-                              {isBooked && <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border border-blue-200 dark:border-blue-800">BOOKED</span>}
-                              {(() => {
-                                const agr = getAgreementStatusSummary(car);
-                                const isBusy = openingAgreementCarId === car.id;
-                                return (
-                                  <>
-                                    <span className={`px-1 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border ${
-                                      agr.isCustomer
-                                        ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
-                                        : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                                    }`}>
-                                      {agr.partyLabel}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      disabled={isBusy}
-                                      onClick={(e) => handleOpenVehicleAgreement(e, car)}
-                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] uppercase tracking-wider font-bold border ${
-                                        agr.isSigned
-                                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-                                          : agr.needsCustomerEsign
-                                          ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
-                                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                      }`}
-                                    >
-                                      {isBusy ? (
-                                        <Loader2 size={9} className="animate-spin" />
-                                      ) : agr.isSigned ? (
-                                        <FileCheck2 size={9} />
-                                      ) : (
-                                        <Fingerprint size={9} />
-                                      )}
-                                      {agr.purchaseAgr ? `${agr.statusLabel} · View` : agr.statusLabel}
-                                    </button>
-                                  </>
-                                );
-                              })()}
-                            </h3>
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-1">
-                            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-sm">
-                              {car.registration || 'UNREG'}
+                return (
+                  <div
+                    key={car.id}
+                    onClick={() => setSelectedCar(car)}
+                    className="bg-[var(--erp-surface)] border border-[var(--erp-border)] hover:border-[var(--erp-accent-border)] rounded-xl p-3.5 shadow-[var(--erp-shadow-card)] flex flex-col gap-3 cursor-pointer transition-all hover:shadow-md"
+                  >
+                    {/* Band 1: Plate + Vehicle Title + Aging Badge */}
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <IndianPlateBadge registration={car.registration} compact={true} />
+                          {m.isBooked && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[var(--erp-info-soft)] text-[var(--erp-info)] border border-[var(--erp-info-border)]">
+                              Booked
                             </span>
-                            {(() => {
-                              const { count, total, pct } = getDocsCompleteness(car);
-                              const colorCls =
-                                count === 0
-                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900'
-                                  : count === total
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900'
-                                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-900';
-                              const barCls =
-                                count === 0 ? 'bg-rose-500' : count === total ? 'bg-emerald-500' : 'bg-amber-500';
-                              return (
-                                <div className={`inline-flex items-center gap-1.5 text-[8px] border px-1.5 py-0.5 rounded font-bold uppercase tracking-wider shadow-sm ${colorCls}`}>
-                                  <span>{count}/{total} Docs</span>
-                                  <div className="w-8 h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                    <div className={`h-full ${barCls}`} style={{ width: `${pct}%` }} />
-                                  </div>
-                                </div>
-                              );
-                            })()}
-                            {car.partnerships && car.partnerships.length > 0 && <span className="text-[8px] uppercase tracking-wider bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-800 px-1 py-0.5 rounded font-bold">Partnered</span>}
-                            {!car.isLegacy && daysInStock !== null && (
-                              <div className={`flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded ${daysInStock > 60 ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-400' : daysInStock > 30 ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400' : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
-                                }`}>
-                                <Clock size={8} /> {daysInStock}D
-                              </div>
-                            )}
-                          </div>
+                          )}
                         </div>
+                        <h3 className="m-0 mt-1.5 text-sm font-bold text-[var(--erp-text-primary)] tracking-tight leading-snug truncate">
+                          {car.make} {car.model}
+                          {car.year ? (
+                            <span className="num text-[var(--erp-text-muted)] font-medium ml-1.5">
+                              {car.year}
+                            </span>
+                          ) : null}
+                        </h3>
                       </div>
+                      <VehicleAgeBadge days={m.daysInStock} isLegacy={car.isLegacy} compact={true} />
+                    </div>
 
-                      <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 mt-0.5" onClick={() => setSelectedCar(car)}>
-                        <div className="col-span-2 bg-slate-50 dark:bg-slate-800/60 rounded-lg p-1.5 border border-slate-100 dark:border-slate-800">
-                          <div className="flex justify-between items-end mb-1">
-                            <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400">Cost Breakdown</span>
-                            <span className="font-black text-slate-900 dark:text-slate-100 text-[13px]">₹{car.totalCost.toLocaleString('en-IN')}</span>
-                          </div>
-                          <div className="w-full h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden flex">
-                            <div className="h-full bg-slate-400 dark:bg-slate-500" style={{ width: `${purchPct}%` }}></div>
-                            <div className="h-full bg-red-400" style={{ width: `${repairPct}%` }}></div>
-                          </div>
-                          <div className="flex flex-col gap-0.5 mt-1">
-                            <div className="flex justify-between">
-                              <span className="text-[8px] font-bold text-slate-400 dark:text-slate-500">Purch: ₹{car.purchasePrice.toLocaleString('en-IN')}</span>
-                              {car.totalExpenses > 0 && <span className="text-[8px] font-bold text-red-400">Repairs: +₹{car.totalExpenses.toLocaleString('en-IN')}</span>}
-                            </div>
-                            {partnerInvestment > 0 && (
-                              <div className="flex justify-start gap-3 border-t border-slate-100 dark:border-slate-700/60 pt-0.5 mt-0.5">
-                                <span className="text-[8px] font-medium text-slate-400 dark:text-slate-500">Firm: ₹{firmInvestment.toLocaleString('en-IN')}</span>
-                                <span className="text-[8px] font-medium text-purple-500 dark:text-purple-400">Partner: ₹{partnerInvestment.toLocaleString('en-IN')}</span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {(hasFirmPending || hasPartnerPending) && (
-                          <div>
-                            <span className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 block mb-0.5">Pending</span>
-                            {hasFirmPending && (
-                              <div className="font-bold text-amber-600 dark:text-amber-400 text-[11px] flex items-center justify-start gap-1 leading-tight">
-                                ₹{car.purchasePendingBalance.toLocaleString('en-IN')}
-                                <span className="text-[8px] text-amber-600/70 dark:text-amber-400/70 uppercase">Firm</span>
-                              </div>
-                            )}
-                            {hasPartnerPending && (
-                              <div className="font-bold text-purple-600 dark:text-purple-400 text-[11px] flex items-center justify-start gap-1 leading-tight mt-0.5">
-                                ₹{partnerPending.toLocaleString('en-IN')}
-                                <span className="text-[8px] text-purple-600/70 dark:text-purple-400/70 uppercase">Ptr</span>
-                              </div>
-                            )}
-                          </div>
+                    {/* Band 2: Clean Meta Row (Party + Partner + Docs) */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <PartyChip isCustomer={agr.isCustomer} />
+                        {car.partnerships?.length > 0 && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--erp-accent-soft)] text-[var(--erp-accent)] border border-[var(--erp-accent-border)]">
+                            Partnered
+                          </span>
                         )}
                       </div>
-
+                      <DocsScoreMeter car={car} align="right" />
                     </div>
-                  );
-                })}
-              </div>
 
-              {/* Desktop Table Layout */}
-              <div className="hidden md:block w-full overflow-x-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm">
+                    {/* Band 3: Financial Breakdown Box */}
+                    <div className="rounded-lg bg-[var(--erp-surface-subtle)]/75 border border-[var(--erp-border)] p-2.5 flex flex-col gap-2">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)]">
+                          Total Cost
+                        </span>
+                        <span className="num text-base font-bold text-[var(--erp-text-primary)] tracking-tight">
+                          ₹{Number(car.totalCost || 0).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden flex">
+                        <div
+                          className="h-full bg-slate-500 dark:bg-slate-400"
+                          style={{ width: `${m.purchPct}%` }}
+                        />
+                        {m.repairPct > 0 && (
+                          <div className="h-full bg-rose-500" style={{ width: `${m.repairPct}%` }} />
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
+                        <span className="num text-[var(--erp-text-secondary)]">
+                          Buy ₹{Number(car.purchasePrice || 0).toLocaleString('en-IN')}
+                        </span>
+                        {Number(car.totalExpenses || 0) > 0 ? (
+                          <span className="num text-[var(--erp-danger)] font-semibold">
+                            +₹{Number(car.totalExpenses || 0).toLocaleString('en-IN')} repairs
+                          </span>
+                        ) : (
+                          <span className="text-[var(--erp-text-muted)]">No repairs</span>
+                        )}
+                      </div>
+                      {(m.hasFirmPending || m.hasPartnerPending) && (
+                        <div className="pt-1.5 border-t border-[var(--erp-border)] flex items-center justify-between gap-2 text-[11px] font-semibold">
+                          <span className="text-[var(--erp-warning)]">Pending Payable</span>
+                          <span className="num text-[var(--erp-warning)]">
+                            {m.hasFirmPending
+                              ? `₹${Number(car.purchasePendingBalance).toLocaleString('en-IN')} Firm`
+                              : ''}
+                            {m.hasFirmPending && m.hasPartnerPending ? ' · ' : ''}
+                            {m.hasPartnerPending
+                              ? `₹${m.partnerPending.toLocaleString('en-IN')} Ptr`
+                              : ''}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Band 4: Actions Row */}
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <div className="flex-1 min-w-0">
+                        <AgreementActionPill
+                          summary={agr}
+                          isBusy={isBusy}
+                          onClick={(e) => handleOpenVehicleAgreement(e, car)}
+                          fullWidth={true}
+                          labelOverride={agr.purchaseAgr ? `${agr.statusLabel} · PDF` : agr.statusLabel}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedCar(car);
+                        }}
+                        className="h-[34px] px-2.5 rounded-lg border border-[var(--erp-border)] bg-[var(--erp-surface)] hover:bg-[var(--erp-surface-subtle)] text-[var(--erp-text-secondary)] text-xs font-semibold inline-flex items-center gap-0.5 shrink-0 cursor-pointer"
+                      >
+                        <span>Open</span>
+                        <ChevronRight size={13} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table View (Clean 7 Columns — Zero Badge Soup) */}
+            {viewMode === 'TABLE' && (
+              <div className="hidden md:block w-full overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-slate-50/80 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">Vehicle Info</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Age</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Purchase Price</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Repairs</th>
-                      <th className="py-4 px-6 text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider text-right">Pending Pay</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Document</th>
-                      <th className="py-4 px-6 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right rounded-tr-lg">Total Cost</th>
+                    <tr className="border-b border-[var(--erp-border)] bg-[var(--erp-surface-subtle)]/60">
+                      <th className="py-3 px-4 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider whitespace-nowrap">
+                        Vehicle
+                      </th>
+                      <th className="py-3 px-3 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider whitespace-nowrap">
+                        Status &amp; Docs
+                      </th>
+                      <th className="py-3 px-3 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider whitespace-nowrap">
+                        Age
+                      </th>
+                      <th className="py-3 px-3 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider text-right whitespace-nowrap">
+                        Buy / Repairs
+                      </th>
+                      <th className="py-3 px-3 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider text-right whitespace-nowrap">
+                        Pending Pay
+                      </th>
+                      <th className="py-3 px-3 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider text-right whitespace-nowrap">
+                        Total Cost
+                      </th>
+                      <th className="py-3 px-4 text-[11px] font-semibold text-[var(--erp-text-muted)] uppercase tracking-wider text-right whitespace-nowrap">
+                        Agreement
+                      </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {filteredStock.map(car => {
-                      const hasTokens = car.tokens && car.tokens.some(t => t.status === 'ACTIVE');
-                      const partnerPending = (car.partnerships || []).reduce((sum, p) => sum + (Number(p.investmentAmount) - Number(p.paidAmount || 0)), 0);
-                      const hasFirmPending = Number(car.purchasePendingBalance) > 0;
-                      const hasPartnerPending = partnerPending > 0;
-                      const daysInStock = calculateDaysInStock(car.purchaseDate);
-                      const isBooked = car.tokens?.some(t => t.status === 'ACTIVE');
-
-                      const totalCost = car.totalCost || 1;
-                      const purchPct = Math.round((car.purchasePrice / totalCost) * 100);
-                      const repairPct = 100 - purchPct;
-
-                      const partnerInvestment = (car.partnerships || []).reduce((sum, p) => sum + Number(p.investmentAmount || 0), 0);
-                      const firmInvestment = Math.max(0, car.purchasePrice - partnerInvestment);
+                  <tbody className="divide-y divide-[var(--erp-border)]">
+                    {filteredStock.map((car) => {
+                      const m = getStockMetrics(car);
+                      const agr = getAgreementStatusSummary(car, 'PURCHASE');
+                      const isBusy = openingAgreementCarId === car.id;
 
                       return (
                         <tr
                           key={car.id}
                           onClick={() => setSelectedCar(car)}
-                          className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
+                          className="group hover:bg-[var(--erp-accent-soft)]/35 transition-colors cursor-pointer"
                         >
-                          <td className="py-4 px-6">
-                            <div className="flex items-center gap-2 mb-1 flex-wrap">
-                              <h3 className="m-0 text-slate-900 dark:text-slate-100 font-bold text-base tracking-tight flex items-center gap-1.5">
-                                <span>{car.make} {car.model}</span>
-                                {car.year ? (
-                                  <span className="text-indigo-600 dark:text-indigo-400 font-bold text-xs bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200/60 dark:border-indigo-800/60">
-                                    ({car.year})
-                                  </span>
-                                ) : (
-                                  <span 
-                                    onClick={(e) => { e.stopPropagation(); setSelectedCar(car); }}
-                                    className="text-[11px] font-semibold text-slate-400 hover:text-indigo-600 dark:text-slate-500 dark:hover:text-indigo-400 bg-slate-100/70 dark:bg-slate-800/60 px-1.5 py-0.5 rounded border border-dashed border-slate-300 dark:border-slate-700 cursor-pointer"
-                                    title="Click to add model year"
-                                  >
-                                    + Year
+                          {/* Col 1: Crisp 2-line Vehicle Identity */}
+                          <td className="py-3.5 px-4 align-middle min-w-[230px]">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[14px] font-semibold text-[var(--erp-text-primary)] tracking-[-0.01em] group-hover:text-[var(--erp-accent)] transition-colors truncate">
+                                {car.make} {car.model}
+                              </span>
+                              {car.year ? (
+                                <span className="num text-[11px] font-medium text-[var(--erp-text-muted)] shrink-0">
+                                  {car.year}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-medium text-[var(--erp-text-muted)] border border-dashed border-[var(--erp-border-strong)] rounded px-1 py-0.5 shrink-0">
+                                  +Yr
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 mt-1.5">
+                              <IndianPlateBadge registration={car.registration} compact={true} />
+                              {car.sellerName && (
+                                <span className="text-[11px] text-[var(--erp-text-muted)] truncate max-w-[140px]">
+                                  from {car.sellerName}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Col 2: Clean Badges + Docs Progress Bar */}
+                          <td className="py-3.5 px-3 align-middle whitespace-nowrap">
+                            <div className="flex flex-col gap-1.5 items-start">
+                              <div className="flex items-center gap-1.5">
+                                <PartyChip isCustomer={agr.isCustomer} />
+                                {m.isBooked && (
+                                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--erp-info-soft)] text-[var(--erp-info)] border border-[var(--erp-info-border)]">
+                                    Booked
                                   </span>
                                 )}
-                              </h3>
-                              {car.isLegacy && <span className="bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-amber-200 dark:border-amber-800">OLD</span>}
-                              {isBooked && <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border border-blue-200 dark:border-blue-800">BOOKED</span>}
-                              {car.partnerships && car.partnerships.length > 0 && <span className="text-[9px] uppercase tracking-wider bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400 px-1.5 py-0.5 rounded font-bold border border-purple-200 dark:border-purple-800">Partnered</span>}
-                              {(() => {
-                                const agr = getAgreementStatusSummary(car);
-                                const isBusy = openingAgreementCarId === car.id;
-                                return (
-                                  <>
-                                    <span className={`px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border ${
-                                      agr.isCustomer
-                                        ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
-                                        : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                                    }`}>
-                                      {agr.partyLabel}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      disabled={isBusy}
-                                      onClick={(e) => handleOpenVehicleAgreement(e, car)}
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold border transition-colors cursor-pointer ${
-                                        agr.isSigned
-                                          ? 'bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-                                          : agr.needsCustomerEsign
-                                          ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
-                                          : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                      }`}
-                                      title="View / Re-print Purchase Agreement PDF"
-                                    >
-                                      {isBusy ? (
-                                        <Loader2 size={11} className="animate-spin" />
-                                      ) : agr.isSigned ? (
-                                        <FileCheck2 size={11} />
-                                      ) : (
-                                        <Fingerprint size={11} />
-                                      )}
-                                      {agr.purchaseAgr ? `${agr.statusLabel} · View / Re-print` : agr.statusLabel}
-                                    </button>
-                                  </>
-                                );
-                              })()}
-                            </div>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className="text-[11px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest shadow-sm">
-                                {car.registration || 'UNREGISTERED'}
-                              </span>
+                                {car.partnerships?.length > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70">
+                                    Partner
+                                  </span>
+                                )}
+                              </div>
+                              <DocsScoreMeter car={car} align="left" />
                             </div>
                           </td>
-                          <td className="py-4 px-6">
-                            {!car.isLegacy && daysInStock !== null ? (
-                              <div className={`inline-flex items-center gap-1.5 text-xs font-bold px-2 py-1 rounded-md ${daysInStock > 60 ? 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-100 dark:border-red-900' : daysInStock > 30 ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-900' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900'
-                                }`}>
-                                <Clock size={12} /> {daysInStock} {daysInStock === 1 ? 'Day' : 'Days'}
-                                {daysInStock > 60 && <AlertTriangle size={12} className="ml-1" />}
+
+                          {/* Col 3: Aging Heat Pill */}
+                          <td className="py-3.5 px-3 align-middle whitespace-nowrap">
+                            <VehicleAgeBadge days={m.daysInStock} isLegacy={car.isLegacy} />
+                          </td>
+
+                          {/* Col 4: Purchase Price + Repairs */}
+                          <td className="py-3.5 px-3 align-middle text-right whitespace-nowrap">
+                            <div className="num text-[13px] font-semibold text-[var(--erp-text-primary)]">
+                              ₹{Number(car.purchasePrice || 0).toLocaleString('en-IN')}
+                            </div>
+                            <div className="num text-[11px] mt-0.5">
+                              {Number(car.totalExpenses || 0) > 0 ? (
+                                <span className="text-[var(--erp-danger)] font-medium">
+                                  +₹{Number(car.totalExpenses || 0).toLocaleString('en-IN')} repair
+                                </span>
+                              ) : (
+                                <span className="text-[var(--erp-text-muted)]">No repair</span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Col 5: Pending Pay */}
+                          <td className="py-3.5 px-3 align-middle text-right whitespace-nowrap">
+                            {m.hasFirmPending || m.hasPartnerPending ? (
+                              <div className="flex flex-col items-end gap-0.5">
+                                {m.hasFirmPending && (
+                                  <span className="num text-[12px] font-semibold text-[var(--erp-warning)]">
+                                    ₹{Number(car.purchasePendingBalance).toLocaleString('en-IN')}{' '}
+                                    <span className="text-[9px] uppercase opacity-80">Firm</span>
+                                  </span>
+                                )}
+                                {m.hasPartnerPending && (
+                                  <span className="num text-[12px] font-semibold text-purple-600 dark:text-purple-400">
+                                    ₹{m.partnerPending.toLocaleString('en-IN')}{' '}
+                                    <span className="text-[9px] uppercase opacity-80">Ptr</span>
+                                  </span>
+                                )}
                               </div>
                             ) : (
-                              <span className="text-slate-400 dark:text-slate-500 font-bold">-</span>
+                              <span className="text-xs text-[var(--erp-text-muted)]">—</span>
                             )}
                           </td>
-                          <td className="py-4 px-6 text-right whitespace-nowrap">
-                            <div className="font-medium text-slate-600 dark:text-slate-300">₹{car.purchasePrice.toLocaleString('en-IN')}</div>
-                            {partnerInvestment > 0 && (
-                              <div className="mt-1 flex flex-col gap-0.5 text-[10px]">
-                                <div className="text-slate-400 flex justify-end gap-1">
-                                  <span className="uppercase text-[9px] font-bold">Firm:</span>
-                                  <span>₹{firmInvestment.toLocaleString('en-IN')}</span>
-                                </div>
-                                <div className="text-purple-500 flex justify-end gap-1">
-                                  <span className="uppercase text-[9px] font-bold">Ptr:</span>
-                                  <span>₹{partnerInvestment.toLocaleString('en-IN')}</span>
-                                </div>
+
+                          {/* Col 6: Total Locked Cost */}
+                          <td className="py-3.5 px-3 align-middle text-right whitespace-nowrap">
+                            <div className="num text-[15px] font-bold text-[var(--erp-text-primary)] tracking-tight">
+                              ₹{Number(car.totalCost || 0).toLocaleString('en-IN')}
+                            </div>
+                            {m.partnerInvestment > 0 && (
+                              <div className="num text-[10px] text-[var(--erp-text-muted)] mt-0.5">
+                                Firm ₹{m.firmInvestment.toLocaleString('en-IN')} · Ptr ₹
+                                {m.partnerInvestment.toLocaleString('en-IN')}
                               </div>
                             )}
                           </td>
-                          <td className="py-4 px-6 text-right font-medium text-red-500 whitespace-nowrap">
-                            {car.totalExpenses > 0 ? `+ ₹${car.totalExpenses.toLocaleString('en-IN')}` : '-'}
-                          </td>
-                          <td className="py-4 px-6 text-right whitespace-nowrap">
-                            {hasFirmPending && (
-                              <div className="font-bold text-amber-600 flex items-center justify-end gap-1">
-                                ₹{car.purchasePendingBalance.toLocaleString('en-IN')}
-                                <span className="text-[10px] text-amber-600/70 uppercase">Firm</span>
-                              </div>
-                            )}
-                            {hasPartnerPending && (
-                              <div className={`font-bold text-purple-600 flex items-center justify-end gap-1 ${hasFirmPending ? 'mt-0.5' : ''}`}>
-                                ₹{partnerPending.toLocaleString('en-IN')}
-                                <span className="text-[10px] text-purple-600/70 uppercase">Ptr</span>
-                              </div>
-                            )}
-                            {!hasFirmPending && !hasPartnerPending && <span className="text-slate-400 font-bold">-</span>}
-                          </td>
-                          <td className="py-4 px-6 text-right whitespace-nowrap">
-                            {(() => {
-                              const { count, total, pct } = getDocsCompleteness(car);
-                              const colorCls =
-                                count === 0
-                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900'
-                                  : count === total
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900'
-                                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-900';
-                              const barCls =
-                                count === 0 ? 'bg-rose-500' : count === total ? 'bg-emerald-500' : 'bg-amber-500';
-                              return (
-                                <div className={`inline-flex flex-col items-end gap-1 text-[10px] border px-2 py-1 rounded font-bold shadow-sm ${colorCls}`}>
-                                  <span>{count} / {total} Docs</span>
-                                  <div className="w-14 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                    <div className={`h-full ${barCls}`} style={{ width: `${pct}%` }} />
-                                  </div>
-                                </div>
-                              );
-                            })()}
-                          </td>
-                          <td className="py-4 px-6 text-right font-black text-slate-900 dark:text-slate-100 text-base whitespace-nowrap">
-                            ₹{car.totalCost.toLocaleString('en-IN')}
+
+                          {/* Col 7: Dedicated Agreement Button + Row Arrow */}
+                          <td className="py-3.5 px-4 align-middle text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2">
+                              <AgreementActionPill
+                                summary={agr}
+                                isBusy={isBusy}
+                                onClick={(e) => handleOpenVehicleAgreement(e, car)}
+                              />
+                              <ChevronRight
+                                size={15}
+                                className="text-[var(--erp-border-strong)] group-hover:text-[var(--erp-accent)] group-hover:translate-x-0.5 transition-all"
+                              />
+                            </div>
                           </td>
                         </tr>
                       );
@@ -608,23 +672,31 @@ export default function InventoryClientList({ inStock, sold, accounts = [], init
                   </tbody>
                 </table>
               </div>
-            </>
-          )}
-        </div>
-      </div>
+            )}
+          </>
+        )}
+      </Card>
 
-      {/* SOLD HISTORY SECTION (Rendered at bottom only on ALL filter) */}
+      {/* RECENT SALES SECTION (Only on ALL filter so Sold tab isn't duplicated) */}
       {statusFilter === 'ALL' && (
-        <div className="md:bg-white md:dark:bg-slate-900 md:border md:border-slate-200 md:dark:border-slate-800 md:rounded-xl md:shadow-sm overflow-hidden flex flex-col mt-4 md:mt-0">
-          <div className="px-2 md:px-6 py-3 md:py-5 md:border-b border-slate-100 md:dark:border-slate-800 md:bg-slate-50/50 md:dark:bg-slate-900/50 flex items-center gap-2 mb-2 md:mb-0">
-            <History size={18} className="text-slate-600 dark:text-slate-400" />
-            <h2 className="m-0 text-slate-900 dark:text-slate-100 text-base md:text-lg font-bold">Recent Sales</h2>
+        <Card padding={false} className="overflow-hidden">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--erp-border)] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[var(--erp-success-soft)] border border-[var(--erp-success-border)] text-[var(--erp-success)] flex items-center justify-center shrink-0">
+                <History size={16} />
+              </div>
+              <div>
+                <h2 className="m-0 text-sm sm:text-[15px] font-semibold text-[var(--erp-text-primary)] tracking-[-0.01em]">
+                  Recent Sales
+                </h2>
+                <p className="m-0 text-[11px] text-[var(--erp-text-muted)]">
+                  {sold?.length || 0} vehicles sold in this period
+                </p>
+              </div>
+            </div>
           </div>
-
-          <div className="p-0">
-            <SoldHistoryClientList sold={sold} accounts={accounts} />
-          </div>
-        </div>
+          <SoldHistoryClientList sold={sold} accounts={accounts} embedded={true} />
+        </Card>
       )}
 
       <VehicleDetailsModal

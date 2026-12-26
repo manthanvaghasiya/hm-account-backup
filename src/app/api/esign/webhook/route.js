@@ -255,10 +255,13 @@ export async function POST(request) {
             });
           }
           if (agreement.agreementType === 'PURCHASE') {
+            const pendingBalance = Math.max(0, Number(agreement.vehicle.purchasePendingBalance || 0));
             return buildPurchaseMessage({
               sellerName: agreement.signerName,
               vehicleLabel,
               purchasePrice: agreement.dealAmount,
+              paidAmount: Math.max(0, Number(agreement.dealAmount || 0) - pendingBalance),
+              pendingBalance,
               lang,
             });
           }

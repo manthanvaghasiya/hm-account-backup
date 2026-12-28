@@ -652,6 +652,12 @@ export async function addVehicle(formData) {
         eventType: 'PURCHASE',
         mobile: sellerMobile,
         referenceId: createdVehicleId,
+        templateParams: [
+          sellerName || 'Customer',
+          vehicleLabel,
+          Number(purchasePrice || 0).toLocaleString('en-IN'),
+          Math.max(0, Number(pendingAmount || 0)).toLocaleString('en-IN'),
+        ],
         buildMessage: (lang) =>
           buildPurchaseMessage({
             sellerName,
@@ -1041,6 +1047,12 @@ export async function sellVehicle(formData) {
         eventType: 'SALE',
         mobile: customerMobile,
         referenceId: vehicleId,
+        templateParams: [
+          customerName || 'Customer',
+          vehicleLabel,
+          Number(salePrice || 0).toLocaleString('en-IN'),
+          Math.max(0, Number(pendingReceivable || 0)).toLocaleString('en-IN'),
+        ],
         buildMessage: (lang) =>
           buildSaleMessage({
             customerName,

@@ -161,17 +161,24 @@ export async function POST(request) {
         : {};
 
     const rawStatus = String(
-      payload?.status || payload?.event || payload?.data?.status || 'COMPLETED'
+      payload?.status ||
+        payload?.event ||
+        payload?.webhookType ||
+        payload?.data?.status ||
+        (payload?.error ? 'FAILED' : 'COMPLETED')
     ).toUpperCase();
 
-    if (['FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED'].some((s) => rawStatus.includes(s))) {
+    if (
+      Boolean(payload?.error) ||
+      ['FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'ERROR'].some((s) => rawStatus.includes(s))
+    ) {
       const nextStatus = rawStatus.includes('EXPIRED') ? 'EXPIRED' : 'FAILED';
       const incomingTrail =
         payload?.auditTrail && typeof payload.auditTrail === 'object' && !Array.isArray(payload.auditTrail)
           ? sanitizeAuditObject(payload.auditTrail)
           : { providerStatus: rawStatus, failedAt: new Date().toISOString() };
       const safeReason = redactRawGovIds(
-        payload?.reason || payload?.message || `Provider status: ${rawStatus}`
+        payload?.reason || payload?.errorMessage || payload?.error || payload?.message || `Provider status: ${rawStatus}`
       );
       await prisma.vehicleAgreement.update({
         where: { id: agreement.id },
@@ -271,10 +278,33 @@ export async function POST(request) {
         agreement.vehicle.registration ? ` (${agreement.vehicle.registration})` : ''
       }`;
 
+      const templateParams =
+        agreement.agreementType === 'BOOKING_TOKEN'
+          ? [
+              agreement.signerName || 'Customer',
+              vehicleLabel,
+              Number(agreement.token?.amount || agreement.dealAmount || 0).toLocaleString('en-IN'),
+              Number(agreement.token?.agreedSalePrice || agreement.dealAmount || 0).toLocaleString('en-IN'),
+            ]
+          : agreement.agreementType === 'PURCHASE'
+            ? [
+                agreement.signerName || 'Customer',
+                vehicleLabel,
+                Number(agreement.dealAmount || 0).toLocaleString('en-IN'),
+                Math.max(0, Number(agreement.vehicle.purchasePendingBalance || 0)).toLocaleString('en-IN'),
+              ]
+            : [
+                agreement.signerName || 'Customer',
+                vehicleLabel,
+                Number(agreement.dealAmount || 0).toLocaleString('en-IN'),
+                Math.max(0, Number(agreement.vehicle.salePendingBalance || 0)).toLocaleString('en-IN'),
+              ];
+
       await sendAutoDealNotification({
         eventType: agreement.agreementType,
         mobile: agreement.signerMobile,
         referenceId: agreement.id,
+        templateParams,
         buildMessage: (lang) => {
           if (agreement.agreementType === 'BOOKING_TOKEN') {
             return buildBookingTokenMessage({

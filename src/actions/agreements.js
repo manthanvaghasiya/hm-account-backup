@@ -450,10 +450,32 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
       const vehicleLabel = `${updated.vehicle.make} ${updated.vehicle.model}${
         updated.vehicle.registration ? ` (${updated.vehicle.registration})` : ''
       }`;
+      const offlineTemplateParams =
+        updated.agreementType === 'BOOKING_TOKEN'
+          ? [
+              updated.signerName || 'Customer',
+              vehicleLabel,
+              Number(updated.token?.amount || updated.dealAmount || 0).toLocaleString('en-IN'),
+              Number(updated.token?.agreedSalePrice || updated.dealAmount || 0).toLocaleString('en-IN'),
+            ]
+          : updated.agreementType === 'PURCHASE'
+            ? [
+                updated.signerName || 'Customer',
+                vehicleLabel,
+                Number(updated.dealAmount || 0).toLocaleString('en-IN'),
+                Math.max(0, Number(updated.vehicle.purchasePendingBalance || 0)).toLocaleString('en-IN'),
+              ]
+            : [
+                updated.signerName || 'Customer',
+                vehicleLabel,
+                Number(updated.dealAmount || 0).toLocaleString('en-IN'),
+                Math.max(0, Number(updated.vehicle.salePendingBalance || 0)).toLocaleString('en-IN'),
+              ];
       await sendAutoDealNotification({
         eventType: updated.agreementType,
         mobile: updated.signerMobile,
         referenceId: updated.id,
+        templateParams: offlineTemplateParams,
         buildMessage: (lang) =>
           updated.agreementType === 'BOOKING_TOKEN'
             ? buildBookingTokenMessage({
@@ -720,6 +742,7 @@ export async function resendEsignSessionLink({
           mobile: updated.signerMobile,
           message,
           lang,
+          templateParams: [updated.signerName || 'Customer', vehicleLabel, session.signingUrl],
           referenceId: updated.id,
           forceResend: true,
         })
@@ -801,6 +824,7 @@ export async function sendEsignLinkToCustomer({ agreementId, channel = 'WHATSAPP
       mobile: agreement.signerMobile,
       message,
       lang,
+      templateParams: [agreement.signerName || 'Customer', vehicleLabel, signingUrl],
       referenceId: agreement.id,
       forceResend: true,
     });
@@ -862,12 +886,35 @@ export async function sendDealConfirmationNotification({ agreementId, channel = 
       });
     }
 
+    const confirmParams =
+      agreement.agreementType === 'BOOKING_TOKEN'
+        ? [
+            agreement.signerName || 'Customer',
+            vehicleLabel,
+            Number(agreement.token?.amount || agreement.dealAmount || 0).toLocaleString('en-IN'),
+            Number(agreement.token?.agreedSalePrice || agreement.dealAmount || 0).toLocaleString('en-IN'),
+          ]
+        : agreement.agreementType === 'PURCHASE'
+          ? [
+              agreement.signerName || 'Customer',
+              vehicleLabel,
+              Number(agreement.dealAmount || 0).toLocaleString('en-IN'),
+              Math.max(0, Number(agreement.vehicle.purchasePendingBalance || 0)).toLocaleString('en-IN'),
+            ]
+          : [
+              agreement.signerName || 'Customer',
+              vehicleLabel,
+              Number(agreement.dealAmount || 0).toLocaleString('en-IN'),
+              Math.max(0, Number(agreement.vehicle.salePendingBalance || 0)).toLocaleString('en-IN'),
+            ];
+
     return await sendDealNotification({
       channel,
       eventType: agreement.agreementType,
       mobile: agreement.signerMobile,
       message,
       lang,
+      templateParams: confirmParams,
       referenceId: agreement.id,
       forceResend: true,
     });

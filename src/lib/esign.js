@@ -98,9 +98,8 @@ export async function createEmbeddedEsignSession({
   const webhookUrl = `${baseUrl}/api/esign/webhook`;
 
   if (provider === 'LEEGALITY') {
-    const endpoint = `${
-      process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0'
-    }/sign/request`;
+    const base = String(process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0').replace(/\/+$/, '');
+    const endpoint = `${base}/sign/request`;
 
     const isDualParty =
       resolvedDealerSignMode === 'DUAL_PARTY' &&
@@ -165,9 +164,8 @@ export async function createEmbeddedEsignSession({
   }
 
   if (provider === 'SIGNZY') {
-    const endpoint = `${
-      process.env.SIGNZY_BASE_URL || 'https://api-preproduction.signzy.app'
-    }/api/v3/aadhaar-esign/create`;
+    const base = String(process.env.SIGNZY_BASE_URL || 'https://api-preproduction.signzy.app').replace(/\/+$/, '');
+    const endpoint = `${base}/api/v3/aadhaar-esign/create`;
 
     const payload = {
       pdfBase64: pdfBuffer.toString('base64'),
@@ -392,9 +390,16 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
   };
 
   if (provider === 'LEEGALITY' && process.env.LEEGALITY_AUTH_TOKEN) {
-    const base = process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0';
+    const base = String(process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0').replace(/\/+$/, '');
+    const detailsUrlOverride = String(process.env.LEEGALITY_DETAILS_URL || '').trim().replace(/\/+$/, '');
+    const detailsEndpoint = detailsUrlOverride
+      ? `${detailsUrlOverride}?documentId=${encodeURIComponent(transactionId)}&file=true&auditTrail=true`
+      : base.includes('/v3.3')
+        ? `${base}/document/details?documentId=${encodeURIComponent(transactionId)}&file=true&auditTrail=true`
+        : `${base}/sign/request/status?documentId=${encodeURIComponent(transactionId)}`;
+
     const res = await fetchWithTimeout(
-      `${base}/sign/request/status?documentId=${encodeURIComponent(transactionId)}`,
+      detailsEndpoint,
       {
         method: 'GET',
         headers: { 'X-Auth-Token': process.env.LEEGALITY_AUTH_TOKEN },
@@ -436,7 +441,7 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
   }
 
   if (provider === 'SIGNZY' && process.env.SIGNZY_API_KEY) {
-    const base = process.env.SIGNZY_BASE_URL || 'https://api-preproduction.signzy.app';
+    const base = String(process.env.SIGNZY_BASE_URL || 'https://api-preproduction.signzy.app').replace(/\/+$/, '');
     const res = await fetchWithTimeout(
       `${base}/api/v3/aadhaar-esign/details?transactionId=${encodeURIComponent(transactionId)}`,
       {
@@ -490,14 +495,43 @@ export async function fetchSignedPdfFromProvider({ provider, transactionId }) {
 
 /**
  * Verifies inbound webhook authentication for Leegality or Signzy callbacks.
- * Fails closed when ESIGN_WEBHOOK_SECRET is unset.
+ * Fails closed when neither ESIGN_WEBHOOK_SECRET nor LEEGALITY_PRIVATE_SALT is configured.
  * Supports:
+ * - Leegality native `mac` field: HMAC-SHA1(documentId, LEEGALITY_PRIVATE_SALT)
  * - HMAC-SHA256 body signature via `x-esign-signature`, `x-webhook-signature`, or `x-hub-signature-256`
  * - Static shared secret via `x-webhook-secret`, `x-esign-secret`, or `Authorization: Bearer <secret>`
- * Note: For Leegality, configure Webhook Profile custom header (`x-webhook-secret`) or HMAC in Leegality Dashboard.
  */
 export function verifyEsignWebhookSecret(request, rawBody = '') {
   const configured = process.env.ESIGN_WEBHOOK_SECRET;
+  const leegalitySalt = process.env.LEEGALITY_PRIVATE_SALT;
+  if (!configured && !leegalitySalt) {
+    return false;
+  }
+
+  // 1) Leegality Basic/Standard plan native MAC: HMAC-SHA1(documentId, privateSalt)
+  if (leegalitySalt && rawBody) {
+    try {
+      const parsed = JSON.parse(rawBody);
+      const docId = parsed?.documentId || parsed?.data?.documentId;
+      const incomingMac = parsed?.mac || parsed?.data?.mac;
+      if (docId && incomingMac && typeof incomingMac === 'string') {
+        const expectedMac = crypto
+          .createHmac('sha1', leegalitySalt)
+          .update(String(docId), 'utf8')
+          .digest('hex')
+          .toLowerCase();
+        const actualMac = incomingMac.trim().toLowerCase();
+        const a = Buffer.from(expectedMac, 'utf8');
+        const b = Buffer.from(actualMac, 'utf8');
+        if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+          return true;
+        }
+      }
+    } catch {
+      // Ignore non-JSON body here and fall through to header verification
+    }
+  }
+
   if (!configured) {
     return false;
   }

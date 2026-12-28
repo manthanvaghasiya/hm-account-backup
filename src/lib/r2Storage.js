@@ -17,12 +17,13 @@ export const ALLOWED_UPLOAD_MIME_TYPES = new Set([
   'application/pdf',
 ]);
 
-const endpoint =
+const rawEndpoint =
   process.env.R2_S3_ENDPOINT ||
   process.env.R2_ENDPOINT ||
   (process.env.R2_ACCOUNT_ID
     ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
     : '');
+const endpoint = rawEndpoint.replace(/\/+$/, '');
 
 const accessKeyId =
   process.env.AWS_ACCESS_KEY_ID ||

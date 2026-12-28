@@ -6,8 +6,28 @@ const DRY_RUN_DEDUPE_WINDOW_MS = 60 * 1000;
 export function cleanTenDigitMobile(phone) {
   const digits = (phone || '').toString().replace(/[^\d]/g, '');
   if (digits.length === 10) return digits;
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
   if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
   return null;
+}
+
+export function getWhatsAppGraphVersion() {
+  const raw = String(process.env.WHATSAPP_GRAPH_VERSION || 'v27.0').trim();
+  return /^v\d+\.\d+$/.test(raw) ? raw : 'v27.0';
+}
+
+const WHATSAPP_TEMPLATE_ENV_MAP = {
+  BOOKING_TOKEN: 'WHATSAPP_TEMPLATE_BOOKING_TOKEN',
+  PURCHASE: 'WHATSAPP_TEMPLATE_PURCHASE',
+  SALE: 'WHATSAPP_TEMPLATE_SALE',
+  ESIGN_LINK: 'WHATSAPP_TEMPLATE_ESIGN_LINK',
+};
+
+export function resolveWhatsAppTemplateName(eventType, explicitName = null) {
+  if (explicitName) return String(explicitName).trim();
+  const envKey = WHATSAPP_TEMPLATE_ENV_MAP[String(eventType || '').toUpperCase()];
+  const fromEnv = envKey ? String(process.env[envKey] || '').trim() : '';
+  return fromEnv || null;
 }
 
 export function normalizeNotifyLang(lang) {
@@ -268,8 +288,9 @@ async function dispatchWhatsAppApi({ mobile10, message, templateName, templatePa
       lang: normalizedLang,
     });
 
+    const graphVersion = getWhatsAppGraphVersion();
     const res = await fetchWithTimeout(
-      `https://graph.facebook.com/v20.0/${metaPhoneId}/messages`,
+      `https://graph.facebook.com/${graphVersion}/${metaPhoneId}/messages`,
       {
         method: 'POST',
         headers: {
@@ -369,13 +390,18 @@ export async function sendDealNotification({
       }
     }
 
+    const resolvedTemplateName =
+      normalizedChannel === 'WHATSAPP'
+        ? resolveWhatsAppTemplateName(eventType, templateName)
+        : null;
+
     const result =
       normalizedChannel === 'WHATSAPP'
         ? await dispatchWhatsAppApi({
             mobile10,
             message,
-            templateName,
-            templateParams,
+            templateName: resolvedTemplateName,
+            templateParams: resolvedTemplateName ? templateParams : null,
             lang: normalizedLang,
           })
         : await dispatchSmsApi({ mobile10, message, templateId, templateParams });

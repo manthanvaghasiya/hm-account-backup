@@ -80,9 +80,14 @@ export default function TransactionReceiptModal({
     ? d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
     : new Date().toLocaleDateString('en-GB');
 
-  // Clean phone number for WhatsApp and SMS:
-  // e.g., removes spaces, dashes, +
-  const cleanPhone = (phone || '').replace(/[^\d]/g, '');
+  // Clean phone number for WhatsApp and SMS (handles 10-digit, 0XXXXXXXXXX, +91XXXXXXXXXX without double-91)
+  const rawDigits = (phone || '').replace(/[^\d]/g, '');
+  const cleanPhone =
+    rawDigits.length === 11 && rawDigits.startsWith('0')
+      ? rawDigits.slice(1)
+      : rawDigits.length === 12 && rawDigits.startsWith('91')
+        ? rawDigits.slice(2)
+        : rawDigits;
   const targetPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
   let messageLines;
@@ -296,10 +301,10 @@ export default function TransactionReceiptModal({
         toast.success('SMS receipt dispatched automatically!');
         return;
       }
-      const url = res?.fallbackUrl || `sms:${cleanPhone}?body=${encodeURIComponent(receiptMessage)}`;
+      const url = res?.fallbackUrl || `sms:+${targetPhone}?body=${encodeURIComponent(receiptMessage)}`;
       window.location.href = url;
     } catch {
-      const url = `sms:${cleanPhone}?body=${encodeURIComponent(receiptMessage)}`;
+      const url = `sms:+${targetPhone}?body=${encodeURIComponent(receiptMessage)}`;
       window.location.href = url;
     } finally {
       setIsDispatching(false);

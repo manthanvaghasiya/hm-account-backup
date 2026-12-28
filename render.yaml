@@ -70,18 +70,22 @@ services:
         value: "25"
       - key: ESIGN_WEBHOOK_SECRET
         sync: false
+      - key: LEEGALITY_PRIVATE_SALT
+        sync: false
       - key: LEEGALITY_AUTH_TOKEN
         sync: false
       - key: LEEGALITY_WORKFLOW_ID
         sync: false
       - key: LEEGALITY_BASE_URL
         value: https://app1.leegality.com/api/v3.0
+      - key: LEEGALITY_DETAILS_URL
+        sync: false
       - key: LEEGALITY_COORD_ORIGIN
         value: BOTTOM_LEFT
       - key: SIGNZY_API_KEY
         sync: false
       - key: SIGNZY_BASE_URL
-        value: https://api-preproduction.signzy.app
+        sync: false # Set https://api-preproduction.signzy.app for sandbox or live URL from Signzy
       - key: SIGNZY_COORD_ORIGIN
         value: BOTTOM_LEFT
       - key: AUTO_NOTIFY_CHANNEL
@@ -91,6 +95,16 @@ services:
       - key: WHATSAPP_CLOUD_TOKEN
         sync: false
       - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_GRAPH_VERSION
+        value: v27.0
+      - key: WHATSAPP_TEMPLATE_BOOKING_TOKEN
+        sync: false
+      - key: WHATSAPP_TEMPLATE_PURCHASE
+        sync: false
+      - key: WHATSAPP_TEMPLATE_SALE
+        sync: false
+      - key: WHATSAPP_TEMPLATE_ESIGN_LINK
         sync: false
       - key: WHATSAPP_WEBHOOK_URL
         sync: false

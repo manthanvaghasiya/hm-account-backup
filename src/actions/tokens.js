@@ -209,6 +209,12 @@ export async function addToken(formData) {
         eventType: 'BOOKING_TOKEN',
         mobile: customerMobile,
         referenceId: token.id,
+        templateParams: [
+          customerName || 'Customer',
+          vehicleLabel,
+          Number(totalAmount || 0).toLocaleString('en-IN'),
+          Number(agreedSalePrice || totalAmount || 0).toLocaleString('en-IN'),
+        ],
         buildMessage: (lang) =>
           buildBookingTokenMessage({
             customerName,

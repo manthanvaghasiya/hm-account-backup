@@ -686,4 +686,48 @@ await test('Reliability: backup.sh, restore.sh, r2-manifest.mjs, DR runbook & tr
   assert.ok(pingSrc.includes("check") && pingSrc.includes("SELECT 1") && pingSrc.includes('503'), 'api/ping must expose cached ?check=ready DB probe');
 });
 
+await test('Live API readiness: Meta Graph v27 default, phone normalization & Leegality HMAC-SHA1 mac', async () => {
+  const crypto = await import('node:crypto');
+  const { cleanTenDigitMobile, getWhatsAppGraphVersion, resolveWhatsAppTemplateName } = await imp('src/lib/messaging.js');
+
+  assert.equal(cleanTenDigitMobile('9876543210'), '9876543210');
+  assert.equal(cleanTenDigitMobile('09876543210'), '9876543210');
+  assert.equal(cleanTenDigitMobile('+91 98765-43210'), '9876543210');
+  assert.equal(cleanTenDigitMobile('919876543210'), '9876543210');
+  assert.equal(cleanTenDigitMobile('12345'), null);
+
+  const prevVer = process.env.WHATSAPP_GRAPH_VERSION;
+  const prevTpl = process.env.WHATSAPP_TEMPLATE_SALE;
+  const prevSalt = process.env.LEEGALITY_PRIVATE_SALT;
+  const prevSec = process.env.ESIGN_WEBHOOK_SECRET;
+  try {
+    delete process.env.WHATSAPP_GRAPH_VERSION;
+    assert.equal(getWhatsAppGraphVersion(), 'v27.0');
+    process.env.WHATSAPP_GRAPH_VERSION = 'bad-value';
+    assert.equal(getWhatsAppGraphVersion(), 'v27.0');
+    process.env.WHATSAPP_GRAPH_VERSION = 'v26.0';
+    assert.equal(getWhatsAppGraphVersion(), 'v26.0');
+
+    delete process.env.WHATSAPP_TEMPLATE_SALE;
+    assert.equal(resolveWhatsAppTemplateName('SALE'), null);
+    process.env.WHATSAPP_TEMPLATE_SALE = 'sale_confirmation';
+    assert.equal(resolveWhatsAppTemplateName('SALE'), 'sale_confirmation');
+
+    // Leegality Basic plan native mac = HMAC-SHA1(documentId, privateSalt)
+    delete process.env.ESIGN_WEBHOOK_SECRET;
+    process.env.LEEGALITY_PRIVATE_SALT = 'qa-leegality-salt-value';
+    const docId = 'doc-abc-123';
+    const validMac = crypto.createHmac('sha1', process.env.LEEGALITY_PRIVATE_SALT).update(docId, 'utf8').digest('hex');
+    const noHdrReq = { headers: { get: () => null } };
+    assert.equal(verifyEsignWebhookSecret(noHdrReq, JSON.stringify({ documentId: docId, mac: validMac })), true);
+    assert.equal(verifyEsignWebhookSecret(noHdrReq, JSON.stringify({ documentId: docId, mac: 'deadbeef' })), false);
+    assert.equal(verifyEsignWebhookSecret(noHdrReq, JSON.stringify({ documentId: docId })), false);
+  } finally {
+    if (prevVer === undefined) delete process.env.WHATSAPP_GRAPH_VERSION; else process.env.WHATSAPP_GRAPH_VERSION = prevVer;
+    if (prevTpl === undefined) delete process.env.WHATSAPP_TEMPLATE_SALE; else process.env.WHATSAPP_TEMPLATE_SALE = prevTpl;
+    if (prevSalt === undefined) delete process.env.LEEGALITY_PRIVATE_SALT; else process.env.LEEGALITY_PRIVATE_SALT = prevSalt;
+    if (prevSec === undefined) delete process.env.ESIGN_WEBHOOK_SECRET; else process.env.ESIGN_WEBHOOK_SECRET = prevSec;
+  }
+});
+
 console.log(`\nALL ${passed.length} QA PASS 1 CHECKS PASSED.`);

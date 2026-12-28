@@ -30,9 +30,9 @@ export default async function LoginPage() {
   const session = await getSession();
 
   return (
-    <div className="fixed inset-0 z-10 w-full overflow-y-auto lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12 bg-[var(--erp-canvas)] selection:bg-[#6d4fc4] selection:text-white">
+    <div className="fixed inset-0 z-40 h-[100dvh] w-full overflow-y-auto lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] bg-[var(--erp-canvas)] selection:bg-[#6d4fc4] selection:text-white">
       {/* LEFT: Bespoke Obsidian Automotive-Finance Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-6 xl:col-span-7 h-full relative flex-col justify-between p-7 xl:p-9 bg-[#0b0f17] text-white overflow-hidden border-r border-white/[0.08]">
+      <aside className="hidden lg:flex lg:col-span-6 xl:col-span-7 h-full min-h-0 relative flex-col justify-between p-7 xl:p-9 bg-[#0b0f17] text-white overflow-hidden border-r border-white/[0.08]">
         {/* Architectural hairline grid + subtle logo-matched violet radial wash */}
         <div
           className="absolute inset-0 opacity-[0.045] pointer-events-none"
@@ -102,7 +102,7 @@ export default async function LoginPage() {
       </aside>
 
       {/* RIGHT: Clean Elevated Sign-In Panel */}
-      <main className="lg:col-span-6 xl:col-span-5 lg:h-full min-h-0 flex flex-col items-center p-5 sm:p-8 lg:p-6 xl:p-10 pb-[max(env(safe-area-inset-bottom,16px),24px)] lg:pb-6 overflow-y-auto">
+      <main className="lg:col-span-6 xl:col-span-5 lg:h-full min-h-0 flex flex-col items-center p-5 sm:p-8 lg:p-6 xl:p-10 pb-[max(env(safe-area-inset-bottom,16px),24px)] lg:pb-6 lg:overflow-y-auto">
         <div className="w-full max-w-[420px] my-auto">
           {/* Mobile Brand Header */}
           <div className="lg:hidden mb-6 rounded-2xl bg-[#0b0f17] p-5 border border-white/[0.08] flex flex-col items-center text-center shadow-sm">

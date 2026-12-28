@@ -20,8 +20,11 @@ import { formatFileSize } from '@/lib/imageCompress';
 import { uploadDocumentToCloud } from '@/lib/uploadClient';
 
 const DEFAULT_DOC_TYPES = [
+  'RC Front',
+  'RC Back',
   'RC Book',
-  'Aadhar Card',
+  'Aadhaar Front',
+  'Aadhaar Back',
   'PAN Card',
   'Insurance',
   'NOC',

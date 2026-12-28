@@ -730,4 +730,40 @@ await test('Live API readiness: Meta Graph v27 default, phone normalization & Le
   }
 });
 
+await test('Hybrid merge: RC OCR parser, doc PDF sequencer, Drive folder matcher & zero MEGA', async () => {
+  const { parseRcText } = await imp('src/lib/rcParser.js');
+  const parsed = parseRcText('Regn No Date of Regn.\nGJOIRY1484 10-07-2017\nFuel\nPETROL\nColour\nWHITE');
+  assert.equal(parsed.registration, 'GJ01RY1484', 'RC OCR must correct O/I confusion on Gujarat plate');
+
+  const { dedupeAndOrderDocEntries } = await imp('src/lib/carDocPdf.js');
+  const sampleA = 'data:image/jpeg;base64,/9j/4AAQ';
+  const sampleB = 'data:image/jpeg;base64,/9j/4BBQ';
+  const ordered = dedupeAndOrderDocEntries([
+    ['Other Document', sampleB],
+    ['Aadhaar Card', sampleA],
+    ['Aadhaar Card Front', sampleA],
+    ['RC Front', sampleB],
+  ]);
+  assert.deepEqual(
+    ordered.map(([l]) => l),
+    ['RC Front', 'Aadhaar Card Front'],
+    'PDF sequence must put RC first, upgrade legacy Aadhaar, and dedupe identical photos'
+  );
+
+  const { folderMatchesRegistration, pickExistingCarFolder, carFolderName } = await imp('src/lib/driveCarFolder.js');
+  assert.equal(folderMatchesRegistration('INNOVA CRYSTA GJ-27-DM-5500', 'GJ27DM5500'), true);
+  assert.equal(folderMatchesRegistration('OTHER CAR GJ-05-AA-1111', 'GJ27DM5500'), false);
+  assert.equal(
+    pickExistingCarFolder(['CRYSTA GJ27DM5500', 'INNOVA CRYSTA GJ-27-DM-5500'], 'GJ27DM5500', 'INNOVA CRYSTA GJ-27-DM-5500'),
+    'INNOVA CRYSTA GJ-27-DM-5500'
+  );
+  assert.equal(carFolderName('Innova Crysta', 'gj05te0001'), 'INNOVA CRYSTA GJ-05-TE-0001');
+
+  const driveSrc = fs.readFileSync(path.join(ROOT, 'src/lib/driveCarFolder.js'), 'utf8');
+  assert.ok(!driveSrc.includes('mega.js'), 'driveCarFolder.js must have zero MEGA dependency');
+
+  const schema = fs.readFileSync(path.join(ROOT, 'prisma/schema.prisma'), 'utf8');
+  assert.ok(schema.includes('model DailyClosing') && schema.includes('model AuditLog'), 'Schema must declare DailyClosing & AuditLog');
+});
+
 console.log(`\nALL ${passed.length} QA PASS 1 CHECKS PASSED.`);

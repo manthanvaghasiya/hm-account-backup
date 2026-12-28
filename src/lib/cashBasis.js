@@ -12,6 +12,8 @@ const NON_OPERATING_INCOME_PREFIXES = [
   'Auto-Entry: Partnership Investment',
   'Auto-Entry: Paid Pending Investment Share',
   'Auto-Entry: Profit Share',
+  'Auto-Entry: Settled Profit Share',
+  'Auto-Entry: Loss Share',
   'Auto-Entry: Profit Earned', // Handled globally via firmCarProfit
   'Auto-Entry: Pending Receivable',
   'Auto-Entry: Advance Received',

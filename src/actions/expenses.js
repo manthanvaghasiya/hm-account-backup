@@ -8,6 +8,7 @@ import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { getSession } from '@/lib/session';
 import { parseRequestedMode } from '@/lib/paymentParser';
 import { toDecimal, math } from '@/lib/math';
+import { assertDayNotLocked } from '@/lib/dailyClosing';
 
 function processExpense(exp) {
   const processed = {
@@ -277,6 +278,7 @@ export async function addExpense(formData) {
       return { success: false, error: 'Amount must be a valid positive number.' };
     }
     const date = new Date(formData.get('date') || Date.now());
+    await assertDayNotLocked(formData.get('date') || date);
     
     const vehicleId = formData.get('vehicleId'); // Optional, only if CAR_EXPENSE
     const customerName = formData.get('customerName') || null;
@@ -659,6 +661,7 @@ export async function addTransfer(formData) {
 
     const amount = math.round(toDecimal(formData.get('amount')));
     const date = new Date(formData.get('date') || Date.now());
+    await assertDayNotLocked(formData.get('date') || date);
     const description = formData.get('description');
     
     const fromAccountId = formData.get('fromAccountId');

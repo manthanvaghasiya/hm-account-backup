@@ -1,0 +1,325 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  Wrench,
+  Lock,
+  Unlock,
+  SearchCheck,
+  MessageSquare,
+  Cloud,
+  ShieldCheck,
+  AlertTriangle,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import {
+  lockDailyClosing,
+  unlockDailyClosing,
+  checkDuplicateExpense,
+  sendDuePaymentReminder,
+} from '@/actions/tools';
+import { PageHeader, Card, KpiCard, StatusBadge, Button, EmptyState } from '@/components/ui';
+
+export default function ToolsClient({ initialData, loadError }) {
+  const [data, setData] = useState(initialData);
+  const [lockDate, setLockDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [lockBusy, setLockBusy] = useState(false);
+
+  const [dupForm, setDupForm] = useState({
+    amount: '',
+    date: new Date().toISOString().slice(0, 10),
+    description: '',
+  });
+  const [dupBusy, setDupBusy] = useState(false);
+  const [dupResults, setDupResults] = useState(null);
+  const [sendingId, setSendingId] = useState(null);
+
+  if (loadError && !data) {
+    return (
+      <div className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
+        <EmptyState icon={AlertTriangle} title="Unable to load Admin Tools" description={loadError} />
+      </div>
+    );
+  }
+
+  const handleLock = async () => {
+    setLockBusy(true);
+    try {
+      const res = await lockDailyClosing(lockDate);
+      if (res?.success) {
+        toast.success(`Daily closing locked through ${res.day}`);
+        setData((prev) => ({
+          ...prev,
+          lockedUntil: !prev?.lockedUntil || res.day > prev.lockedUntil ? res.day : prev.lockedUntil,
+          closings: [
+            { id: res.day, closeDate: res.day, lockedBy: 'You', lockedAt: new Date().toISOString(), balances: res.balances || {} },
+            ...(prev?.closings || []).filter((c) => c.closeDate !== res.day),
+          ],
+        }));
+      } else {
+        toast.error(res?.error || 'Could not lock day');
+      }
+    } finally {
+      setLockBusy(false);
+    }
+  };
+
+  const handleUnlock = async () => {
+    setLockBusy(true);
+    try {
+      const res = await unlockDailyClosing(lockDate);
+      if (res?.success) {
+        toast.success(`Unlocked ${lockDate}`);
+        setData((prev) => {
+          const nextClosings = (prev?.closings || []).filter((c) => c.closeDate !== lockDate);
+          return {
+            ...prev,
+            closings: nextClosings,
+            lockedUntil: nextClosings[0]?.closeDate || null,
+          };
+        });
+      } else {
+        toast.error(res?.error || 'Could not unlock day');
+      }
+    } finally {
+      setLockBusy(false);
+    }
+  };
+
+  const handleCheckDuplicate = async (e) => {
+    e.preventDefault();
+    setDupBusy(true);
+    try {
+      const res = await checkDuplicateExpense(dupForm);
+      if (res?.success) {
+        setDupResults(res.duplicates || []);
+      } else {
+        toast.error(res?.error || 'Duplicate check failed');
+      }
+    } finally {
+      setDupBusy(false);
+    }
+  };
+
+  const handleSendReminder = async (car) => {
+    setSendingId(car.id);
+    try {
+      const res = await sendDuePaymentReminder(car.id);
+      if (res?.success) {
+        if (res.isMock && res.fallbackUrl) {
+          window.open(res.fallbackUrl, '_blank', 'noopener,noreferrer');
+          toast.success('Test Mode — opened manual WhatsApp reminder');
+        } else {
+          toast.success('Due payment reminder sent!');
+        }
+      } else if (res?.fallbackUrl) {
+        window.open(res.fallbackUrl, '_blank', 'noopener,noreferrer');
+        toast.error(res?.error || 'Opened manual WhatsApp fallback');
+      } else {
+        toast.error(res?.error || 'Could not send reminder');
+      }
+    } finally {
+      setSendingId(null);
+    }
+  };
+
+  const pendingList = data?.pendingReceivables || [];
+  const auditLogs = data?.auditLogs || [];
+
+  return (
+    <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-5 sm:gap-6 pb-24 lg:pb-10">
+      <PageHeader
+        title="Admin Tools"
+        subtitle="Daily closing locks, duplicate entry checks, due payment reminders, Google Drive mirror status, and audit trail."
+        icon={Wrench}
+      />
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <KpiCard
+          label="Closing Locked Until"
+          value={data?.lockedUntil || 'Open'}
+          sublabel="Blocks back-dated entries"
+          icon={Lock}
+          tone={data?.lockedUntil ? 'accent' : 'neutral'}
+        />
+        <KpiCard
+          label="Pending Dues"
+          value={String(pendingList.length)}
+          sublabel="Sold cars with balance due"
+          icon={MessageSquare}
+          tone={pendingList.length > 0 ? 'warning' : 'success'}
+        />
+        <KpiCard
+          label="Google Drive Mirror"
+          value={data?.driveConfigured ? 'Connected' : 'Optional'}
+          sublabel="Alongside Cloudflare R2"
+          icon={Cloud}
+          tone={data?.driveConfigured ? 'success' : 'neutral'}
+        />
+        <KpiCard
+          label="Audit Events"
+          value={String(auditLogs.length)}
+          sublabel="Recent tracked admin actions"
+          icon={ShieldCheck}
+          tone="info"
+        />
+      </div>
+
+      {/* Daily Closing Lock */}
+      <Card
+        title="Daily Closing Balance Lock"
+        subtitle="Lock a completed day so staff cannot accidentally edit or back-date older entries."
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="date"
+            aria-label="Closing lock date"
+            value={lockDate}
+            onChange={(e) => setLockDate(e.target.value)}
+            className="h-10 px-3 rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] text-sm font-semibold text-[var(--erp-text-primary)] num"
+          />
+          <Button icon={Lock} loading={lockBusy} onClick={handleLock}>
+            Lock Day
+          </Button>
+          <Button variant="secondary" icon={Unlock} loading={lockBusy} onClick={handleUnlock}>
+            Unlock Day
+          </Button>
+        </div>
+
+        {(data?.closings || []).length > 0 && (
+          <div className="mt-4 divide-y divide-[var(--erp-border)] rounded-xl border border-[var(--erp-border)] overflow-hidden">
+            {data.closings.slice(0, 5).map((c) => (
+              <div key={c.closeDate} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="num font-semibold text-[var(--erp-text-primary)]">{c.closeDate}</span>
+                <span className="text-[var(--erp-text-muted)]">Locked by {c.lockedBy}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {/* Duplicate Entry Checker */}
+      <Card
+        title="Duplicate Entry Checker"
+        subtitle="Check if an expense was already entered on the same date before recording it again."
+      >
+        <form onSubmit={handleCheckDuplicate} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          <input
+            type="number"
+            step="0.01"
+            placeholder="Amount (₹)"
+            value={dupForm.amount}
+            onChange={(e) => setDupForm((p) => ({ ...p, amount: e.target.value }))}
+            className="h-10 px-3 rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] text-sm font-medium text-[var(--erp-text-primary)] num"
+          />
+          <input
+            type="date"
+            value={dupForm.date}
+            onChange={(e) => setDupForm((p) => ({ ...p, date: e.target.value }))}
+            className="h-10 px-3 rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] text-sm font-medium text-[var(--erp-text-primary)] num"
+          />
+          <input
+            type="text"
+            placeholder="Description keyword"
+            value={dupForm.description}
+            onChange={(e) => setDupForm((p) => ({ ...p, description: e.target.value }))}
+            className="h-10 px-3 rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] text-sm font-medium text-[var(--erp-text-primary)]"
+          />
+          <Button type="submit" icon={SearchCheck} loading={dupBusy}>
+            Check Duplicates
+          </Button>
+        </form>
+
+        {dupResults && (
+          <div className="mt-3 text-xs">
+            {dupResults.length === 0 ? (
+              <p className="text-[var(--erp-success)] font-semibold m-0">No matching duplicate expenses found.</p>
+            ) : (
+              <div className="rounded-xl border border-[var(--erp-warning-border)] bg-[var(--erp-warning-soft)] p-3 space-y-1.5">
+                <div className="font-semibold text-[var(--erp-warning)]">
+                  Found {dupResults.length} matching entry(s):
+                </div>
+                {dupResults.map((d) => (
+                  <div key={d.id} className="num text-[var(--erp-text-primary)]">
+                    {d.date} · ₹{d.amount.toLocaleString('en-IN')} · {d.description} ({d.status})
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+
+      {/* Due Payment Reminders */}
+      <Card
+        title="Pending Payment WhatsApp Reminders"
+        subtitle="Send a polite WhatsApp reminder for sold vehicles with remaining customer/loan balance."
+      >
+        {pendingList.length === 0 ? (
+          <EmptyState compact icon={MessageSquare} title="All caught up" description="No sold vehicles have pending sale balance right now." />
+        ) : (
+          <div className="divide-y divide-[var(--erp-border)]">
+            {pendingList.map((car) => (
+              <div key={car.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm text-[var(--erp-text-primary)] truncate">
+                    {car.make} {car.model} · <span className="num">{car.registration || 'UNREG'}</span>
+                  </div>
+                  <div className="text-xs text-[var(--erp-text-muted)] num">
+                    {car.customerName || 'Customer'} · {car.customerMobile || 'No mobile'} · Due{' '}
+                    <strong className="text-[var(--erp-warning)]">
+                      ₹{car.salePendingBalance.toLocaleString('en-IN')}
+                    </strong>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  icon={MessageSquare}
+                  loading={sendingId === car.id}
+                  disabled={!car.customerMobile}
+                  onClick={() => handleSendReminder(car)}
+                >
+                  Remind on WhatsApp
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {/* Audit Log Preview */}
+      <Card title="Recent Admin Audit Log" subtitle="Tracked locks, reminders, and Drive mirror actions.">
+        {auditLogs.length === 0 ? (
+          <EmptyState compact icon={ShieldCheck} title="No audit events yet" description="Actions recorded after the schema update will appear here." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--erp-border)] text-[var(--erp-text-muted)]">
+                  <th className="py-2 pr-3 font-semibold">Time</th>
+                  <th className="py-2 pr-3 font-semibold">Actor</th>
+                  <th className="py-2 pr-3 font-semibold">Action</th>
+                  <th className="py-2 font-semibold">Detail</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--erp-border)]">
+                {auditLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="py-2 pr-3 num whitespace-nowrap text-[var(--erp-text-muted)]">
+                      {new Date(log.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                    </td>
+                    <td className="py-2 pr-3 font-medium text-[var(--erp-text-primary)]">{log.actor || 'system'}</td>
+                    <td className="py-2 pr-3">
+                      <StatusBadge size="xs" status={log.action} label={log.action} />
+                    </td>
+                    <td className="py-2 text-[var(--erp-text-secondary)]">{log.detail || log.entityId || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}

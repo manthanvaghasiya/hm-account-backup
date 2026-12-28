@@ -22,6 +22,7 @@ import {
   Download,
   Activity,
   FileCheck2,
+  Wrench,
   X,
 } from 'lucide-react';
 
@@ -74,6 +75,7 @@ const NAV_GROUPS = [
       { name: 'Users & Staff', shortName: 'Users', path: '/users', Icon: ShieldCheck, role: 'ADMIN' },
       { name: 'Export & Reports', title: 'Export & Inspect Data', shortName: 'Export', path: '/export', Icon: Download, role: 'ADMIN' },
       { name: 'System Health', title: 'System & Cloud Health', shortName: 'Health', path: '/health', Icon: Activity, role: 'ADMIN' },
+      { name: 'Admin Tools', title: 'Admin Tools & Closing Lock', shortName: 'Tools', path: '/tools', Icon: Wrench, role: 'ADMIN' },
     ],
   },
 ];
@@ -253,8 +255,8 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
         { name: 'Ledger', shortName: 'Ledger', path: '/staff-ledger', Icon: BookOpen },
       ];
     }
-    // Max 5 bottom-nav slots: Home, Inventory, Expenses, Agreements, More
-    const adminPrimaryOrder = ['/profit', '/inventory', '/expenses', '/agreements'];
+    // Max 5 bottom-nav slots: Ledger, Inventory, Expenses, Capital, More
+    const adminPrimaryOrder = ['/history', '/inventory', '/expenses', '/accounts'];
     return adminPrimaryOrder
       .map((path) => flatAllowedItems.find((item) => item.path === path))
       .filter(Boolean);

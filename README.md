@@ -4,6 +4,7 @@ Production Next.js 16 (App Router) + PostgreSQL 18 (Prisma 7) + Cloudflare R2 de
 
 ## Documentation & Handover Pack
 
+- [Complete A-to-Z Update Summary](docs/COMPLETE_UPDATE_SUMMARY.md) — Single master summary of every feature, fix, test, and pending go-live step
 - [Architecture Guide](docs/ARCHITECTURE.md) — Stack, folder map, Mermaid ER diagram, R2 key layout, PDF/e-Sign plug-in guide
 - [Deployment & Maintenance](docs/DEPLOYMENT_AND_MAINTENANCE.md) — Render env vars, CI/CD, Prisma v7 safe migration workflow, key rotation, rollback
 - [Disaster Recovery Runbook](docs/DISASTER_RECOVERY.md) — RTO/RPO, nightly backup guarantees, `restore.sh` drill, R2 gap closure, zero-cost alerting

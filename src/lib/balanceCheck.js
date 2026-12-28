@@ -50,17 +50,20 @@ export async function checkSufficientBalance(tx, accountId, requiredAmount, excl
     if (agg.type === 'DEBIT') totalDebit = totalDebit.plus(toDecimal(agg._sum.amount || 0));
   });
 
-  // Verify whether the opening balance was already recorded as a CAPITAL_INJECTION transaction
-  const capitalTxCount = await tx.transaction.count({
+  // Opening balance counts exactly once. Only the exact 'Opening Balance'
+  // transaction created with the account represents account.openingBalance;
+  // a later capital injection is separate capital (already in aggregates).
+  const openingTxCount = await tx.transaction.count({
     where: {
       accountId: accountId,
-      category: 'CAPITAL_INJECTION'
+      category: 'CAPITAL_INJECTION',
+      description: 'Opening Balance',
+      ...(excludeTransactionId ? { id: { not: excludeTransactionId } } : {})
     }
   });
 
-  // If openingBalance is not represented by a CAPITAL_INJECTION transaction, include it directly
   let opening = toDecimal(0);
-  if (capitalTxCount === 0 && account.openingBalance) {
+  if (openingTxCount === 0 && account.openingBalance) {
     opening = toDecimal(account.openingBalance);
   }
 

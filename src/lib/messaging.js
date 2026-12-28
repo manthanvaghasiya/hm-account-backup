@@ -21,7 +21,117 @@ const WHATSAPP_TEMPLATE_ENV_MAP = {
   PURCHASE: 'WHATSAPP_TEMPLATE_PURCHASE',
   SALE: 'WHATSAPP_TEMPLATE_SALE',
   ESIGN_LINK: 'WHATSAPP_TEMPLATE_ESIGN_LINK',
+  DUE_REMINDER: 'WHATSAPP_TEMPLATE_DUE_REMINDER',
 };
+
+/**
+ * Uploads a PDF buffer to Meta WhatsApp Cloud Media API (v27.0 default)
+ * and sends an approved Utility template message with the signed PDF as DOCUMENT header.
+ * Zero hardcoded account IDs or phone numbers — reads strictly from env.
+ */
+export async function sendMetaWhatsAppDocumentTemplate({
+  mobile,
+  pdfBuffer,
+  fileName = 'Hariram-Agreement.pdf',
+  templateName,
+  bodyParams = [],
+  lang = 'EN',
+}) {
+  const mobile10 = cleanTenDigitMobile(mobile);
+  const metaToken = process.env.WHATSAPP_CLOUD_TOKEN;
+  const metaPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (!mobile10) return { success: false, error: 'Valid 10-digit mobile number is required.' };
+  if (!metaToken || !metaPhoneId) {
+    return { success: false, isDryRun: true, error: 'WhatsApp Cloud credentials not configured.' };
+  }
+  if (!pdfBuffer || pdfBuffer.length === 0) {
+    return { success: false, error: 'PDF buffer is empty.' };
+  }
+  if (!templateName) {
+    return { success: false, error: 'Approved WhatsApp document template name is required.' };
+  }
+
+  const graphVersion = getWhatsAppGraphVersion();
+  const languageCode = normalizeNotifyLang(lang) === 'GU' ? 'gu' : 'en';
+
+  // Step 1: Upload PDF via Meta Media API
+  const form = new FormData();
+  form.append('messaging_product', 'whatsapp');
+  form.append('type', 'application/pdf');
+  form.append('file', new Blob([pdfBuffer], { type: 'application/pdf' }), fileName);
+
+  const upRes = await fetchWithTimeout(
+    `https://graph.facebook.com/${graphVersion}/${metaPhoneId}/media`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${metaToken}` },
+      body: form,
+    },
+    20_000
+  );
+  const upData = await upRes.json().catch(() => ({}));
+  if (!upRes.ok || !upData?.id) {
+    return {
+      success: false,
+      error: upData?.error?.message || `Meta media upload failed (${upRes.status})`,
+    };
+  }
+
+  // Step 2: Send template with DOCUMENT header + body params
+  const components = [
+    {
+      type: 'header',
+      parameters: [
+        {
+          type: 'document',
+          document: { id: upData.id, filename: fileName },
+        },
+      ],
+    },
+  ];
+  if (Array.isArray(bodyParams) && bodyParams.length > 0) {
+    components.push({
+      type: 'body',
+      parameters: bodyParams.map((text) => ({ type: 'text', text: String(text) })),
+    });
+  }
+
+  const msgRes = await fetchWithTimeout(
+    `https://graph.facebook.com/${graphVersion}/${metaPhoneId}/messages`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${metaToken}`,
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: `91${mobile10}`,
+        type: 'template',
+        template: {
+          name: templateName,
+          language: { code: languageCode },
+          components,
+        },
+      }),
+    },
+    15_000
+  );
+  const msgData = await msgRes.json().catch(() => ({}));
+  if (!msgRes.ok) {
+    return {
+      success: false,
+      error: msgData?.error?.message || `Meta document template send failed (${msgRes.status})`,
+    };
+  }
+
+  return {
+    success: true,
+    provider: 'META_CLOUD',
+    mediaId: upData.id,
+    providerMsgId: msgData?.messages?.[0]?.id || null,
+  };
+}
 
 export function resolveWhatsAppTemplateName(eventType, explicitName = null) {
   if (explicitName) return String(explicitName).trim();

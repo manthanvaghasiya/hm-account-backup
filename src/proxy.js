@@ -18,6 +18,7 @@ const ADMIN_ROUTES = [
   '/users',
   '/export',
   '/health',
+  '/tools',
 ];
 
 export async function proxy(request) {

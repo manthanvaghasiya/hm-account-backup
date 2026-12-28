@@ -81,18 +81,74 @@ export function getDealerSignMode(overrideMode = null) {
   return 'AUTO_STAMP';
 }
 
+function deepFindValue(obj, keys, depth = 0) {
+  if (!obj || typeof obj !== 'object' || depth > 5) return null;
+  for (const key of keys) {
+    if (obj[key] !== undefined && obj[key] !== null && obj[key] !== '') {
+      return obj[key];
+    }
+  }
+  for (const val of Object.values(obj)) {
+    if (val && typeof val === 'object') {
+      const found = deepFindValue(val, keys, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function safeHttpsUrl(raw) {
+  try {
+    const u = new URL(String(raw || ''));
+    return u.protocol === 'https:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function recoverLeegalitySignUrl(base, authToken, documentId) {
+  if (!authToken || !documentId) return null;
+  try {
+    const root = base.replace(/\/api\/v\d+\.\d+$/i, '');
+    const url = `${root}/api/v3.3/document/details?documentId=${encodeURIComponent(documentId)}&invitations=true`;
+    const res = await fetchWithTimeout(
+      url,
+      { method: 'GET', headers: { 'X-Auth-Token': authToken } },
+      12_000
+    );
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    const d = data?.data || data || {};
+    const inv = d.invitations || d.invitees || [];
+    for (const item of Array.isArray(inv) ? inv : [inv]) {
+      const candidate = safeHttpsUrl(item?.request || item?.signUrl || item?.signingUrl || item?.url);
+      if (candidate) return candidate;
+    }
+  } catch {
+    // Recovery is best-effort
+  }
+  return null;
+}
+
 /**
- * Creates a No-Email In-App Embedded Aadhaar e-Sign session.
- * Returns { provider, transactionId, signingUrl, dealerSignMode }.
+ * Creates a No-Email In-App Embedded Aadhaar e-Sign session (or optional Virtual Email-OTP fallback).
+ * Returns { provider, transactionId, signingUrl, dealerSignMode, signMethod }.
  */
 export async function createEmbeddedEsignSession({
   agreement,
   pdfBuffer,
   baseUrl,
   dealerSignMode = null,
+  signMethod = 'aadhaar',
+  signerEmail = '',
 }) {
   const provider = getConfiguredEsignProvider();
   const resolvedDealerSignMode = getDealerSignMode(dealerSignMode);
+  const isVirtual = signMethod === 'virtual';
+  const cleanEmail = String(signerEmail || '').trim().toLowerCase();
+  if (isVirtual && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Virtual e-Sign (Email OTP) requires a valid customer email address.');
+  }
   const coords = getSignatureCoordinates(agreement.agreementType);
   const cleanMobile = (agreement.signerMobile || '').replace(/[^\d]/g, '').slice(-10);
   const webhookUrl = `${baseUrl}/api/esign/webhook`;
@@ -100,8 +156,13 @@ export async function createEmbeddedEsignSession({
   if (provider === 'LEEGALITY') {
     const base = String(process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0').replace(/\/+$/, '');
     const endpoint = `${base}/sign/request`;
+    const activeProfileId =
+      isVirtual && process.env.LEEGALITY_VIRTUAL_PROFILE_ID
+        ? process.env.LEEGALITY_VIRTUAL_PROFILE_ID.trim()
+        : process.env.LEEGALITY_WORKFLOW_ID;
 
     const isDualParty =
+      !isVirtual &&
       resolvedDealerSignMode === 'DUAL_PARTY' &&
       Boolean(process.env.DEALER_SIGNER_MOBILE);
     const dealerMobileClean = (process.env.DEALER_SIGNER_MOBILE || '')
@@ -112,7 +173,8 @@ export async function createEmbeddedEsignSession({
       {
         name: agreement.signerName,
         phone: cleanMobile,
-        notify: false, // Suppress email/SMS — 100% no-email embedded in-app signing
+        ...(isVirtual && cleanEmail ? { email: cleanEmail } : {}),
+        notify: false, // Suppress email/SMS — 100% embedded in-app signing
         appearances: [getProviderCoordinates(coords.party, 'LEEGALITY')],
       },
     ];
@@ -126,7 +188,7 @@ export async function createEmbeddedEsignSession({
     }
 
     const payload = {
-      profileId: process.env.LEEGALITY_WORKFLOW_ID,
+      profileId: activeProfileId,
       file: {
         name: `${agreement.agreementType}-${agreement.id}.pdf`,
         file: pdfBuffer.toString('base64'),
@@ -143,11 +205,23 @@ export async function createEmbeddedEsignSession({
         'X-Auth-Token': process.env.LEEGALITY_AUTH_TOKEN,
       },
       body: JSON.stringify(payload),
-    }, 15_000);
+    }, 20_000);
 
     const data = await res.json().catch(() => ({}));
-    const invitee = data?.data?.invitees?.[0];
-    if (!res.ok || !invitee?.signUrl) {
+    const d = data?.data || {};
+    const documentId =
+      d.documentId || d.documentID || data?.documentId || deepFindValue(data, ['documentId', 'documentID']);
+    const firstInvitee = Array.isArray(d.invitees) ? d.invitees[0] : d.invitee;
+    let signingUrl =
+      safeHttpsUrl(firstInvitee?.signUrl || firstInvitee?.signingUrl || firstInvitee?.url) ||
+      safeHttpsUrl(deepFindValue(data, ['signUrl', 'signingUrl']));
+
+    // Proven live Leegality fix: recover signUrl via v3.3 details if v3.0 returned documentId only
+    if (res.ok && documentId && !signingUrl) {
+      signingUrl = await recoverLeegalitySignUrl(base, process.env.LEEGALITY_AUTH_TOKEN, documentId);
+    }
+
+    if (!res.ok || !signingUrl) {
       throw new Error(
         data?.messages?.[0]?.message ||
           data?.message ||
@@ -157,9 +231,10 @@ export async function createEmbeddedEsignSession({
 
     return {
       provider: 'LEEGALITY',
-      transactionId: data.data.documentId || `lg-${agreement.id}`,
-      signingUrl: invitee.signUrl,
+      transactionId: documentId || `lg-${agreement.id}`,
+      signingUrl,
       dealerSignMode: resolvedDealerSignMode,
+      signMethod: isVirtual ? 'virtual' : 'aadhaar',
     };
   }
 

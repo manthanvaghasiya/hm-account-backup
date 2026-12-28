@@ -19,6 +19,7 @@ const PAGE_META = [
   { prefix: '/users', section: 'System', title: 'Users & Staff' },
   { prefix: '/export', section: 'System', title: 'Export & Reports' },
   { prefix: '/health', section: 'System', title: 'System Health' },
+  { prefix: '/tools', section: 'System', title: 'Admin Tools' },
   { prefix: '/', section: 'Overview', title: 'Dashboard' },
 ];
 

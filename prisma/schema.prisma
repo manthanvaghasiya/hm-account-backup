@@ -328,3 +328,25 @@ model MessageLog {
   @@index([status, createdAt])
   @@index([createdAt])
 }
+
+model DailyClosing {
+  id        String   @id @default(uuid())
+  closeDate DateTime @unique @db.Date
+  balances  Json     @default("{}")
+  lockedBy  String?
+  lockedAt  DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actor     String?
+  action    String
+  entity    String?
+  entityId  String?
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

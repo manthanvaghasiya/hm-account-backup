@@ -172,11 +172,16 @@ async function downloadById(token, fileId, expectedSize) {
 const mimeFor = (fileName) => (/\.pdf$/i.test(fileName) ? 'application/pdf'
   : /\.jpe?g$/i.test(fileName) ? 'image/jpeg' : 'application/octet-stream');
 
+const MAX_DRIVE_UPLOAD_BYTES = 15 * 1024 * 1024; // Protect 30 GB Google Drive quota
+
 export async function driveUploadVerified({ folderParts, fileName, buffer, replaceExisting = false }) {
   assertSafeParts(folderParts, 'upload');
   assertSafeFileName(fileName);
   const data = Buffer.from(buffer);
   if (!data.length) throw new Error('Nothing to upload to Google Drive (empty file).');
+  if (data.length > MAX_DRIVE_UPLOAD_BYTES) {
+    throw new Error(`Google Drive upload blocked: file exceeds 15 MB limit (${(data.length / (1024 * 1024)).toFixed(1)} MB).`);
+  }
   const result = (name, alreadyExisted) => ({
     megaSaved: true, // compatibility field; provider/driveSaved say the truth
     driveSaved: true, provider: 'google-drive', alreadyExisted,

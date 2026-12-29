@@ -249,10 +249,17 @@ export async function sendDuePaymentReminder(vehicleId) {
   }
 }
 
+const MAX_DRIVE_DOCS_PER_PDF = 15;
+const MAX_DRIVE_SOURCE_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_DRIVE_FINAL_PDF_BYTES = 12 * 1024 * 1024;
+
 /**
- * Optional mirror: copies a vehicle's uploaded R2 documents as a single ordered A4 PDF
- * into Google Drive under HARIRAM DATA/<IST year>/HARIRAM PEPAR/<CAR REG>/.
- * Reuses existing car folders so zero duplicate/empty folders are created.
+ * Optional mirror: copies a vehicle's uploaded R2 documents as a single ordered,
+ * compressed A4 PDF into Google Drive under HARIRAM DATA/<IST year>/HARIRAM PEPAR/<CAR REG>/.
+ * - Reuses existing car folders so zero duplicate/empty folders are created.
+ * - Converts WebP/PNG/JPEG via sharp (1600px JPEG q78) to protect the 30 GB Drive quota.
+ * - Enforces file-count & size caps and refuses to upload empty packets.
+ * - Replaces `<last4>.pdf` cleanly instead of piling up duplicates.
  */
 export async function mirrorVehicleDocsToGoogleDrive(vehicleId) {
   try {
@@ -272,25 +279,43 @@ export async function mirrorVehicleDocsToGoogleDrive(vehicleId) {
     if (!v.registration) return { success: false, error: 'Vehicle registration is required for Google Drive folder naming.' };
 
     const docs = Array.isArray(v.uploadedDocs) ? v.uploadedDocs : [];
+    const sharpMod = await import('sharp');
+    const sharpFn = sharpMod.default || sharpMod;
+
     const imgEntries = [];
     for (const d of docs) {
+      if (imgEntries.length >= MAX_DRIVE_DOCS_PER_PDF) break;
       if (!d?.fileKey || !isSafeDocumentKey(d.fileKey)) continue;
       if ((d.mimeType || '').includes('pdf')) continue;
       const { buffer } = await getFileBufferFromR2(d.fileKey).catch(() => ({ buffer: null }));
-      if (!buffer) continue;
-      const mime = (d.mimeType || 'image/jpeg').includes('png')
-        ? 'image/png'
-        : (d.mimeType || '').includes('webp')
-          ? 'image/webp'
-          : 'image/jpeg';
-      imgEntries.push([d.docType || 'Other Document', `data:${mime};base64,${buffer.toString('base64')}`]);
+      if (!buffer || buffer.length === 0 || buffer.length > MAX_DRIVE_SOURCE_IMAGE_BYTES) continue;
+      try {
+        const jpegBuf = await sharpFn(buffer)
+          .rotate()
+          .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 78, mozjpeg: true })
+          .toBuffer();
+        imgEntries.push([d.docType || 'Other Document', `data:image/jpeg;base64,${jpegBuf.toString('base64')}`]);
+      } catch {
+        // Skip corrupt/unreadable image without breaking mirror
+      }
     }
 
     if (imgEntries.length === 0) {
-      return { success: false, error: 'No image documents found in R2 to mirror into the combined PDF.' };
+      return { success: false, error: 'No valid image documents found in R2 to mirror (no empty folder created).' };
     }
 
     const pdfBuffer = await combineCarDocPdf(imgEntries, v.registration);
+    if (!pdfBuffer || pdfBuffer.length === 0) {
+      return { success: false, error: 'Combined PDF was empty — Drive upload cancelled.' };
+    }
+    if (pdfBuffer.length > MAX_DRIVE_FINAL_PDF_BYTES) {
+      return {
+        success: false,
+        error: `Combined PDF is ${(pdfBuffer.length / (1024 * 1024)).toFixed(1)} MB (exceeds 12 MB Drive limit). Remove duplicate photos and retry.`,
+      };
+    }
+
     const yearHint = v.purchaseDate ? new Date(v.purchaseDate).getFullYear() : undefined;
     const folderParts = await resolveCarFolderParts({
       section: 'HARIRAM PEPAR',
@@ -298,7 +323,7 @@ export async function mirrorVehicleDocsToGoogleDrive(vehicleId) {
       carLabel: `${v.make} ${v.model}`,
       yearHints: yearHint ? [yearHint] : [],
     });
-    const last4 = v.registration.replace(/[^A-Z0-9]/gi, '').slice(-4) || 'DOCS';
+    const last4 = v.registration.replace(/[^A-Z0-9]/gi, '').slice(-4).toUpperCase() || 'DOCS';
     const uploaded = await driveUploadVerified({
       folderParts,
       fileName: `${last4}.pdf`,
@@ -311,7 +336,7 @@ export async function mirrorVehicleDocsToGoogleDrive(vehicleId) {
       action: 'DRIVE_MIRROR_DOCS',
       entity: 'Vehicle',
       entityId: v.id,
-      detail: `Mirrored ${imgEntries.length} doc(s) to ${uploaded.path}`,
+      detail: `Mirrored ${imgEntries.length} doc(s) (${Math.round(pdfBuffer.length / 1024)} KB) to ${uploaded.path}`,
     });
 
     return { success: true, path: uploaded.path, count: imgEntries.length };

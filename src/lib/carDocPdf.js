@@ -1,13 +1,14 @@
 ﻿import crypto from 'crypto';
 
-// One single car-document PDF, always in Bhaudip's sequence
-// (2026-12-27): RC first, then Insurance, then Bank NOC (if any),
-// then customer KYC (Aadhaar Front, Aadhaar Back, PAN; buyer KYC after
-// seller KYC at sell time), then other documents last. Legacy single
-// 'Aadhaar Card' / 'Buyer Aadhaar Card' pages (before front/back split,
-// 2026-12-28) keep their KYC place: uploading a Front replaces the
-// legacy page (no double), uploading only a Back keeps the legacy page
-// as the front side, followed by the Back.
+// One single car-document PDF, always in Hariram Motors RTO sequence:
+// RC Front + Back (same A4 page when both present), then RC Book,
+// Insurance, Bank NOC / NOC, Seller Aadhaar Front + Back (same A4 page),
+// PAN Card, TTO, Buyer Aadhaar Front + Back (same A4 page), Buyer PAN,
+// and Other documents last.
+//
+// Includes canonical alias normalization so labels from DocumentUploader
+// (`Aadhaar Front`, `Aadhaar Back`, `Aadhar Card`, `NOC`, `TTO`, `Other`)
+// are NEVER silently dropped.
 export const CAR_DOC_ORDER = [
   'RC Front',
   'RC Back',
@@ -18,12 +19,68 @@ export const CAR_DOC_ORDER = [
   'Aadhaar Card',
   'Aadhaar Card Back',
   'PAN Card',
+  'TTO',
   'Buyer Aadhaar Card Front',
   'Buyer Aadhaar Card',
   'Buyer Aadhaar Card Back',
   'Buyer PAN Card',
   'Other Document',
   'Other Document 2',
+];
+
+const DOC_LABEL_ALIASES = {
+  'rc front': 'RC Front',
+  'rc book front': 'RC Front',
+  'rc back': 'RC Back',
+  'rc book back': 'RC Back',
+  'rc book': 'RC Book',
+  'rc': 'RC Book',
+  'insurance': 'Insurance',
+  'bank noc': 'Bank NOC',
+  'noc': 'Bank NOC',
+  'aadhaar front': 'Aadhaar Card Front',
+  'aadhar front': 'Aadhaar Card Front',
+  'aadhaar card front': 'Aadhaar Card Front',
+  'aadhar card front': 'Aadhaar Card Front',
+  'aadhaar card': 'Aadhaar Card',
+  'aadhar card': 'Aadhaar Card',
+  'aadhaar back': 'Aadhaar Card Back',
+  'aadhar back': 'Aadhaar Card Back',
+  'aadhaar card back': 'Aadhaar Card Back',
+  'aadhar card back': 'Aadhaar Card Back',
+  'pan card': 'PAN Card',
+  'pan': 'PAN Card',
+  'tto': 'TTO',
+  'buyer aadhaar front': 'Buyer Aadhaar Card Front',
+  'buyer aadhar front': 'Buyer Aadhaar Card Front',
+  'buyer aadhaar card front': 'Buyer Aadhaar Card Front',
+  'buyer aadhaar card': 'Buyer Aadhaar Card',
+  'buyer aadhar card': 'Buyer Aadhaar Card',
+  'buyer aadhaar back': 'Buyer Aadhaar Card Back',
+  'buyer aadhar back': 'Buyer Aadhaar Card Back',
+  'buyer aadhaar card back': 'Buyer Aadhaar Card Back',
+  'buyer pan card': 'Buyer PAN Card',
+  'buyer pan': 'Buyer PAN Card',
+  'other': 'Other Document',
+  'other document': 'Other Document',
+  'other document 2': 'Other Document 2',
+};
+
+export function normalizeDocLabel(rawLabel) {
+  const key = String(rawLabel || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return DOC_LABEL_ALIASES[key] || (CAR_DOC_ORDER.includes(rawLabel) ? rawLabel : 'Other Document');
+}
+
+export function getDocSortRank(rawLabel) {
+  const canonical = normalizeDocLabel(rawLabel);
+  const idx = CAR_DOC_ORDER.indexOf(canonical);
+  return idx >= 0 ? idx : CAR_DOC_ORDER.length;
+}
+
+const FRONT_BACK_PAIRS = [
+  ['RC Front', 'RC Back', 'RC Book (Front & Back)'],
+  ['Aadhaar Card Front', 'Aadhaar Card Back', 'Aadhaar Card (Front & Back)'],
+  ['Buyer Aadhaar Card Front', 'Buyer Aadhaar Card Back', 'Buyer Aadhaar Card (Front & Back)'],
 ];
 
 export function docContentHash(dataUrl) {
@@ -36,36 +93,80 @@ export function docMarker(label, dataUrl) {
 }
 
 // Dedupe + sequence in one pass:
-// - same label uploaded again replaces its old page (last wins, so a
-//   re-upload never doubles the page);
-// - the exact same photo under two labels keeps only the earlier
-//   label in the sequence;
+// - normalizes DocumentUploader labels to CAR_DOC_ORDER so none are dropped;
+// - same label uploaded again replaces its old page (last wins);
+// - identical photo bytes under two labels keep only the earlier label;
 // - result is always returned in CAR_DOC_ORDER.
 export function dedupeAndOrderDocEntries(entries) {
   const byLabel = new Map();
-  for (const [label, dataUrl] of entries || []) {
-    if (CAR_DOC_ORDER.includes(label) && dataUrl) byLabel.set(label, dataUrl);
+  let otherOverflow = 0;
+  for (const [rawLabel, dataUrl] of entries || []) {
+    if (!dataUrl) continue;
+    let label = normalizeDocLabel(rawLabel);
+    if (label === 'Other Document' && byLabel.has('Other Document') && otherOverflow === 0) {
+      label = 'Other Document 2';
+      otherOverflow = 1;
+    }
+    if (CAR_DOC_ORDER.includes(label)) {
+      byLabel.set(label, dataUrl);
+    }
   }
   // Front/back upgrade: a new Front replaces the legacy single Aadhaar
-  // page instead of doubling it. Back-only keeps the legacy page (it
-  // sits between Front and Back in the order, i.e. as the front side).
+  // page instead of doubling it.
   if (byLabel.has('Aadhaar Card Front')) byLabel.delete('Aadhaar Card');
   if (byLabel.has('Buyer Aadhaar Card Front')) byLabel.delete('Buyer Aadhaar Card');
+
   const seenHashes = new Set();
   const ordered = [];
   for (const label of CAR_DOC_ORDER) {
     if (!byLabel.has(label)) continue;
     const dataUrl = byLabel.get(label);
     const hash = docContentHash(dataUrl);
-    if (seenHashes.has(hash)) continue; // same photo already in PDF
+    if (seenHashes.has(hash)) continue;
     seenHashes.add(hash);
     ordered.push([label, dataUrl]);
   }
   return ordered;
 }
 
+function drawFitImage(doc, dataUrl, boxX, boxY, boxW, boxH) {
+  const format = String(dataUrl).startsWith('data:image/png') ? 'PNG' : 'JPEG';
+  const props = doc.getImageProperties(dataUrl);
+  const scale = Math.min(boxW / props.width, boxH / props.height);
+  const w = props.width * scale;
+  const h = props.height * scale;
+  doc.addImage(dataUrl, format, boxX + (boxW - w) / 2, boxY + (boxH - h) / 2, w, h);
+}
+
+/**
+ * Builds a single A4 PDF in exact RTO sequence.
+ * When both Front & Back exist for RC Book or Aadhaar Card, they are
+ * placed neatly on ONE A4 page (top = Front, bottom = Back) with crisp
+ * borders and zero clipping.
+ */
 export async function combineCarDocPdf(entries, reg = '') {
   const ordered = dedupeAndOrderDocEntries(entries);
+  if (ordered.length === 0) {
+    throw new Error('No valid document photos to combine into PDF.');
+  }
+  const byLabel = new Map(ordered);
+  const consumed = new Set();
+  const pages = [];
+
+  for (const [label, dataUrl] of ordered) {
+    if (consumed.has(label)) continue;
+    const pair = FRONT_BACK_PAIRS.find(([front, back]) => front === label && byLabel.has(back));
+    if (pair) {
+      const [frontLabel, backLabel, title] = pair;
+      consumed.add(frontLabel);
+      consumed.add(backLabel);
+      pages.push({ kind: 'PAIR', title, frontLabel, frontUrl: byLabel.get(frontLabel), backLabel, backUrl: byLabel.get(backLabel) });
+    } else {
+      consumed.add(label);
+      pages.push({ kind: 'SINGLE', label, dataUrl });
+    }
+  }
+
   const mod = await import('jspdf');
   const jsPDF = mod.jsPDF || mod.default;
   const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -73,18 +174,39 @@ export async function combineCarDocPdf(entries, reg = '') {
     title: `Hariram Motors car documents ${reg}`.trim(),
     keywords: ordered.map(([label, dataUrl]) => docMarker(label, dataUrl)).join(' '),
   });
-  ordered.forEach(([label, dataUrl], i) => {
+
+  pages.forEach((page, i) => {
     if (i) doc.addPage();
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(label, 14, 14);
-    // Fit the WHOLE image inside the page (contain, aspect preserved,
-    // centred, margins) for portrait/landscape/square/tall/wide photos.
-    // The old fixed-width + capped-height sizing distorted tall photos
-    // and must never clip document content (Bhaudip 2026-12-28).
-    const props = doc.getImageProperties(dataUrl);
-    const maxW = 182; const maxH = 262; // A4 210x297, label at top
-    const scale = Math.min(maxW / props.width, maxH / props.height);
-    const w = props.width * scale; const h = props.height * scale;
-    doc.addImage(dataUrl, 'JPEG', (210 - w) / 2, 20 + (maxH - h) / 2, w, h);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(15, 23, 42);
+    const header = page.kind === 'PAIR'
+      ? `${page.title}${reg ? ` — ${reg}` : ''}`
+      : `${page.label}${reg ? ` — ${reg}` : ''}`;
+    doc.text(header, 14, 13);
+
+    if (page.kind === 'PAIR') {
+      // Top card: Front
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.35);
+      doc.roundedRect(14, 18, 182, 128, 2, 2);
+      doc.setFontSize(9);
+      doc.setTextColor(71, 85, 105);
+      doc.text(page.frontLabel.toUpperCase(), 18, 24);
+      drawFitImage(doc, page.frontUrl, 18, 27, 174, 115);
+
+      // Subtle dashed divider
+      doc.setLineDashPattern([2, 2], 0);
+      doc.line(14, 151, 196, 151);
+      doc.setLineDashPattern([], 0);
+
+      // Bottom card: Back
+      doc.roundedRect(14, 156, 182, 128, 2, 2);
+      doc.text(page.backLabel.toUpperCase(), 18, 162);
+      drawFitImage(doc, page.backUrl, 18, 165, 174, 115);
+    } else {
+      drawFitImage(doc, page.dataUrl, 14, 20, 182, 262);
+    }
   });
   return Buffer.from(doc.output('arraybuffer'));
 }

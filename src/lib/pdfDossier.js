@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import fs from 'fs/promises';
 import path from 'path';
+import { getDocSortRank, normalizeDocLabel } from './carDocPdf.js';
 
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
@@ -149,8 +150,12 @@ export async function generateVehicleDossierPdf({
     }
   }
 
-  // 2. Append uploaded KYC / RC / Insurance / NOC documents (with OOM safety caps)
-  const uploadedDocs = Array.isArray(vehicle.uploadedDocs) ? vehicle.uploadedDocs : [];
+  // 2. Sort uploaded KYC / RC / Insurance / NOC files in canonical RTO sequence
+  // (RC Front + Back -> RC Book -> Insurance -> Bank NOC -> Aadhaar Front + Back -> PAN -> TTO -> Buyer -> Other)
+  const rawUploadedDocs = Array.isArray(vehicle.uploadedDocs) ? vehicle.uploadedDocs : [];
+  const uploadedDocs = [...rawUploadedDocs].sort(
+    (a, b) => getDocSortRank(a?.docType || a?.fileName) - getDocSortRank(b?.docType || b?.fileName)
+  );
   let cumulativeBytes = 0;
   const maxIdx = Math.min(uploadedDocs.length, MAX_DOSSIER_ATTACHMENTS);
   if (uploadedDocs.length > MAX_DOSSIER_ATTACHMENTS) {
@@ -158,35 +163,132 @@ export async function generateVehicleDossierPdf({
       `Attachment limit reached (${MAX_DOSSIER_ATTACHMENTS}); ${uploadedDocs.length - MAX_DOSSIER_ATTACHMENTS} extra file(s) skipped.`
     );
   }
-  for (let idx = 0; idx < maxIdx; idx++) {
-    const doc = uploadedDocs[idx];
+  const PAIR_DEFS = [
+    ['RC Front', 'RC Back', 'RC BOOK (FRONT & BACK)'],
+    ['Aadhaar Card Front', 'Aadhaar Card Back', 'AADHAAR CARD (FRONT & BACK)'],
+    ['Buyer Aadhaar Card Front', 'Buyer Aadhaar Card Back', 'BUYER AADHAAR CARD (FRONT & BACK)'],
+  ];
+  const consumedIndices = new Set();
+
+  const tryReadDocBuffer = async (doc, idx) => {
+    const docLabel = sanitizeWinAnsi(doc.docType || doc.fileName || `Document ${idx + 1}`);
     if (!doc?.fileKey || typeof fetchFileBuffer !== 'function') {
       warnings.push(`Skipped upload #${idx + 1}: missing storage key.`);
-      continue;
+      return null;
     }
-
-    const docLabel = sanitizeWinAnsi(doc.docType || doc.fileName || `Document ${idx + 1}`);
     const mime = String(doc.mimeType || '').toLowerCase();
     const isPdf = mime.includes('pdf') || String(doc.fileKey).toLowerCase().endsWith('.pdf');
+    const { buffer, contentType } = await fetchFileBuffer(doc.fileKey);
+    if (!buffer || buffer.length === 0) {
+      warnings.push(`Skipped "${docLabel}": empty file.`);
+      return null;
+    }
+    if (buffer.length > MAX_SINGLE_FILE_BYTES) {
+      warnings.push(`Skipped "${docLabel}": exceeds 12 MB safety cap.`);
+      return null;
+    }
+    if (cumulativeBytes + buffer.length > MAX_TOTAL_BYTES) {
+      warnings.push(`Stopped after reaching 45 MB dossier packet limit.`);
+      return { stopped: true };
+    }
+    cumulativeBytes += buffer.length;
+    const effectiveMime = (contentType || mime || '').toLowerCase();
+    return { docLabel, isPdf: isPdf || effectiveMime.includes('pdf'), buffer, effectiveMime };
+  };
+
+  for (let idx = 0; idx < maxIdx; idx++) {
+    if (consumedIndices.has(idx)) continue;
+    const doc = uploadedDocs[idx];
+    const canonical = normalizeDocLabel(doc?.docType || doc?.fileName);
+    const pairDef = PAIR_DEFS.find(([front]) => front === canonical);
 
     try {
-      const { buffer, contentType } = await fetchFileBuffer(doc.fileKey);
-      if (!buffer || buffer.length === 0) {
-        warnings.push(`Skipped "${docLabel}": empty file.`);
-        continue;
-      }
-      if (buffer.length > MAX_SINGLE_FILE_BYTES) {
-        warnings.push(`Skipped "${docLabel}": exceeds 12 MB safety cap.`);
-        continue;
-      }
-      if (cumulativeBytes + buffer.length > MAX_TOTAL_BYTES) {
-        warnings.push(`Stopped after reaching 45 MB dossier packet limit.`);
-        break;
-      }
-      cumulativeBytes += buffer.length;
-      const effectiveMime = (contentType || mime || '').toLowerCase();
+      // Pair Front + Back images onto one crisp A4 page when both are present
+      if (pairDef) {
+        const [, backCanon, pairTitle] = pairDef;
+        const backIdx = uploadedDocs.findIndex(
+          (candidate, ci) =>
+            ci > idx &&
+            ci < maxIdx &&
+            !consumedIndices.has(ci) &&
+            normalizeDocLabel(candidate?.docType || candidate?.fileName) === backCanon &&
+            !String(candidate?.mimeType || '').toLowerCase().includes('pdf') &&
+            !String(candidate?.fileKey || '').toLowerCase().endsWith('.pdf')
+        );
+        const frontIsPdf =
+          String(doc?.mimeType || '').toLowerCase().includes('pdf') ||
+          String(doc?.fileKey || '').toLowerCase().endsWith('.pdf');
+        if (backIdx !== -1 && !frontIsPdf) {
+          const frontLoaded = await tryReadDocBuffer(doc, idx);
+          if (frontLoaded?.stopped) break;
+          const backLoaded = await tryReadDocBuffer(uploadedDocs[backIdx], backIdx);
+          if (backLoaded?.stopped) break;
+          if (frontLoaded && backLoaded && !frontLoaded.isPdf && !backLoaded.isPdf) {
+            consumedIndices.add(idx);
+            consumedIndices.add(backIdx);
+            const fNorm = await normalizeImageToPdfEmbeddable(frontLoaded.buffer, frontLoaded.effectiveMime);
+            const bNorm = await normalizeImageToPdfEmbeddable(backLoaded.buffer, backLoaded.effectiveMime);
+            const fImg = fNorm.format === 'png' ? await mergedPdf.embedPng(fNorm.buffer) : await mergedPdf.embedJpg(fNorm.buffer);
+            const bImg = bNorm.format === 'png' ? await mergedPdf.embedPng(bNorm.buffer) : await mergedPdf.embedJpg(bNorm.buffer);
 
-      if (isPdf || effectiveMime.includes('pdf')) {
+            const pairPage = mergedPdf.addPage([A4_WIDTH, A4_HEIGHT]);
+            pairPage.drawRectangle({ x: 0, y: A4_HEIGHT - 44, width: A4_WIDTH, height: 44, color: navy });
+            pairPage.drawText(sanitizeWinAnsi(`HARIRAM MOTORS · ${pairTitle} · ${regUpper}`), {
+              x: MARGIN,
+              y: A4_HEIGHT - 27,
+              size: 11,
+              font: fontBold,
+              color: rgb(1, 1, 1),
+            });
+
+            const boxW = A4_WIDTH - MARGIN * 2;
+            const boxH = (A4_HEIGHT - 44 - MARGIN * 2 - 22) / 2;
+            const drawSlot = (img, slotY, caption) => {
+              pairPage.drawRectangle({
+                x: MARGIN,
+                y: slotY,
+                width: boxW,
+                height: boxH,
+                borderColor: borderCol,
+                borderWidth: 1,
+                color: rgb(1, 1, 1),
+              });
+              pairPage.drawText(sanitizeWinAnsi(caption), {
+                x: MARGIN + 8,
+                y: slotY + boxH - 14,
+                size: 8.5,
+                font: fontBold,
+                color: slateMuted,
+              });
+              const dims = img.scale(1);
+              const pad = 12;
+              const availW = boxW - pad * 2;
+              const availH = boxH - 22 - pad;
+              const scale = Math.min(availW / dims.width, availH / dims.height);
+              const drawW = dims.width * scale;
+              const drawH = dims.height * scale;
+              pairPage.drawImage(img, {
+                x: MARGIN + (boxW - drawW) / 2,
+                y: slotY + pad + (availH - drawH) / 2,
+                width: drawW,
+                height: drawH,
+              });
+            };
+
+            drawSlot(fImg, MARGIN + boxH + 22, frontLoaded.docLabel.toUpperCase());
+            drawSlot(bImg, MARGIN, backLoaded.docLabel.toUpperCase());
+            includedSections.push({ title: `Image Pair: ${pairTitle}`, pages: 1 });
+            continue;
+          }
+        }
+      }
+
+      const loaded = await tryReadDocBuffer(doc, idx);
+      if (!loaded) continue;
+      if (loaded.stopped) break;
+      const { docLabel, isPdf, buffer, effectiveMime } = loaded;
+
+      if (isPdf) {
         const srcDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
         const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
         copiedPages.forEach((p) => mergedPdf.addPage(p));
@@ -244,7 +346,7 @@ export async function generateVehicleDossierPdf({
       }
     } catch (err) {
       warnings.push(
-        `Skipped "${docLabel}": ${sanitizeWinAnsi(err?.message || 'Unable to read or decode file')}`
+        `Skipped "${sanitizeWinAnsi(doc?.docType || doc?.fileName || `Document ${idx + 1}`)}": ${sanitizeWinAnsi(err?.message || 'Unable to read or decode file')}`
       );
     }
   }

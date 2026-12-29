@@ -82,6 +82,7 @@ export async function sendMetaWhatsAppDocumentTemplate({
   }
 
   // Step 2: Send template with DOCUMENT header + body params
+  // If Meta returns #132001 (translation not found) for 'en', automatically retry once with 'en_US'.
   const components = [
     {
       type: 'header',
@@ -100,32 +101,46 @@ export async function sendMetaWhatsAppDocumentTemplate({
     });
   }
 
-  const msgRes = await fetchWithTimeout(
-    `https://graph.facebook.com/${graphVersion}/${metaPhoneId}/messages`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${metaToken}`,
-      },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        to: `91${mobile10}`,
-        type: 'template',
-        template: {
-          name: templateName,
-          language: { code: languageCode },
-          components,
+  const langCandidates = languageCode === 'gu' ? ['gu'] : ['en', 'en_US'];
+  let msgRes = null;
+  let msgData = {};
+  let usedLanguageCode = langCandidates[0];
+  for (const code of langCandidates) {
+    usedLanguageCode = code;
+    msgRes = await fetchWithTimeout(
+      `https://graph.facebook.com/${graphVersion}/${metaPhoneId}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${metaToken}`,
         },
-      }),
-    },
-    15_000
-  );
-  const msgData = await msgRes.json().catch(() => ({}));
-  if (!msgRes.ok) {
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: `91${mobile10}`,
+          type: 'template',
+          template: {
+            name: templateName,
+            language: { code },
+            components,
+          },
+        }),
+      },
+      15_000
+    );
+    msgData = await msgRes.json().catch(() => ({}));
+    if (msgRes.ok) break;
+    const errCode = Number(msgData?.error?.code || 0);
+    const errText = String(msgData?.error?.message || '').toLowerCase();
+    const isTranslationMiss =
+      errCode === 132001 || errText.includes('does not exist in the translation');
+    if (!isTranslationMiss) break;
+  }
+
+  if (!msgRes?.ok) {
     return {
       success: false,
-      error: msgData?.error?.message || `Meta document template send failed (${msgRes.status})`,
+      error: msgData?.error?.message || `Meta document template send failed (${msgRes?.status || 'ERR'})`,
     };
   }
 
@@ -133,6 +148,7 @@ export async function sendMetaWhatsAppDocumentTemplate({
     success: true,
     provider: 'META_CLOUD',
     mediaId: upData.id,
+    languageCode: usedLanguageCode,
     providerMsgId: msgData?.messages?.[0]?.id || null,
   };
 }

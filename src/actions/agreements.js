@@ -22,6 +22,7 @@ import {
   sendAutoDealNotification,
   sendMetaWhatsAppDocumentTemplate,
   resolveWhatsAppTemplateName,
+  resolveSignedDocumentTemplateCandidates,
   getWhatsAppCloudToken,
   cleanTenDigitMobile,
   buildEsignLinkMessage,
@@ -1158,8 +1159,11 @@ export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
       return { success: false, error: 'Signed PDF file is missing in storage.', fallbackUrl };
     }
 
-    const templateName = resolveWhatsAppTemplateName(agreement.agreementType);
-    if (!getWhatsAppCloudToken() || !process.env.WHATSAPP_PHONE_NUMBER_ID || !templateName) {
+    const templateCandidates =
+      agreement.agreementType === 'PURCHASE' || agreement.agreementType === 'SALE'
+        ? resolveSignedDocumentTemplateCandidates(agreement.agreementType)
+        : [resolveWhatsAppTemplateName(agreement.agreementType)].filter(Boolean);
+    if (!getWhatsAppCloudToken() || !process.env.WHATSAPP_PHONE_NUMBER_ID || templateCandidates.length === 0) {
       return {
         success: true,
         isMock: true,
@@ -1193,14 +1197,20 @@ export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
             ).toLocaleString('en-IN'),
           ];
 
-    const sendRes = await sendMetaWhatsAppDocumentTemplate({
-      mobile: mobile10,
-      pdfBuffer: buffer,
-      fileName,
-      templateName,
-      bodyParams,
-      lang,
-    });
+    let sendRes = { success: false, error: 'Resend signed PDF failed' };
+    let usedTemplateName = templateCandidates[0];
+    for (const candidateName of templateCandidates) {
+      usedTemplateName = candidateName;
+      sendRes = await sendMetaWhatsAppDocumentTemplate({
+        mobile: mobile10,
+        pdfBuffer: buffer,
+        fileName,
+        templateName: candidateName,
+        bodyParams,
+        lang,
+      }).catch((err) => ({ success: false, error: err?.message || 'Document send failed' }));
+      if (sendRes?.success) break;
+    }
 
     await prisma.messageLog
       .create({
@@ -1212,7 +1222,14 @@ export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
           provider: 'META_CLOUD_DOC',
           status: sendRes.success ? 'SENT' : 'FAILED',
           errorMessage: sendRes.success ? null : redactRawGovIds(sendRes.error || 'Resend signed PDF failed'),
-          payload: { fileName, templateName, manualResend: true, message: fallbackText, lang },
+          payload: {
+            fileName,
+            templateName: usedTemplateName,
+            attemptedTemplates: templateCandidates,
+            manualResend: true,
+            message: fallbackText,
+            lang,
+          },
         },
       })
       .catch(() => {});

@@ -10,6 +10,7 @@ import {
   sendMetaWhatsAppDocumentTemplate,
   resolveWhatsAppTemplateName,
   resolveSignedDocumentTemplateCandidates,
+  getWhatsAppCloudToken,
   buildBookingTokenMessage,
   buildPurchaseMessage,
   buildSaleMessage,
@@ -358,7 +359,7 @@ export async function POST(request) {
           : [resolveWhatsAppTemplateName(agreement.agreementType)].filter(Boolean);
       const mobile10 = cleanTenDigitMobile(agreement.signerMobile);
       let pdfSent = false;
-      if (templateCandidates.length > 0 && mobile10 && process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
+      if (templateCandidates.length > 0 && mobile10 && getWhatsAppCloudToken() && process.env.WHATSAPP_PHONE_NUMBER_ID) {
         const safeReg = String(agreement.vehicle.registration || 'UNREG').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
         const fileName = `Hariram-${agreement.agreementType}-${safeReg}-signed.pdf`;
         let lastDocRes = null;

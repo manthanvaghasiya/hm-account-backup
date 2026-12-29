@@ -15,6 +15,7 @@ import {
   getPreferredAutoChannel,
   getAutoNotifyLang,
   getWhatsAppGraphVersion,
+  getWhatsAppCloudToken,
 } from '@/lib/messaging';
 import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
 import { logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
@@ -648,7 +649,7 @@ export async function getSystemHealthData(year, monthIndex) {
         : 'DRY_RUN';
       const waMode = process.env.WHATSAPP_WEBHOOK_URL
         ? 'WEBHOOK'
-        : process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID
+        : getWhatsAppCloudToken() && process.env.WHATSAPP_PHONE_NUMBER_ID
         ? 'META_CLOUD'
         : 'DRY_RUN';
       const messagingMode =
@@ -1421,13 +1422,13 @@ export async function cleanupPendingUploadsAction() {
 export async function checkWhatsAppTemplateStatuses() {
   try {
     await requireAdmin();
-    const token = String(process.env.WHATSAPP_CLOUD_TOKEN || '').trim();
+    const token = getWhatsAppCloudToken();
     const wabaId = String(process.env.WHATSAPP_WABA_ID || '').trim();
     const graphVersion = getWhatsAppGraphVersion();
 
     const envItems = [
       { key: 'BOOKING_TOKEN', envVar: 'WHATSAPP_TEMPLATE_BOOKING_TOKEN', name: String(process.env.WHATSAPP_TEMPLATE_BOOKING_TOKEN || '').trim() },
-      { key: 'PURCHASE', envVar: 'WHATSAPP_TEMPLATE_PURCHASE', name: String(process.env.WHATSAPP_TEMPLATE_PURCHASE || '').trim() },
+      { key: 'PURCHASE', envVar: 'WHATSAPP_TEMPLATE_PURCHASE', name: String(process.env.WHATSAPP_TEMPLATE_PURCHASE || process.env.WHATSAPP_TEMPLATE_NAME || '').trim() },
       { key: 'SALE', envVar: 'WHATSAPP_TEMPLATE_SALE', name: String(process.env.WHATSAPP_TEMPLATE_SALE || '').trim() },
       { key: 'ESIGN_LINK', envVar: 'WHATSAPP_TEMPLATE_ESIGN_LINK', name: String(process.env.WHATSAPP_TEMPLATE_ESIGN_LINK || '').trim() },
       { key: 'DUE_REMINDER', envVar: 'WHATSAPP_TEMPLATE_DUE_REMINDER', name: String(process.env.WHATSAPP_TEMPLATE_DUE_REMINDER || '').trim() },
@@ -1438,7 +1439,7 @@ export async function checkWhatsAppTemplateStatuses() {
         success: true,
         configured: false,
         graphVersion,
-        message: 'Set WHATSAPP_CLOUD_TOKEN and WHATSAPP_WABA_ID in Render to check Meta approval status.',
+        message: 'Set WHATSAPP_CLOUD_TOKEN (or WHATSAPP_ACCESS_TOKEN) and WHATSAPP_WABA_ID in Render to check Meta approval status.',
         templates: envItems.map((it) => ({ ...it, status: it.name ? 'UNVERIFIED' : 'NOT_SET' })),
       };
     }

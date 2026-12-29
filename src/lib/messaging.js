@@ -11,6 +11,10 @@ export function cleanTenDigitMobile(phone) {
   return null;
 }
 
+export function getWhatsAppCloudToken() {
+  return String(process.env.WHATSAPP_CLOUD_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
+}
+
 export function getWhatsAppGraphVersion() {
   const raw = String(process.env.WHATSAPP_GRAPH_VERSION || 'v27.0').trim();
   return /^v\d+\.\d+$/.test(raw) ? raw : 'v27.0';
@@ -38,7 +42,7 @@ export async function sendMetaWhatsAppDocumentTemplate({
   lang = 'EN',
 }) {
   const mobile10 = cleanTenDigitMobile(mobile);
-  const metaToken = process.env.WHATSAPP_CLOUD_TOKEN;
+  const metaToken = getWhatsAppCloudToken();
   const metaPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   if (!mobile10) return { success: false, error: 'Valid 10-digit mobile number is required.' };
   if (!metaToken || !metaPhoneId) {
@@ -152,7 +156,8 @@ export function resolveSignedDocumentTemplateCandidates(eventType, explicitName 
   const key = String(eventType || '').toUpperCase() === 'SALE' ? 'SALE' : 'PURCHASE';
   const envKey = WHATSAPP_TEMPLATE_ENV_MAP[key];
   const fromEnv = envKey ? String(process.env[envKey] || '').trim() : '';
-  const list = [explicitName, fromEnv, DEFAULT_SIGNED_TEMPLATES[key], LEGACY_SIGNED_TEMPLATES[key]]
+  const legacySingleEnv = key === 'PURCHASE' ? String(process.env.WHATSAPP_TEMPLATE_NAME || '').trim() : '';
+  const list = [explicitName, fromEnv, legacySingleEnv, DEFAULT_SIGNED_TEMPLATES[key], LEGACY_SIGNED_TEMPLATES[key]]
     .map((v) => String(v || '').trim())
     .filter(Boolean);
   return [...new Set(list)];
@@ -160,9 +165,15 @@ export function resolveSignedDocumentTemplateCandidates(eventType, explicitName 
 
 export function resolveWhatsAppTemplateName(eventType, explicitName = null) {
   if (explicitName) return String(explicitName).trim();
-  const envKey = WHATSAPP_TEMPLATE_ENV_MAP[String(eventType || '').toUpperCase()];
+  const upper = String(eventType || '').toUpperCase();
+  const envKey = WHATSAPP_TEMPLATE_ENV_MAP[upper];
   const fromEnv = envKey ? String(process.env[envKey] || '').trim() : '';
-  return fromEnv || null;
+  if (fromEnv) return fromEnv;
+  if (upper === 'PURCHASE') {
+    const legacySingleEnv = String(process.env.WHATSAPP_TEMPLATE_NAME || '').trim();
+    if (legacySingleEnv) return legacySingleEnv;
+  }
+  return null;
 }
 
 export function normalizeNotifyLang(lang) {
@@ -176,7 +187,7 @@ export function getAutoNotifyLang() {
 export function isWhatsAppLiveConfigured() {
   return Boolean(
     process.env.WHATSAPP_WEBHOOK_URL ||
-      (process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID)
+      (getWhatsAppCloudToken() && process.env.WHATSAPP_PHONE_NUMBER_ID)
   );
 }
 
@@ -386,7 +397,7 @@ export function buildMetaWhatsAppTemplatePayload({
 
 async function dispatchWhatsAppApi({ mobile10, message, templateName, templateParams, lang = 'EN' }) {
   const webhookUrl = process.env.WHATSAPP_WEBHOOK_URL;
-  const metaToken = process.env.WHATSAPP_CLOUD_TOKEN;
+  const metaToken = getWhatsAppCloudToken();
   const metaPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const normalizedLang = normalizeNotifyLang(lang);
 

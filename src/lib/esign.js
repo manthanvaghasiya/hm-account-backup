@@ -39,14 +39,21 @@ function getHmacSecret() {
   );
 }
 
+const getLeegalityAuthToken = () =>
+  String(process.env.LEEGALITY_AUTH_TOKEN || process.env.LEEGALITY_API_KEY || '').trim();
+
+const getLeegalityWorkflowId = () =>
+  String(process.env.LEEGALITY_WORKFLOW_ID || process.env.LEEGALITY_PROFILE_ID || '').trim();
+
 /**
  * Determines which e-Sign provider is active based on environment credentials.
  */
 export function getConfiguredEsignProvider() {
   const forced = (process.env.ESIGN_PROVIDER || '').toUpperCase();
-  if (forced === 'LEEGALITY' && process.env.LEEGALITY_AUTH_TOKEN) return 'LEEGALITY';
+  const leegalityToken = getLeegalityAuthToken();
+  if (forced === 'LEEGALITY' && leegalityToken) return 'LEEGALITY';
   if (forced === 'SIGNZY' && process.env.SIGNZY_API_KEY) return 'SIGNZY';
-  if (process.env.LEEGALITY_AUTH_TOKEN && !forced) return 'LEEGALITY';
+  if (leegalityToken && !forced) return 'LEEGALITY';
   if (process.env.SIGNZY_API_KEY && !forced) return 'SIGNZY';
   if (forced === 'MOCK') return 'MOCK';
   return null;
@@ -157,12 +164,13 @@ export async function createEmbeddedEsignSession({
   const webhookUrl = `${baseUrl}/api/esign/webhook`;
 
   if (provider === 'LEEGALITY') {
+    const leegalityToken = getLeegalityAuthToken();
     const base = String(process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0').replace(/\/+$/, '');
     const endpoint = `${base}/sign/request`;
     const activeProfileId =
       isVirtual && process.env.LEEGALITY_VIRTUAL_PROFILE_ID
         ? process.env.LEEGALITY_VIRTUAL_PROFILE_ID.trim()
-        : process.env.LEEGALITY_WORKFLOW_ID;
+        : getLeegalityWorkflowId();
 
     const isDualParty =
       !isVirtual &&
@@ -205,7 +213,7 @@ export async function createEmbeddedEsignSession({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Auth-Token': process.env.LEEGALITY_AUTH_TOKEN,
+        'X-Auth-Token': leegalityToken,
       },
       body: JSON.stringify(payload),
     }, 20_000);
@@ -230,7 +238,7 @@ export async function createEmbeddedEsignSession({
 
     // Proven live Leegality fix: recover signUrl via v3.3 details if v3.0 returned documentId only
     if (res.ok && documentId && !signingUrl) {
-      signingUrl = await recoverLeegalitySignUrl(base, process.env.LEEGALITY_AUTH_TOKEN, documentId);
+      signingUrl = await recoverLeegalitySignUrl(base, leegalityToken, documentId);
     }
 
     if (!res.ok || !signingUrl) {
@@ -476,7 +484,8 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
     return Buffer.from(await res.arrayBuffer());
   };
 
-  if (provider === 'LEEGALITY' && process.env.LEEGALITY_AUTH_TOKEN) {
+  const leegalityTokenForFetch = getLeegalityAuthToken();
+  if (provider === 'LEEGALITY' && leegalityTokenForFetch) {
     const base = String(process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0').replace(/\/+$/, '');
     const detailsUrlOverride = String(process.env.LEEGALITY_DETAILS_URL || '').trim().replace(/\/+$/, '');
     const detailsEndpoint = detailsUrlOverride
@@ -489,7 +498,7 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
       detailsEndpoint,
       {
         method: 'GET',
-        headers: { 'X-Auth-Token': process.env.LEEGALITY_AUTH_TOKEN },
+        headers: { 'X-Auth-Token': leegalityTokenForFetch },
       },
       12_000
     );

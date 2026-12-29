@@ -22,6 +22,7 @@ import {
   sendAutoDealNotification,
   sendMetaWhatsAppDocumentTemplate,
   resolveWhatsAppTemplateName,
+  getWhatsAppCloudToken,
   cleanTenDigitMobile,
   buildEsignLinkMessage,
   buildBookingTokenMessage,
@@ -1158,7 +1159,7 @@ export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
     }
 
     const templateName = resolveWhatsAppTemplateName(agreement.agreementType);
-    if (!process.env.WHATSAPP_CLOUD_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID || !templateName) {
+    if (!getWhatsAppCloudToken() || !process.env.WHATSAPP_PHONE_NUMBER_ID || !templateName) {
       return {
         success: true,
         isMock: true,

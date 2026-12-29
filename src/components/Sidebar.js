@@ -83,35 +83,16 @@ const NAV_GROUPS = [
 
 function HariramMonogram() {
   return (
-    <div className="relative w-10 h-10 rounded-[13px] bg-gradient-to-br from-[#1B2136] via-[#111626] to-[#0A0D18] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_20px_rgba(0,0,0,0.45)] flex flex-col items-center justify-center overflow-hidden">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(139,117,215,0.28),transparent_65%)] pointer-events-none" />
-      {/* Minimal roofline echoing Hariram Motors logo */}
-      <svg
-        width="26"
-        height="8"
-        viewBox="0 0 26 8"
-        fill="none"
-        className="relative z-10 mb-[1px] opacity-90"
-        aria-hidden="true"
-      >
-        <path
-          d="M1 6.2C5.2 5.4 7.8 1.5 12.6 1.5C16.2 1.5 18.8 4.4 25 6.4"
-          stroke="url(#hmChrome)"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-        />
-        <defs>
-          <linearGradient id="hmChrome" x1="1" y1="6" x2="25" y2="6" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#CBD5E1" />
-            <stop offset="0.55" stopColor="#FFFFFF" />
-            <stop offset="1" stopColor="#8B75D7" />
-          </linearGradient>
-        </defs>
-      </svg>
-      <span className="relative z-10 text-[12px] font-black tracking-[-0.04em] leading-none">
-        <span className="text-slate-100">H</span>
-        <span className="text-[#A794EB]">M</span>
-      </span>
+    <div className="relative w-10 h-10 rounded-[13px] bg-gradient-to-br from-[#231a42] via-[#121629] to-[#0b0f17] border border-[#a794eb]/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_20px_rgba(0,0,0,0.45)] flex items-center justify-center overflow-hidden p-1">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(139,117,215,0.28),transparent_70%)] pointer-events-none" />
+      <Image
+        src="/hariram-mark.png"
+        alt="Hariram Motors"
+        width={495}
+        height={95}
+        priority
+        className="relative z-10 w-8 h-auto object-contain drop-shadow-[0_1px_6px_rgba(167,148,235,0.35)]"
+      />
     </div>
   );
 }
@@ -303,8 +284,9 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
               <Link
                 key={item.path}
                 href={item.path}
+                prefetch={true}
                 onClick={() => setIsMobileSheetOpen(false)}
-                className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5"
+                className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5 active:scale-95 transition-transform"
               >
                 {active && (
                   <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-b-full bg-[var(--erp-accent)]" />

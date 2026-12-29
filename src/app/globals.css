@@ -268,6 +268,18 @@ html.dark .glass-card:hover {
   transform: scale(0.98);
 }
 
+/* Native-app horizontal chip rail (smooth swipe, zero scrollbar clutter) */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Mobile Optimizations */
 @media (max-width: 768px) {
 

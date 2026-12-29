@@ -116,18 +116,15 @@ function AgreeContent() {
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center gap-2">
           <Image
-            src="/icon-192.png"
+            src="/without_background_logo.png"
             alt="Hariram Motors"
-            width={56}
-            height={56}
+            width={600}
+            height={179}
             priority
-            className="w-14 h-14 rounded-2xl border border-violet-400/40 bg-white/95 p-1 object-contain"
+            className="h-12 sm:h-14 w-auto object-contain drop-shadow-[0_4px_18px_rgba(167,148,235,0.35)]"
           />
-          <div>
-            <div className="text-lg font-black tracking-wide text-white">HARIRAM MOTORS</div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-violet-300">
-              Drive Your Own Dreams • Surat
-            </div>
+          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-violet-300">
+            Drive Your Own Dreams • Surat
           </div>
         </div>
 

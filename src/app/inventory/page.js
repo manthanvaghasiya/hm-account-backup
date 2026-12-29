@@ -183,8 +183,29 @@ export default async function InventoryPage({ searchParams }) {
 
   const agingOver45Count = countAgingOver45(inStock);
 
+  // Lean projection for SellVehicleModal — avoids duplicating full agreements/expenses/messageLogs over 4G RSC payload
+  const sellStock = (allCurrentStock || []).map((car) => ({
+    id: car.id,
+    make: car.make,
+    model: car.model,
+    year: car.year,
+    registration: car.registration,
+    purchasePrice: car.purchasePrice,
+    totalCost: car.totalCost,
+    status: car.status,
+    tokens: (car.tokens || []).map((t) => ({
+      id: t.id,
+      amount: t.amount,
+      agreedSalePrice: t.agreedSalePrice,
+      customerName: t.customerName,
+      customerMobile: t.customerMobile,
+      partyType: t.partyType,
+      status: t.status,
+    })),
+  }));
+
   return (
-    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-5 sm:gap-6">
+    <div className="w-full max-w-7xl mx-auto p-3.5 sm:p-6 lg:p-8 flex flex-col gap-4 sm:gap-6">
       {/* Header (single clean header — TopBar handles sticky nav & ThemeToggle) */}
       <PageHeader
         title="Vehicle Khata"
@@ -192,15 +213,15 @@ export default async function InventoryPage({ searchParams }) {
         icon={CarFront}
         actions={
           <div className="grid grid-cols-3 gap-2 w-full sm:flex sm:items-center sm:gap-2.5 sm:w-auto shrink-0">
-            <SellVehicleModal inStock={allCurrentStock} accounts={accounts || []} />
+            <SellVehicleModal inStock={sellStock} accounts={accounts || []} />
             <TopTokenButton inStock={inStock} accounts={accounts || []} />
             <AddVehicleModal accounts={accounts || []} vehicleModels={vehicleModels || []} addVehicleAction={addVehicle} />
           </div>
         }
       />
 
-      {/* Executive KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* Executive KPI Strip (Flutter-grade compact Cr/L + exact ₹ on mobile) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <KpiCard
           label="In Stock"
           value={String(inStock?.length || 0)}

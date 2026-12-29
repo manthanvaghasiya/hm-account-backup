@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Search } from 'lucide-react';
 import GlobalMonthSelector from './GlobalMonthSelector';
 import GlobalQuickSearch from './GlobalQuickSearch';
@@ -111,12 +112,16 @@ export default function TopBar({ session, initialMonth }) {
         <Link
           href={homePath}
           aria-label="Hariram Motors Home"
-          className="lg:hidden w-8 h-8 rounded-lg bg-[#0e1220] border border-white/10 flex items-center justify-center shrink-0 shadow-xs"
+          className="lg:hidden w-9 h-9 rounded-xl bg-gradient-to-br from-[#231a42] via-[#121629] to-[#0b0f17] border border-[#a794eb]/30 flex items-center justify-center shrink-0 shadow-xs p-1 active:scale-95 transition-transform"
         >
-          <span className="text-[11px] font-black tracking-tight leading-none">
-            <span className="text-slate-100">H</span>
-            <span className="text-[#9d8bf0]">M</span>
-          </span>
+          <Image
+            src="/hariram-mark.png"
+            alt="Hariram Motors"
+            width={495}
+            height={95}
+            priority
+            className="w-7 h-auto object-contain"
+          />
         </Link>
 
         <div className="flex items-center gap-2 min-w-0">

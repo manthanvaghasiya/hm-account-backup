@@ -333,7 +333,7 @@ export default function InventoryClientList({
             </div>
 
             {/* Filter Pills with Live Counts */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0 -mx-1 px-1 snap-x">
               {filterOptions.map((opt) => {
                 const active = statusFilter === opt.id;
                 return (
@@ -379,96 +379,131 @@ export default function InventoryClientList({
           </div>
         ) : (
           <>
-            {/* Mobile Cards OR Desktop Grid View */}
+            {/* Mobile Flutter-Style Native Cards OR Desktop Grid View */}
             <div
               className={`${
                 viewMode === 'GRID'
-                  ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 p-3.5 sm:p-5'
-                  : 'flex flex-col gap-3 p-3.5 md:hidden'
+                  ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 p-3 sm:p-5'
+                  : 'flex flex-col gap-2.5 p-2.5 sm:p-3.5 md:hidden bg-[var(--erp-canvas)]/60'
               }`}
             >
               {filteredStock.map((car) => {
                 const m = getStockMetrics(car);
                 const agr = getAgreementStatusSummary(car, 'PURCHASE');
+                const docs = getDocsCompleteness(car);
                 const isBusy = openingAgreementCarId === car.id;
+                const accentRail =
+                  m.daysInStock > 60 && !car.isLegacy
+                    ? 'bg-rose-500'
+                    : m.isBooked
+                    ? 'bg-sky-500'
+                    : agr.needsCustomerEsign
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500';
+                const docsDotColor =
+                  docs.count === 0
+                    ? 'bg-rose-500'
+                    : docs.count === docs.total
+                    ? 'bg-emerald-500'
+                    : 'bg-amber-500';
 
                 return (
                   <div
                     key={car.id}
                     onClick={() => setSelectedCar(car)}
-                    className="bg-[var(--erp-surface)] border border-[var(--erp-border)] hover:border-[var(--erp-accent-border)] rounded-xl p-3.5 shadow-[var(--erp-shadow-card)] flex flex-col gap-3 cursor-pointer transition-all hover:shadow-md"
+                    className="relative overflow-hidden bg-[var(--erp-surface)] border border-[var(--erp-border)]/90 active:border-[var(--erp-accent-border)] rounded-[20px] p-3.5 pl-4 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06)] dark:shadow-[0_4px_16px_-4px_rgba(0,0,0,0.45)] flex flex-col gap-2.5 cursor-pointer transition-transform duration-150 active:scale-[0.985]"
                   >
-                    {/* Band 1: Plate + Vehicle Title + Aging Badge */}
-                    <div className="flex items-start justify-between gap-2.5">
+                    {/* Left Status Rail (Flutter Material 3 feel) */}
+                    <span aria-hidden="true" className={`absolute left-0 top-3.5 bottom-3.5 w-[3.5px] rounded-r-full ${accentRail}`} />
+
+                    {/* Row 1: Car Identity + Right-Aligned Total Cost Hero */}
+                    <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="m-0 text-[15px] font-extrabold text-[var(--erp-text-primary)] tracking-[-0.015em] leading-snug truncate">
+                          {car.make} {car.model}
+                        </h3>
+                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                           <IndianPlateBadge registration={car.registration} compact={true} />
+                          {car.year && (
+                            <span className="num text-[11px] font-semibold text-[var(--erp-text-muted)]">
+                              · {car.year}
+                            </span>
+                          )}
                           {m.isBooked && (
-                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[var(--erp-info-soft)] text-[var(--erp-info)] border border-[var(--erp-info-border)]">
+                            <span className="px-1.5 py-[1px] rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-[var(--erp-info-soft)] text-[var(--erp-info)]">
                               Booked
                             </span>
                           )}
                         </div>
-                        <h3 className="m-0 mt-1.5 text-sm font-bold text-[var(--erp-text-primary)] tracking-tight leading-snug truncate">
-                          {car.make} {car.model}
-                          {car.year ? (
-                            <span className="num text-[var(--erp-text-muted)] font-medium ml-1.5">
-                              {car.year}
-                            </span>
-                          ) : null}
-                        </h3>
                       </div>
-                      <VehicleAgeBadge days={m.daysInStock} isLegacy={car.isLegacy} compact={true} />
+
+                      <div className="text-right shrink-0">
+                        <div className="num text-[16px] font-extrabold text-[var(--erp-text-primary)] tracking-[-0.025em] leading-tight whitespace-nowrap">
+                          ₹{Number(car.totalCost || 0).toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[var(--erp-text-muted)] mt-0.5">
+                          Total Cost
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Band 2: Clean Meta Row (Party + Partner + Docs) */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <PartyChip isCustomer={agr.isCustomer} />
+                    {/* Row 2: Clean Inline Meta Strip (No nested boxes!) */}
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--erp-text-secondary)]">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <span className={`w-1.5 h-1.5 rounded-full ${docsDotColor}`} />
+                          <span className="num">{docs.count}/{docs.total}</span>
+                          <span className="font-medium text-[var(--erp-text-muted)]">docs</span>
+                        </span>
+                        <span className="text-[var(--erp-border-strong)]">•</span>
+                        <VehicleAgeBadge days={m.daysInStock} isLegacy={car.isLegacy} compact={true} />
+                        {!agr.isCustomer && (
+                          <>
+                            <span className="text-[var(--erp-border-strong)]">•</span>
+                            <span className="text-[10.5px] font-bold text-[var(--erp-warning)]">Dealer</span>
+                          </>
+                        )}
                         {car.partnerships?.length > 0 && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--erp-accent-soft)] text-[var(--erp-accent)] border border-[var(--erp-accent-border)]">
-                            Partnered
-                          </span>
+                          <>
+                            <span className="text-[var(--erp-border-strong)]">•</span>
+                            <span className="text-[10.5px] font-bold text-[var(--erp-accent)]">Partner</span>
+                          </>
                         )}
                       </div>
-                      <DocsScoreMeter car={car} align="right" />
+                      {car.sellerName && (
+                        <span className="text-[10.5px] font-medium text-[var(--erp-text-muted)] truncate max-w-[96px] text-right">
+                          {car.sellerName}
+                        </span>
+                      )}
                     </div>
 
-                    {/* Band 3: Financial Breakdown Box */}
-                    <div className="rounded-lg bg-[var(--erp-surface-subtle)]/75 border border-[var(--erp-border)] p-2.5 flex flex-col gap-2">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)]">
-                          Total Cost
-                        </span>
-                        <span className="num text-base font-bold text-[var(--erp-text-primary)] tracking-tight">
-                          ₹{Number(car.totalCost || 0).toLocaleString('en-IN')}
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden flex">
+                    {/* Row 3: Hairline Divider + Slim Cost Bar + Inline Breakdown */}
+                    <div className="pt-2.5 border-t border-[var(--erp-border)]/70 flex flex-col gap-1.5">
+                      <div className="w-full h-1.5 rounded-full bg-[var(--erp-surface-subtle)] overflow-hidden flex">
                         <div
-                          className="h-full bg-slate-500 dark:bg-slate-400"
+                          className="h-full bg-[var(--erp-accent)]/75 rounded-l-full"
                           style={{ width: `${m.purchPct}%` }}
                         />
                         {m.repairPct > 0 && (
-                          <div className="h-full bg-rose-500" style={{ width: `${m.repairPct}%` }} />
+                          <div className="h-full bg-rose-500 rounded-r-full" style={{ width: `${m.repairPct}%` }} />
                         )}
                       </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
-                        <span className="num text-[var(--erp-text-secondary)]">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="num font-semibold text-[var(--erp-text-secondary)]">
                           Buy ₹{Number(car.purchasePrice || 0).toLocaleString('en-IN')}
                         </span>
                         {Number(car.totalExpenses || 0) > 0 ? (
-                          <span className="num text-[var(--erp-danger)] font-semibold">
-                            +₹{Number(car.totalExpenses || 0).toLocaleString('en-IN')} repairs
+                          <span className="num font-semibold text-[var(--erp-danger)]">
+                            +₹{Number(car.totalExpenses || 0).toLocaleString('en-IN')} rep
                           </span>
                         ) : (
-                          <span className="text-[var(--erp-text-muted)]">No repairs</span>
+                          <span className="font-medium text-[var(--erp-text-muted)]">No repairs</span>
                         )}
                       </div>
                       {(m.hasFirmPending || m.hasPartnerPending) && (
-                        <div className="pt-1.5 border-t border-[var(--erp-border)] flex items-center justify-between gap-2 text-[11px] font-semibold">
-                          <span className="text-[var(--erp-warning)]">Pending Payable</span>
-                          <span className="num text-[var(--erp-warning)]">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--erp-warning)] pt-0.5">
+                          <span>Pending Payable</span>
+                          <span className="num">
                             {m.hasFirmPending
                               ? `₹${Number(car.purchasePendingBalance).toLocaleString('en-IN')} Firm`
                               : ''}
@@ -481,7 +516,7 @@ export default function InventoryClientList({
                       )}
                     </div>
 
-                    {/* Band 4: Actions Row */}
+                    {/* Row 4: Native Pill Actions (40px tap height) */}
                     <div className="flex items-center gap-2 pt-0.5">
                       <div className="flex-1 min-w-0">
                         <AgreementActionPill
@@ -498,10 +533,10 @@ export default function InventoryClientList({
                           e.stopPropagation();
                           setSelectedCar(car);
                         }}
-                        className="h-[34px] px-2.5 rounded-lg border border-[var(--erp-border)] bg-[var(--erp-surface)] hover:bg-[var(--erp-surface-subtle)] text-[var(--erp-text-secondary)] text-xs font-semibold inline-flex items-center gap-0.5 shrink-0 cursor-pointer"
+                        className="h-10 px-3.5 rounded-xl bg-[var(--erp-surface-subtle)] hover:bg-[var(--erp-accent-soft)] text-[var(--erp-text-primary)] hover:text-[var(--erp-accent)] text-xs font-bold inline-flex items-center gap-0.5 shrink-0 cursor-pointer transition-colors"
                       >
-                        <span>Open</span>
-                        <ChevronRight size={13} />
+                        <span>Details</span>
+                        <ChevronRight size={14} />
                       </button>
                     </div>
                   </div>

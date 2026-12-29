@@ -50,7 +50,7 @@ export default function PageHeader({
           )}
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-tight text-[var(--erp-text-primary)] m-0 truncate">
+              <h1 className="text-[20px] sm:text-[26px] font-bold sm:font-semibold tracking-[-0.025em] leading-tight text-[var(--erp-text-primary)] m-0 break-words">
                 {title}
               </h1>
               {badge}

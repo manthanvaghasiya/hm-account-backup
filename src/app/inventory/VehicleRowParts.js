@@ -268,8 +268,8 @@ export function AgreementActionPill({
       disabled={isBusy}
       onClick={onClick}
       title={agreement ? 'View / Print Agreement PDF' : 'Generate Agreement PDF'}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-semibold transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap ${
-        fullWidth ? 'w-full py-2 px-3 text-xs' : 'px-2.5 py-1.5 text-[11px]'
+      className={`inline-flex items-center justify-center gap-1.5 rounded-xl border font-bold transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap active:scale-[0.98] ${
+        fullWidth ? 'w-full h-10 px-3 text-xs' : 'px-2.5 py-1.5 text-[11px]'
       } ${tone}`}
     >
       {isBusy ? (

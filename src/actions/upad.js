@@ -40,6 +40,27 @@ export async function giveAdvance(formData) {
     const finalDescription2 = description ? `${description} - ${targetAcc.name}` : `${baseDescription2} - ${targetAcc.name}`;
 
     await prisma.$transaction(async (tx) => {
+      // Serialize identical submissions per recipient+source+amount to block 4G double/triple taps
+      const lockKey = `hm_upad_${accountId}_${sourceAccountId}_${amount}_${isSalary ? 'SAL' : 'UPAD'}`;
+      try {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      } catch {}
+
+      const recentDup = await tx.transaction.findFirst({
+        where: {
+          accountId,
+          amount,
+          category: isSalary ? 'SALARY' : 'UPAD_WITHDRAWAL',
+          date: txDate,
+          description: finalDescription1,
+          createdAt: { gte: new Date(Date.now() - 60_000) },
+        },
+        select: { id: true },
+      });
+      if (recentDup) {
+        throw new Error('Duplicate entry blocked: this exact advance/salary was just saved seconds ago.');
+      }
+
       await checkSufficientBalance(tx, sourceAccountId, amount);
       
       const batchId = crypto.randomUUID();
@@ -52,7 +73,7 @@ export async function giveAdvance(formData) {
 
       await tx.transaction.create({
         data: {
-          date: dateStr ? new Date(dateStr) : new Date(),
+          date: txDate,
           transactionMode: agentBalanceType || (sourceAcc.type === 'BANK' ? 'BANK' : 'CASH'),
           type: targetTxType,
           amount,
@@ -81,6 +102,7 @@ export async function giveAdvance(formData) {
 
     revalidatePath('/upad');
     revalidatePath('/accounts');
+    revalidatePath('/history');
     revalidatePath('/rojmel');
     return { success: true };
   } catch (error) {
@@ -116,6 +138,25 @@ export async function settleBill(formData) {
     const finalDescription = `${baseDescription} - ${vendorAcc.name}`;
 
     await prisma.$transaction(async (tx) => {
+      const lockKey = `hm_settle_${accountId}_${sourceAccountId}_${amount}`;
+      try {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      } catch {}
+
+      const recentDup = await tx.transaction.findFirst({
+        where: {
+          accountId,
+          amount,
+          date: txDate,
+          description: finalDescription,
+          createdAt: { gte: new Date(Date.now() - 60_000) },
+        },
+        select: { id: true },
+      });
+      if (recentDup) {
+        throw new Error('Duplicate entry blocked: this exact settlement was just saved seconds ago.');
+      }
+
       if (amount > 0 && sourceAccountId) {
         await checkSufficientBalance(tx, sourceAccountId, amount);
       }

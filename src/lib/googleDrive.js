@@ -267,19 +267,30 @@ export async function driveDownload(pathParts) {
   if (!node || node.mimeType === 'application/vnd.google-apps.folder') return null;
   return downloadById(token, node.id, node.size);
 }
+let warnedMissingFoldersField = false;
+
 export async function driveListFolder(folderParts) {
   assertSafeParts(folderParts, 'list');
   if (appsScriptConfigured()) {
     const d = await appsScriptCall('list', { folderParts });
     const files = Array.isArray(d.files) ? d.files : [];
-    const folders = Array.isArray(d.folders) ? d.folders.filter((f) => typeof f === 'string') : [];
-    return { folder: folderParts.join('/'), fileCount: files.length, files, folders };
+    const foldersSupported = Array.isArray(d.folders);
+    const folders = foldersSupported ? d.folders.filter((f) => typeof f === 'string') : [];
+    if (!foldersSupported && !warnedMissingFoldersField) {
+      warnedMissingFoldersField = true;
+      console.warn(JSON.stringify({
+        kind: 'WARN',
+        event: 'DRIVE_LIST_NO_FOLDERS_FIELD',
+        note: 'Deployed Apps Script list handler omitted `folders[]`. Update script.google.com list response to return folders for same-car folder reuse.',
+      }));
+    }
+    return { folder: folderParts.join('/'), fileCount: files.length, files, folders, foldersSupported };
   }
   const token = await accessToken();
   const folderId = await findFolder(token, folderParts); // list must not create
-  if (!folderId) return { folder: folderParts.join('/'), fileCount: 0, files: [], folders: [] };
+  if (!folderId) return { folder: folderParts.join('/'), fileCount: 0, files: [], folders: [], foldersSupported: true };
   const d = await api(token, `files?q=${encodeURIComponent(`'${folderId}' in parents and trashed=false`)}&fields=files(id,name,size,mimeType)&pageSize=200`);
   const files = (d.files || []).filter((x) => x.mimeType !== 'application/vnd.google-apps.folder').map((x) => ({ name: x.name, size: Number(x.size || 0) }));
   const folders = (d.files || []).filter((x) => x.mimeType === 'application/vnd.google-apps.folder').map((x) => x.name);
-  return { folder: folderParts.join('/'), fileCount: files.length, files, folders };
+  return { folder: folderParts.join('/'), fileCount: files.length, files, folders, foldersSupported: true };
 }

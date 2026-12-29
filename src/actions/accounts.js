@@ -312,19 +312,41 @@ export async function injectCapital(formData) {
     const account = await prisma.account.findUnique({ where: { id: accountId } });
     if (!account) throw new Error('Account not found');
 
-    await prisma.transaction.create({
-      data: {
-        date,
-        transactionMode: account.type === 'BANK' ? 'BANK' : 'CASH',
-        type: 'CREDIT',
-        amount,
-        accountId,
-        category: 'CAPITAL_INJECTION',
-        description: 'Capital Introduced / Opening Balance'
+    await prisma.$transaction(async (tx) => {
+      const lockKey = `hm_cap_${accountId}_${amount}`;
+      try {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      } catch {}
+
+      const recentDup = await tx.transaction.findFirst({
+        where: {
+          accountId,
+          amount,
+          category: 'CAPITAL_INJECTION',
+          date,
+          createdAt: { gte: new Date(Date.now() - 60_000) },
+        },
+        select: { id: true },
+      });
+      if (recentDup) {
+        throw new Error('Duplicate entry blocked: this exact capital injection was just saved seconds ago.');
       }
+
+      await tx.transaction.create({
+        data: {
+          date,
+          transactionMode: account.type === 'BANK' ? 'BANK' : 'CASH',
+          type: 'CREDIT',
+          amount,
+          accountId,
+          category: 'CAPITAL_INJECTION',
+          description: 'Capital Introduced / Opening Balance'
+        }
+      });
     });
 
     revalidatePath('/accounts');
+    revalidatePath('/history');
     revalidatePath('/rojmel');
     return { success: true };
   } catch (error) {

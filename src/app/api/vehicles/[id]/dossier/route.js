@@ -34,6 +34,18 @@ export async function GET(request, context) {
         agreements: {
           orderBy: { createdAt: 'desc' },
         },
+        tokens: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            status: true,
+            partyType: true,
+            customerName: true,
+            customerMobile: true,
+            date: true,
+            uploadedDocs: true,
+          },
+        },
       },
     });
 

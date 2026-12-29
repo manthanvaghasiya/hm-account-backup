@@ -12,7 +12,11 @@ const nextConfig = {
       './public/templates/sale-bg.png',
       './public/templates/purchase-bg.png',
     ],
-    '/api/vehicles/[id]/dossier': ['./public/without_background_logo.png', './public/icon-192.png'],
+    '/api/vehicles/[id]/dossier': [
+      './public/without_background_logo.png',
+      './public/hariram-mark.png',
+      './public/icon-192.png',
+    ],
   },
   experimental: {
     agentUpgrade: 'security',

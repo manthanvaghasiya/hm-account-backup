@@ -16,28 +16,52 @@ function safePdfText(val, fallback = '-') {
 }
 
 function addPdfHeader(doc, title, subtitle, kpis) {
-  doc.setFontSize(15);
+  // Flagship Hariram Motors Obsidian + Royal Violet Report Banner
+  doc.setFillColor(11, 15, 23);
+  doc.rect(0, 0, 297, 22, 'F');
+  doc.setFillColor(109, 79, 196);
+  doc.rect(0, 22, 297, 1.3, 'F');
+
+  doc.setFontSize(13.5);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(15, 23, 42);
-  doc.text(`HARIRAM CARS - ${safePdfText(title.toUpperCase())}`, 14, 15);
+  doc.setTextColor(255, 255, 255);
+  doc.text(`HARIRAM MOTORS  ·  ${safePdfText(title.toUpperCase())}`, 14, 11);
 
-  doc.setFontSize(8.5);
+  doc.setFontSize(7.8);
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text(safePdfText(subtitle), 14, 21);
+  doc.setTextColor(167, 148, 235);
+  doc.text(safePdfText(subtitle), 14, 17.5);
 
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(14, 24, 269, 13, 2, 2, 'FD');
-  doc.setFontSize(8);
+  doc.setFillColor(248, 249, 252);
+  doc.setDrawColor(218, 224, 232);
+  doc.roundedRect(14, 26.5, 269, 11.5, 2, 2, 'FD');
+  doc.setFontSize(7.8);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(15, 23, 42);
 
   kpis.forEach((item, idx) => {
-    const xPos = 18 + idx * 65;
+    const xPos = 18 + idx * 66;
     doc.setTextColor(...(item.color || [15, 23, 42]));
-    doc.text(safePdfText(item.text), xPos, 32);
+    doc.text(safePdfText(item.text), xPos, 33.8);
   });
+}
+
+function addPdfFooters(doc) {
+  const count = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= count; i++) {
+    doc.setPage(i);
+    doc.setFillColor(109, 79, 196);
+    doc.rect(0, 200.5, 297, 0.7, 'F');
+    doc.setFillColor(11, 15, 23);
+    doc.rect(0, 201.2, 297, 8.8, 'F');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(191, 201, 222);
+    doc.text('Hariram Motors Accounting  ·  Simada Canal, BRTS Rd, Surat  ·  Confidential Internal Report', 14, 206.8);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(167, 148, 235);
+    doc.text(`Page ${i} of ${count}`, 283, 206.8, { align: 'right' });
+  }
 }
 
 export function exportFilteredVehiclesReport({ vehicles, metrics, filterLabel, startDate, endDate, format }) {
@@ -98,9 +122,12 @@ export function exportFilteredVehiclesReport({ vehicles, metrics, filterLabel, s
       safePdfText(r['Agreement Status'])
     ]),
     theme: 'striped',
-    headStyles: { fillColor: [79, 70, 229], textColor: [255, 255, 255], fontStyle: 'bold' },
-    styles: { fontSize: 6.5, cellPadding: 1.8 }
+    headStyles: { fillColor: [11, 15, 23], textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 249, 252] },
+    styles: { fontSize: 6.5, cellPadding: 2 },
+    margin: { bottom: 14 },
   });
+  addPdfFooters(doc);
   doc.save(`${fileName}.pdf`);
   return rows.length;
 }
@@ -148,9 +175,12 @@ export function exportFilteredExpensesReport({ expenses, totalAmount, filterLabe
       r['Status']
     ]),
     theme: 'striped',
-    headStyles: { fillColor: [225, 29, 72], textColor: [255, 255, 255], fontStyle: 'bold' },
-    styles: { fontSize: 7.5, cellPadding: 2 }
+    headStyles: { fillColor: [11, 15, 23], textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 249, 252] },
+    styles: { fontSize: 7.5, cellPadding: 2.2 },
+    margin: { bottom: 14 },
   });
+  addPdfFooters(doc);
   doc.save(`${fileName}.pdf`);
   return rows.length;
 }
@@ -189,9 +219,12 @@ export function exportFilteredAccountsReport({ accounts, startDate, endDate, for
       `${r['Profit Share (%)']}%`
     ]),
     theme: 'striped',
-    headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
-    styles: { fontSize: 7.5, cellPadding: 2 }
+    headStyles: { fillColor: [11, 15, 23], textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 249, 252] },
+    styles: { fontSize: 7.5, cellPadding: 2.2 },
+    margin: { bottom: 14 },
   });
+  addPdfFooters(doc);
   doc.save(`${fileName}.pdf`);
   return rows.length;
 }
@@ -246,10 +279,12 @@ export function exportFilteredTransactionsReport({ transactions, txMetrics, titl
       safePdfText(r['Linked Vehicle'])
     ]),
     theme: 'striped',
-    headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
-    alternateRowStyles: { fillColor: [248, 250, 252] },
-    styles: { fontSize: 7, cellPadding: 2 }
+    headStyles: { fillColor: [11, 15, 23], textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 249, 252] },
+    styles: { fontSize: 7, cellPadding: 2.2 },
+    margin: { bottom: 14 },
   });
+  addPdfFooters(doc);
   doc.save(`${fileName}.pdf`);
   return rows.length;
 }

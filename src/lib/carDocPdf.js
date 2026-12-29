@@ -175,38 +175,95 @@ export async function combineCarDocPdf(entries, reg = '') {
     keywords: ordered.map(([label, dataUrl]) => docMarker(label, dataUrl)).join(' '),
   });
 
+  const totalPages = pages.length;
   pages.forEach((page, i) => {
     if (i) doc.addPage();
+
+    // Luxury Obsidian Header Band + Royal Violet Accent Rule (matches Complete RTO Dossier)
+    doc.setFillColor(11, 15, 23);
+    doc.rect(0, 0, 210, 20, 'F');
+    doc.setFillColor(109, 79, 196);
+    doc.rect(0, 20, 210, 1.2, 'F');
+
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.setTextColor(15, 23, 42);
-    const header = page.kind === 'PAIR'
-      ? `${page.title}${reg ? ` — ${reg}` : ''}`
-      : `${page.label}${reg ? ` — ${reg}` : ''}`;
-    doc.text(header, 14, 13);
+    doc.setFontSize(11);
+    doc.setTextColor(255, 255, 255);
+    const header = page.kind === 'PAIR' ? page.title : page.label;
+    doc.text(header.toUpperCase(), 12, 9.5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(167, 148, 235);
+    doc.text('HARIRAM MOTORS  ·  VERIFIED VEHICLE DOCUMENT SCAN', 12, 15.5);
+
+    if (reg) {
+      doc.setFillColor(21, 27, 42);
+      doc.setDrawColor(167, 148, 235);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(156, 5.2, 42, 9.5, 2, 2, 'FD');
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(255, 255, 255);
+      doc.text(String(reg).toUpperCase(), 177, 11.3, { align: 'center' });
+    }
 
     if (page.kind === 'PAIR') {
       // Top card: Front
-      doc.setDrawColor(203, 213, 225);
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(218, 224, 232);
       doc.setLineWidth(0.35);
-      doc.roundedRect(14, 18, 182, 128, 2, 2);
-      doc.setFontSize(9);
+      doc.roundedRect(12, 26, 186, 122, 3, 3, 'FD');
+      doc.setFillColor(243, 240, 252);
+      doc.roundedRect(16, 30, 18, 6, 1.5, 1.5, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(109, 79, 196);
+      doc.text('FRONT', 25, 34.2, { align: 'center' });
+      doc.setFontSize(8.5);
       doc.setTextColor(71, 85, 105);
-      doc.text(page.frontLabel.toUpperCase(), 18, 24);
-      drawFitImage(doc, page.frontUrl, 18, 27, 174, 115);
+      doc.text(page.frontLabel.toUpperCase(), 38, 34.4);
+      drawFitImage(doc, page.frontUrl, 16, 39, 178, 105);
 
       // Subtle dashed divider
+      doc.setDrawColor(203, 213, 225);
       doc.setLineDashPattern([2, 2], 0);
-      doc.line(14, 151, 196, 151);
+      doc.line(16, 152.5, 194, 152.5);
       doc.setLineDashPattern([], 0);
 
       // Bottom card: Back
-      doc.roundedRect(14, 156, 182, 128, 2, 2);
-      doc.text(page.backLabel.toUpperCase(), 18, 162);
-      drawFitImage(doc, page.backUrl, 18, 165, 174, 115);
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(218, 224, 232);
+      doc.roundedRect(12, 157, 186, 122, 3, 3, 'FD');
+      doc.setFillColor(243, 240, 252);
+      doc.roundedRect(16, 161, 18, 6, 1.5, 1.5, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(109, 79, 196);
+      doc.text('BACK', 25, 165.2, { align: 'center' });
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(page.backLabel.toUpperCase(), 38, 165.4);
+      drawFitImage(doc, page.backUrl, 16, 170, 178, 105);
     } else {
-      drawFitImage(doc, page.dataUrl, 14, 20, 182, 262);
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(218, 224, 232);
+      doc.setLineWidth(0.35);
+      doc.roundedRect(12, 27, 186, 252, 3, 3, 'FD');
+      drawFitImage(doc, page.dataUrl, 16, 32, 178, 242);
     }
+
+    // Matching Obsidian Footer Bar
+    doc.setFillColor(109, 79, 196);
+    doc.rect(0, 286.5, 210, 0.7, 'F');
+    doc.setFillColor(11, 15, 23);
+    doc.rect(0, 287.2, 210, 9.8, 'F');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(191, 201, 222);
+    doc.text(`Hariram Motors  ·  Simada Canal, BRTS Rd, Surat${reg ? `  ·  ${String(reg).toUpperCase()}` : ''}`, 12, 293.3);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(167, 148, 235);
+    doc.text(`Page ${i + 1} of ${totalPages}`, 198, 293.3, { align: 'right' });
   });
   return Buffer.from(doc.output('arraybuffer'));
 }

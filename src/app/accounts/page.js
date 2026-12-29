@@ -24,30 +24,31 @@ export default async function AccountsPage() {
   const cookieStore = await cookies();
   const { year, month } = getEffectiveGlobalMonth(cookieStore);
 
-  const { accounts } = await getAccountBalances(year, month);
-
-  const rawVehicles = await prisma.vehicle.findMany({
-    where: { status: 'SOLD' },
-    select: {
-      id: true,
-      make: true,
-      model: true,
-      year: true,
-      registration: true,
-      salePendingBalance: true,
-      receivableAccountId: true,
-      receivableAccount: { select: { id: true, name: true, type: true } },
-      customerName: true,
-      customerMobile: true,
-      salePrice: true,
-      saleDate: true,
-      updatedAt: true
-    },
-    orderBy: [
-      { salePendingBalance: 'desc' },
-      { saleDate: 'desc' }
-    ]
-  });
+  const [{ accounts }, rawVehicles] = await Promise.all([
+    getAccountBalances(year, month),
+    prisma.vehicle.findMany({
+      where: { status: 'SOLD' },
+      select: {
+        id: true,
+        make: true,
+        model: true,
+        year: true,
+        registration: true,
+        salePendingBalance: true,
+        receivableAccountId: true,
+        receivableAccount: { select: { id: true, name: true, type: true } },
+        customerName: true,
+        customerMobile: true,
+        salePrice: true,
+        saleDate: true,
+        updatedAt: true
+      },
+      orderBy: [
+        { salePendingBalance: 'desc' },
+        { saleDate: 'desc' }
+      ]
+    }),
+  ]);
   const vehicles = rawVehicles.map(v => ({
     ...v,
     salePendingBalance: Number(v.salePendingBalance || 0),

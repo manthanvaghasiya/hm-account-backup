@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { jwtVerify, SignJWT } from 'jose';
 import { cookies } from 'next/headers';
 
@@ -82,9 +83,9 @@ export async function deleteSession() {
   });
 }
 
-export async function getSession() {
+export const getSession = cache(async function getSession() {
   const cookieStore = await cookies();
   const session = cookieStore.get('session')?.value;
   if (!session) return null;
   return await decrypt(session);
-}
+});

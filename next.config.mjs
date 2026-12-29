@@ -3,6 +3,8 @@ import withPWAInit from '@ducanh2912/next-pwa';
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   turbopack: {},
+  compress: true,
+  poweredByHeader: false,
   outputFileTracingIncludes: {
     '/api/agreements/[id]/pdf': [
       './public/without_background_logo.png',
@@ -14,6 +16,7 @@ const nextConfig = {
   },
   experimental: {
     agentUpgrade: 'security',
+    optimizePackageImports: ['lucide-react', 'recharts'],
   },
   async headers() {
     const scriptEval = process.env.NODE_ENV === 'production' ? '' : " 'unsafe-eval'";

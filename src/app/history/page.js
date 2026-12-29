@@ -18,34 +18,55 @@ export default async function HistoryPage() {
 
   const cookieStore = await cookies();
   const { year, month } = getEffectiveGlobalMonth(cookieStore);
+  const { startDate: monthStart, endDate: monthEnd } = getIstMonthBounds(year, month);
 
-  const { expenses } = await getAllExpenses(year, month);
-  const { income } = await getAllIncome(year, month);
+  // Execute all 5 independent DB queries in parallel (cuts remote DB wait ~3-4x)
+  const [
+    { expenses },
+    { income },
+    accountsRaw,
+    vehiclesRaw,
+    soldVehiclesRaw,
+  ] = await Promise.all([
+    getAllExpenses(year, month),
+    getAllIncome(year, month),
+    prisma.account.findMany({
+      orderBy: { type: 'asc' },
+    }),
+    prisma.vehicle.findMany({
+      where: { status: 'IN_STOCK' },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        make: true,
+        model: true,
+        year: true,
+        registration: true,
+        status: true,
+        purchasePrice: true,
+        legacyExpenses: true,
+        expenses: { select: { amount: true } },
+      },
+    }),
+    prisma.vehicle.findMany({
+      where: {
+        status: 'SOLD',
+        saleDate: {
+          gte: monthStart,
+          lte: monthEnd,
+        },
+      },
+      include: {
+        partnerships: true,
+      },
+    }),
+  ]);
 
-  const accountsRaw = await prisma.account.findMany({
-    orderBy: { type: 'asc' }
-  });
   const accounts = accountsRaw.map(acc => ({
     ...acc,
     openingBalance: Number(acc.openingBalance),
     profitShare: Number(acc.profitShare || 0)
   }));
-
-  const vehiclesRaw = await prisma.vehicle.findMany({
-    where: { status: 'IN_STOCK' },
-    orderBy: { createdAt: 'desc' },
-    select: {
-      id: true,
-      make: true,
-      model: true,
-      year: true,
-      registration: true,
-      status: true,
-      purchasePrice: true,
-      legacyExpenses: true,
-      expenses: { select: { amount: true } }
-    }
-  });
 
   const vehicles = vehiclesRaw.map(v => {
     const totalExpenses = v.expenses.reduce((sum, exp) => sum + Number(exp.amount), 0);
@@ -60,21 +81,6 @@ export default async function HistoryPage() {
       status: v.status,
       totalCost
     };
-  });
-
-  const { startDate: monthStart, endDate: monthEnd } = getIstMonthBounds(year, month);
-
-  const soldVehiclesRaw = await prisma.vehicle.findMany({
-    where: {
-      status: 'SOLD',
-      saleDate: {
-        gte: monthStart,
-        lte: monthEnd
-      }
-    },
-    include: {
-      partnerships: true
-    }
   });
 
   // Matches 4ff9840 cash-basis rule in profit.js & export.js (repairs are deducted in totalExpenses)

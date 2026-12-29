@@ -34,37 +34,71 @@ export default async function ExpensesPage({ searchParams }) {
   }
   const targetDate = awaitedParams?.date || defaultDateStr;
 
-  const { expenses } = await getRecentExpenses(targetDate);
-  
+  const sixtyDaysAgo = new Date();
+  sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
+
+  // Kick off independent queries in parallel to cut remote DB latency ~3x
+  const vehiclesPromise = prisma.vehicle.findMany({
+    where: {
+      OR: [
+        { status: 'IN_STOCK' },
+        {
+          status: 'SOLD',
+          saleDate: { gte: sixtyDaysAgo }
+        }
+      ]
+    },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      make: true,
+      model: true,
+      year: true,
+      registration: true,
+      status: true,
+      purchasePrice: true,
+      legacyExpenses: true,
+      expenses: { select: { amount: true } },
+      tokens: {
+        where: { status: 'ACTIVE' },
+        select: { id: true, amount: true, customerName: true }
+      }
+    }
+  });
+
+  const popularDescPromise = prisma.expense.groupBy({
+    by: ['expenseType', 'description'],
+    _count: { description: true },
+    where: {
+      status: { not: 'REJECTED' },
+      description: { not: '' }
+    },
+    orderBy: {
+      _count: { description: 'desc' }
+    },
+    take: 100
+  }).catch((e) => {
+    console.error('Failed to fetch popular descriptions:', e);
+    return [];
+  });
+
+  const [{ expenses }, rawDesc] = await Promise.all([
+    getRecentExpenses(targetDate),
+    popularDescPromise,
+  ]);
+
   let accounts = [];
   let openingCash = 0;
   let closingCash = 0;
   let pendingExpenses = [];
   let staffWallet = null;
-  let popularDescriptions = [];
-  try {
-    const rawDesc = await prisma.expense.groupBy({
-      by: ['expenseType', 'description'],
-      _count: { description: true },
-      where: {
-        status: { not: 'REJECTED' },
-        description: { not: '' }
-      },
-      orderBy: {
-        _count: { description: 'desc' }
-      },
-      take: 100
-    });
-    popularDescriptions = rawDesc
-      .filter(d => d.description && !d.description.startsWith('Auto-Entry:') && !d.description.startsWith('Token Received:'))
-      .map(d => ({
-        expenseType: d.expenseType,
-        description: d.description.trim(),
-        count: d._count.description
-      }));
-  } catch (e) {
-    console.error('Failed to fetch popular descriptions:', e);
-  }
+  const popularDescriptions = (rawDesc || [])
+    .filter(d => d.description && !d.description.startsWith('Auto-Entry:') && !d.description.startsWith('Token Received:'))
+    .map(d => ({
+      expenseType: d.expenseType,
+      description: d.description.trim(),
+      count: d._count.description
+    }));
 
   if (isAdmin) {
     const [accRes, cashRes, pendRes] = await Promise.all([
@@ -149,36 +183,7 @@ export default async function ExpensesPage({ searchParams }) {
     }
   }
 
-  const sixtyDaysAgo = new Date();
-  sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
-
-  const vehiclesRaw = await prisma.vehicle.findMany({
-    where: { 
-      OR: [
-        { status: 'IN_STOCK' },
-        { 
-          status: 'SOLD',
-          saleDate: { gte: sixtyDaysAgo }
-        }
-      ]
-    },
-    orderBy: { createdAt: 'desc' },
-    select: {
-      id: true,
-      make: true,
-      model: true,
-      year: true,
-      registration: true,
-      status: true,
-      purchasePrice: true,
-      legacyExpenses: true,
-      expenses: { select: { amount: true } },
-      tokens: { 
-        where: { status: 'ACTIVE' },
-        select: { id: true, amount: true, customerName: true }
-      }
-    }
-  });
+  const vehiclesRaw = await vehiclesPromise;
 
   const vehicles = vehiclesRaw.map(v => {
     const totalExpenses = v.expenses.reduce((sum, exp) => sum + Number(exp.amount), 0);

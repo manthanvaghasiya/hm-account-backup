@@ -106,7 +106,8 @@ export default function TopBar({ session, initialMonth }) {
   const isStaff = session?.role === 'STAFF';
 
   return (
-    <header className="sticky top-0 z-20 shrink-0 h-14 px-3.5 sm:px-6 bg-[var(--erp-surface)]/85 backdrop-blur-xl border-b border-[var(--erp-border)] flex items-center justify-between gap-3 no-print">
+    <header className="sticky top-0 z-20 shrink-0 pt-[env(safe-area-inset-top,0px)] bg-[var(--erp-surface)]/95 backdrop-blur-xl border-b border-[var(--erp-border)] no-print">
+      <div className="h-14 px-3 sm:px-6 flex items-center justify-between gap-3">
       {/* Left: Mobile Monogram + Current Page Context */}
       <div className="flex items-center gap-2.5 min-w-0">
         <Link
@@ -179,6 +180,7 @@ export default function TopBar({ session, initialMonth }) {
         </div>
 
         <ThemeToggle compact={true} className="!w-10 !h-10 md:!w-8 md:!h-8 !rounded-xl md:!rounded-lg" />
+      </div>
       </div>
 
       {/* Single global command-palette listener mounted on ALL viewports (mobile, tablet & desktop) */}

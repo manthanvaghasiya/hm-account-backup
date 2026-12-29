@@ -34,17 +34,30 @@ export default function VehicleDetailsModal({
   const router = useRouter();
   const [previousCycles, setPreviousCycles] = useState([]);
   const [inspectingCycle, setInspectingCycle] = useState(null);
+  const [pendingOverride, setPendingOverride] = useState(null); // { carId, value }
   const cyclesRef = useRef(null);
-  const activeCar = inspectingCycle || car;
+  const baseCar =
+    car && pendingOverride && pendingOverride.carId === car.id
+      ? { ...car, salePendingBalance: pendingOverride.value }
+      : car;
+  const activeCar = inspectingCycle || baseCar;
   const isReadOnlyCycle = Boolean(inspectingCycle);
 
   useEffect(() => {
-    setInspectingCycle(null);
-    if (!isOpen || !car?.id || !car?.registration) {
-      setPreviousCycles([]);
-      return;
-    }
     let cancelled = false;
+    const resetTimer = setTimeout(() => {
+      if (cancelled) return;
+      setInspectingCycle(null);
+      if (!isOpen || !car?.id || !car?.registration) {
+        setPreviousCycles([]);
+      }
+    }, 0);
+    if (!isOpen || !car?.id || !car?.registration) {
+      return () => {
+        cancelled = true;
+        clearTimeout(resetTimer);
+      };
+    }
     getVehicleCyclesByRegistration(car.registration, car.id).then((res) => {
       if (!cancelled && res?.success) {
         setPreviousCycles(res.cycles || []);
@@ -52,6 +65,7 @@ export default function VehicleDetailsModal({
     });
     return () => {
       cancelled = true;
+      clearTimeout(resetTimer);
     };
   }, [isOpen, car?.id, car?.registration]);
 
@@ -141,7 +155,7 @@ export default function VehicleDetailsModal({
             />
 
             {isReadOnlyCycle && (
-              <div className="px-6 py-2.5 bg-indigo-50 border-b border-indigo-200 flex items-center justify-between gap-2 shrink-0">
+              <div className="px-3.5 sm:px-6 py-2.5 bg-indigo-50 border-b border-indigo-200 flex items-center justify-between gap-2 shrink-0">
                 <span className="text-xs font-bold text-indigo-900">
                   Viewing Historical Cycle (Read-Only)
                 </span>
@@ -156,7 +170,7 @@ export default function VehicleDetailsModal({
             )}
 
             {!isReadOnlyCycle && previousCycles.length > 0 && !isEditMode && (
-              <div ref={cyclesRef} className="px-6 py-3 bg-slate-100/90 border-b border-slate-200 shrink-0">
+              <div ref={cyclesRef} className="px-3.5 sm:px-6 py-3 bg-slate-100/90 border-b border-slate-200 shrink-0">
                 <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-600 mb-2">
                   <History size={12} className="text-indigo-600" />
                   <span>Previous Cycles ({previousCycles.length})</span>
@@ -196,7 +210,7 @@ export default function VehicleDetailsModal({
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:p-6 space-y-4 sm:space-y-6 pb-[max(env(safe-area-inset-bottom,0px),20px)]">
               {isEditMode && !isReadOnlyCycle ? (
                 <VehicleEditForm
                   car={activeCar}
@@ -276,7 +290,7 @@ export default function VehicleDetailsModal({
           car={car}
           accounts={accounts}
           onSuccess={(res) => {
-            car.salePendingBalance = res.newPending;
+            setPendingOverride({ carId: car.id, value: res.newPending });
             router.refresh();
           }}
         />

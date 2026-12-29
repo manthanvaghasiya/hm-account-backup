@@ -359,11 +359,11 @@ html.dark .glass-card:hover {
 
 @media (max-width: 767px) {
   .mobile-safe-main {
-    padding-top: max(env(safe-area-inset-top, 0px), 10px) !important;
+    padding-top: 0 !important;
   }
 
   .mobile-sheet-wrapper {
-    padding-top: max(env(safe-area-inset-top, 0px), 32px) !important;
+    padding-top: max(env(safe-area-inset-top, 0px), 16px) !important;
   }
 }
 

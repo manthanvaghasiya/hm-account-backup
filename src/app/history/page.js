@@ -123,7 +123,7 @@ export default async function HistoryPage() {
   const periodLabel = new Date(year, month, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
 
   return (
-    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-4 sm:gap-5 text-[var(--erp-text-primary)] pb-24 lg:pb-10">
+    <div className="w-full max-w-7xl mx-auto px-2.5 py-3 sm:p-6 lg:p-8 flex flex-col gap-4 sm:gap-5 text-[var(--erp-text-primary)] pb-24 lg:pb-10">
       <PageHeader
         title="Ledger History & Rojmel"
         subtitle={`Monthly cash-basis income, expenses & reconciliation for ${periodLabel}.`}

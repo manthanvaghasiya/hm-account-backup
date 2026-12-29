@@ -24,89 +24,97 @@ export default function VehicleModalHeader({
 }) {
   return (
     <>
-      <div className="px-6 py-5 border-b border-slate-200 bg-white flex justify-between items-start shrink-0">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight m-0 mb-1 flex items-center gap-2 flex-wrap">
-              <span>{car.make} {car.model}</span>
+      <div className="px-4 pt-[max(env(safe-area-inset-top,0px),14px)] pb-3 sm:px-6 sm:py-5 border-b border-slate-200 bg-white shrink-0 flex flex-col gap-3">
+        {/* Row 1: Car Title, Plate, Badges & Full-Size Close Button */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[19px] sm:text-2xl font-black text-slate-900 tracking-tight m-0 leading-snug flex items-center gap-2 flex-wrap">
+              <span className="truncate">{car.make} {car.model}</span>
               {car.year ? (
-                <span className="text-indigo-600 font-bold text-base bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
-                  ({car.year})
+                <span className="num text-indigo-700 font-extrabold text-xs sm:text-sm bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-200 shrink-0">
+                  {car.year}
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={() => setIsEditMode(true)}
-                  className="text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded border border-dashed border-indigo-300 cursor-pointer"
+                  className="text-[11px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 py-1 rounded-lg border border-dashed border-indigo-300 cursor-pointer shrink-0"
                   title="Click to enter model year"
                 >
                   + Set Year
                 </button>
               )}
             </h2>
-            {!isEditMode && !isDeleteMode && (
-              <div className="flex items-center gap-1.5">
-                <a
-                  href={`/api/vehicles/${car.id}/dossier?download=1`}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md transition-colors"
-                  title="Download Complete RTO Packet (PDF)"
-                >
-                  <FileArchive size={13} />
-                  <span className="hidden sm:inline">RTO Packet</span>
-                </a>
+
+            <div className="flex gap-1.5 items-center flex-wrap mt-1.5">
+              <span className="num font-mono text-[11px] bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md font-bold text-slate-700 uppercase tracking-wider">
+                {car.registration || 'UNREGISTERED'}
+              </span>
+              {previousCyclesCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setIsEditMode(true)}
-                  className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
-                  title="Edit Vehicle"
+                  onClick={onJumpToCycles}
+                  className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider bg-indigo-100 hover:bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded-md font-bold border border-indigo-200 transition-colors cursor-pointer"
+                  title="View previous Hariram Motors buy/sell deals for this registration"
                 >
-                  <PenSquare size={16} />
+                  <History size={11} />
+                  Repeat #{previousCyclesCount + 1}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setIsDeleteMode(true)}
-                  className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
-                  title="Delete Vehicle"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            )}
+              )}
+              {car.partnerships && car.partnerships.length > 0 && (
+                <span className="text-[10px] uppercase tracking-wider bg-purple-100 text-purple-700 px-2 py-0.5 rounded-md font-bold border border-purple-200">
+                  Partnered
+                </span>
+              )}
+              {car.isLegacy && (
+                <span className="bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md text-[10px] uppercase tracking-wider font-bold">
+                  Legacy
+                </span>
+              )}
+            </div>
           </div>
-          <div className="flex gap-2 items-center">
-            <span className="text-xs bg-slate-100 border border-slate-200 px-2 py-0.5 rounded font-bold text-slate-500 uppercase tracking-widest">
-              {car.registration || 'UNREGISTERED'}
-            </span>
-            {previousCyclesCount > 0 && (
-              <button
-                type="button"
-                onClick={onJumpToCycles}
-                className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider bg-indigo-100 hover:bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded font-bold border border-indigo-200 transition-colors cursor-pointer"
-                title="View previous Hariram Motors buy/sell deals for this registration"
-              >
-                <History size={11} />
-                Repeat Car (#{previousCyclesCount + 1})
-              </button>
-            )}
-            {car.partnerships && car.partnerships.length > 0 && (
-              <span className="text-xs uppercase tracking-widest bg-purple-100 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-200">
-                Partnered
-              </span>
-            )}
-            {car.isLegacy && (
-              <span className="bg-amber-100 text-amber-700 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold">
-                Legacy
-              </span>
-            )}
-          </div>
+
+          <button
+            type="button"
+            aria-label="Close vehicle details"
+            onClick={onClose}
+            className="w-10 h-10 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+          >
+            <X size={20} strokeWidth={2.4} />
+          </button>
         </div>
-        <button 
-          type="button"
-          onClick={onClose}
-          className="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 transition-colors"
-        >
-          <X size={20} />
-        </button>
+
+        {/* Row 2: Dedicated Flutter-Grade Action Pill Bar (Full Labels & 40px Tap Height) */}
+        {!isEditMode && !isDeleteMode && (
+          <div className="grid grid-cols-3 gap-2">
+            <a
+              href={`/api/vehicles/${car.id}/dossier?download=1`}
+              className="h-10 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] whitespace-nowrap"
+              title="Download Complete RTO Packet (PDF)"
+            >
+              <FileArchive size={15} className="shrink-0" />
+              <span>RTO Packet</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => setIsEditMode(true)}
+              className="h-10 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200/80 text-blue-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
+              title="Edit Vehicle"
+            >
+              <PenSquare size={15} className="shrink-0" />
+              <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsDeleteMode(true)}
+              className="h-10 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200/80 text-rose-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
+              title="Delete Vehicle"
+            >
+              <Trash2 size={15} className="shrink-0" />
+              <span>Delete</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {isDeleteMode && (

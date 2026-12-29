@@ -1007,7 +1007,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
               }}
             />
 
-            <form ref={formBodyRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-6" style={{ scrollbarWidth: 'thin' }}>
+            <form ref={formBodyRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto min-h-0 p-3.5 sm:p-6 flex flex-col gap-4 sm:gap-6" style={{ scrollbarWidth: 'thin' }}>
               {error && (
                 <div className="bg-red-50 text-red-600 border border-red-200 p-3 rounded-lg text-sm font-bold flex items-center gap-2">
                   <AlertCircle size={16} />
@@ -1623,7 +1623,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                   </div>
 
                   {!isLegacy && (
-                    <div className="bg-slate-50/50 p-5 rounded-2xl border border-slate-100 flex flex-col gap-3">
+                    <div className="bg-slate-50/50 p-3.5 sm:p-5 rounded-2xl border border-slate-100 flex flex-col gap-3">
                       <p className="m-0 mb-1 text-xs uppercase tracking-wider font-bold text-slate-700">Auto-Deduct from Rojmel</p>
 
                       {firmPayments.map((p, idx) => (
@@ -1722,119 +1722,145 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                     </div>
                   )}
 
-                  <div className="bg-purple-50/50 p-5 rounded-2xl border border-purple-100 flex flex-col gap-3">
-                    <p className="m-0 mb-1 text-xs uppercase tracking-wider font-black text-purple-700">Partnership (Optional)</p>
-                    <div className="grid grid-cols-1 gap-3">
-                      <select
-                        value={partnerAccountId}
-                        onChange={(e) => setPartnerAccountId(e.target.value)}
-                        className="w-full text-[13px] font-bold p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
-                      >
-                        <option value="">Select Partner / Dealer</option>
-                        {accounts?.filter((a) => a.type === 'PARTNER' && Number(a.profitShare || 0) === 0 && !['bhaudip', 'bhavdip', 'afeel'].includes(a.name.toLowerCase())).map((acc) => (
-                          <option key={acc.id} value={acc.id}>{acc.name}</option>
-                        ))}
-                      </select>
-                      <div className="flex gap-3">
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="Investment (₹)"
-                          value={partnerInvestment}
-                          onChange={handleInvestmentChange}
-                          className="text-[13px] font-black flex-1 p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 placeholder:text-purple-300 transition-all"
-                        />
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="Share (%)"
-                          value={profitSharePercentage}
-                          onChange={handlePercentageChange}
-                          className="text-[13px] font-black flex-1 p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 placeholder:text-purple-300 transition-all"
-                        />
+                  <div className="bg-purple-50/60 p-3.5 sm:p-5 rounded-2xl border border-purple-200/70 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="m-0 text-xs uppercase tracking-wider font-black text-purple-700">Partnership (Optional)</p>
+                      {partnerAccountId && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">Active</span>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-3">
+                      <div className="min-w-0">
+                        <label className="text-[10px] uppercase tracking-wider font-bold text-purple-700/80 mb-1 block">Partner / Dealer Account</label>
+                        <select
+                          value={partnerAccountId}
+                          onChange={(e) => setPartnerAccountId(e.target.value)}
+                          className="w-full min-w-0 text-[13px] font-bold px-3 py-3 rounded-xl border border-purple-100 bg-white shadow-2xs text-purple-950 outline-none focus:ring-4 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                        >
+                          <option value="">Select Partner / Dealer</option>
+                          {accounts?.filter((a) => a.type === 'PARTNER' && Number(a.profitShare || 0) === 0 && !['bhaudip', 'bhavdip', 'afeel'].includes(a.name.toLowerCase())).map((acc) => (
+                            <option key={acc.id} value={acc.id}>{acc.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="min-w-0">
+                          <label className="text-[10px] uppercase tracking-wider font-bold text-purple-700/80 mb-1 block">Investment (₹)</label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="e.g. 2,00,000"
+                            value={partnerInvestment}
+                            onChange={handleInvestmentChange}
+                            className="w-full min-w-0 num text-[14px] font-black px-3 py-3 rounded-xl border border-purple-100 bg-white shadow-2xs text-purple-950 outline-none focus:ring-4 focus:ring-purple-500/20 focus:border-purple-500 placeholder:text-purple-300 transition-all"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <label className="text-[10px] uppercase tracking-wider font-bold text-purple-700/80 mb-1 block">Profit Share (%)</label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="e.g. 50"
+                            value={profitSharePercentage}
+                            onChange={handlePercentageChange}
+                            className="w-full min-w-0 num text-[14px] font-black px-3 py-3 rounded-xl border border-purple-100 bg-white shadow-2xs text-purple-950 outline-none focus:ring-4 focus:ring-purple-500/20 focus:border-purple-500 placeholder:text-purple-300 transition-all"
+                          />
+                        </div>
                       </div>
                       {!isLegacy && (
-                        <div className="flex flex-col gap-3 mt-1 pt-3 border-t border-purple-200/50">
+                        <div className="flex flex-col gap-2.5 mt-0.5 pt-3 border-t border-purple-200/70">
                           <p className="m-0 text-[10px] uppercase tracking-wider font-bold text-purple-700">Payment Received from Partner</p>
 
-                          <div className="grid grid-cols-3 gap-3">
-                            <select
-                              value={partnerPayment1Mode}
-                              onChange={(e) => {
-                                const m = e.target.value;
-                                setPartnerPayment1Mode(m);
-                                setPartnerPayment1AccountId(m === 'CASH' ? cashAccId : '');
-                              }}
-                              className="w-full text-[13px] font-bold p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 transition-all"
-                            >
-                              <option value="">No Entry</option>
-                              <option value="CASH">Cash</option>
-                              <option value="BANK">Bank</option>
-                            </select>
-                            {partnerPayment1Mode === 'CASH' ? (
-                              <div className="w-full text-[13px] font-bold p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center">
-                                💵 Cash
+                          {/* Payment 1 — Flutter stacked mobile layout */}
+                          <div className="rounded-xl bg-white/90 border border-purple-100 p-2.5 flex flex-col gap-2">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-purple-600">Payment 1</span>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <div className="grid grid-cols-2 sm:contents gap-2">
+                                <select
+                                  value={partnerPayment1Mode}
+                                  onChange={(e) => {
+                                    const m = e.target.value;
+                                    setPartnerPayment1Mode(m);
+                                    setPartnerPayment1AccountId(m === 'CASH' ? cashAccId : '');
+                                  }}
+                                  className="w-full min-w-0 text-[13px] font-bold px-3 py-2.5 rounded-xl border border-purple-100 bg-slate-50/70 sm:bg-white text-purple-950 outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition-all"
+                                >
+                                  <option value="">No Entry</option>
+                                  <option value="CASH">Cash</option>
+                                  <option value="BANK">Bank</option>
+                                </select>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  placeholder="Amt 1 (₹)"
+                                  value={partnerPaid1Amount}
+                                  onChange={(e) => setPartnerPaid1Amount(formatIndianNumber(e.target.value))}
+                                  className="w-full min-w-0 num text-[14px] font-black px-3 py-2.5 rounded-xl border border-purple-100 bg-slate-50/70 sm:bg-white text-purple-950 outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 placeholder:text-purple-300 transition-all sm:order-3"
+                                />
                               </div>
-                            ) : (
-                              <select
-                                value={partnerPayment1AccountId}
-                                onChange={(e) => setPartnerPayment1AccountId(e.target.value)}
-                                className="w-full text-[13px] font-bold p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 transition-all"
-                              >
-                                <option value="">Account...</option>
-                                {accounts?.filter((acc) => partnerPayment1Mode === '' || acc.type === partnerPayment1Mode).map((acc) => (
-                                  <option key={acc.id} value={acc.id}>{acc.name}</option>
-                                ))}
-                              </select>
-                            )}
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="Amt 1 (₹)"
-                              value={partnerPaid1Amount}
-                              onChange={(e) => setPartnerPaid1Amount(formatIndianNumber(e.target.value))}
-                              className="w-full text-[13px] font-black p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 placeholder:text-purple-300 transition-all"
-                            />
+                              {partnerPayment1Mode === 'CASH' ? (
+                                <div className="w-full text-[13px] font-bold px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center sm:order-2">
+                                  Cash Drawer (Auto)
+                                </div>
+                              ) : (
+                                <select
+                                  value={partnerPayment1AccountId}
+                                  onChange={(e) => setPartnerPayment1AccountId(e.target.value)}
+                                  className="w-full min-w-0 text-[13px] font-bold px-3 py-2.5 rounded-xl border border-purple-100 bg-slate-50/70 sm:bg-white text-purple-950 outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition-all sm:order-2"
+                                >
+                                  <option value="">Select Account...</option>
+                                  {accounts?.filter((acc) => partnerPayment1Mode === '' || acc.type === partnerPayment1Mode).map((acc) => (
+                                    <option key={acc.id} value={acc.id}>{acc.name}</option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
                           </div>
 
-                          <div className="grid grid-cols-3 gap-3">
-                            <select
-                              value={partnerPayment2Mode}
-                              onChange={(e) => {
-                                const m = e.target.value;
-                                setPartnerPayment2Mode(m);
-                                setPartnerPayment2AccountId(m === 'CASH' ? cashAccId : '');
-                              }}
-                              className="w-full text-[13px] font-bold p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 transition-all"
-                            >
-                              <option value="">No Entry</option>
-                              <option value="CASH">Cash</option>
-                              <option value="BANK">Bank</option>
-                            </select>
-                            {partnerPayment2Mode === 'CASH' ? (
-                              <div className="w-full text-[13px] font-bold p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center">
-                                💵 Cash
+                          {/* Payment 2 — Flutter stacked mobile layout */}
+                          <div className="rounded-xl bg-white/90 border border-purple-100 p-2.5 flex flex-col gap-2">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-purple-600">Payment 2 (Optional)</span>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <div className="grid grid-cols-2 sm:contents gap-2">
+                                <select
+                                  value={partnerPayment2Mode}
+                                  onChange={(e) => {
+                                    const m = e.target.value;
+                                    setPartnerPayment2Mode(m);
+                                    setPartnerPayment2AccountId(m === 'CASH' ? cashAccId : '');
+                                  }}
+                                  className="w-full min-w-0 text-[13px] font-bold px-3 py-2.5 rounded-xl border border-purple-100 bg-slate-50/70 sm:bg-white text-purple-950 outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition-all"
+                                >
+                                  <option value="">No Entry</option>
+                                  <option value="CASH">Cash</option>
+                                  <option value="BANK">Bank</option>
+                                </select>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  placeholder="Amt 2 (₹)"
+                                  value={partnerPaid2Amount}
+                                  onChange={(e) => setPartnerPaid2Amount(formatIndianNumber(e.target.value))}
+                                  className="w-full min-w-0 num text-[14px] font-black px-3 py-2.5 rounded-xl border border-purple-100 bg-slate-50/70 sm:bg-white text-purple-950 outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 placeholder:text-purple-300 transition-all sm:order-3"
+                                />
                               </div>
-                            ) : (
-                              <select
-                                value={partnerPayment2AccountId}
-                                onChange={(e) => setPartnerPayment2AccountId(e.target.value)}
-                                className="w-full text-[13px] font-bold p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 transition-all"
-                              >
-                                <option value="">Account...</option>
-                                {accounts?.filter((acc) => partnerPayment2Mode === '' || acc.type === partnerPayment2Mode).map((acc) => (
-                                  <option key={acc.id} value={acc.id}>{acc.name}</option>
-                                ))}
-                              </select>
-                            )}
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="Amt 2 (₹)"
-                              value={partnerPaid2Amount}
-                              onChange={(e) => setPartnerPaid2Amount(formatIndianNumber(e.target.value))}
-                              className="w-full text-[13px] font-black p-3 rounded-xl border-0 bg-white shadow-[0_2px_10px_-4px_rgba(168,85,247,0.15)] text-purple-900 outline-none focus:ring-4 focus:ring-purple-500/20 placeholder:text-purple-300 transition-all"
-                            />
+                              {partnerPayment2Mode === 'CASH' ? (
+                                <div className="w-full text-[13px] font-bold px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center sm:order-2">
+                                  Cash Drawer (Auto)
+                                </div>
+                              ) : (
+                                <select
+                                  value={partnerPayment2AccountId}
+                                  onChange={(e) => setPartnerPayment2AccountId(e.target.value)}
+                                  className="w-full min-w-0 text-[13px] font-bold px-3 py-2.5 rounded-xl border border-purple-100 bg-slate-50/70 sm:bg-white text-purple-950 outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition-all sm:order-2"
+                                >
+                                  <option value="">Select Account...</option>
+                                  {accounts?.filter((acc) => partnerPayment2Mode === '' || acc.type === partnerPayment2Mode).map((acc) => (
+                                    <option key={acc.id} value={acc.id}>{acc.name}</option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
                           </div>
                         </div>
                       )}
@@ -1877,7 +1903,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                   </div>
 
                   {/* Document Verification Section */}
-                  <div className="bg-slate-50/60 p-5 rounded-2xl border border-slate-200 flex flex-col gap-4 flex-1">
+                  <div className="bg-slate-50/60 p-3.5 sm:p-5 rounded-2xl border border-slate-200 flex flex-col gap-4 flex-1">
                     <div className="flex items-center justify-between">
                       <h3 className="m-0 text-xs font-black text-slate-700 uppercase tracking-wider flex items-center gap-2">
                         <FolderCheck size={15} className="text-indigo-600" /> Document Verification
@@ -2011,7 +2037,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                 </div>
               )}
 
-              <div className="sticky bottom-0 bg-white pt-4 mt-auto border-t border-slate-100 shrink-0 -mx-6 -mb-6 p-6 flex items-center justify-between gap-3">
+              <div className="sticky bottom-0 bg-white pt-3 sm:pt-4 mt-auto border-t border-slate-100 shrink-0 -mx-3.5 sm:-mx-6 -mb-3.5 sm:-mb-6 px-3.5 sm:px-6 py-3 sm:py-5 flex items-center justify-between gap-2.5 sm:gap-3">
                 {currentStep === 1 && (
                   <>
                     <button

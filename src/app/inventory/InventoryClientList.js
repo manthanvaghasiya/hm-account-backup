@@ -186,10 +186,13 @@ export default function InventoryClientList({
 
   return (
     <div className="w-full flex flex-col gap-5 sm:gap-6">
-      {/* ACTIVE STOCK & FILTERS */}
-      <Card padding={false} className="overflow-hidden">
+      {/* ACTIVE STOCK & FILTERS — Flutter edge-to-edge on mobile, framed card on desktop */}
+      <Card
+        padding={false}
+        className="overflow-visible md:overflow-hidden !bg-transparent md:!bg-[var(--erp-surface)] !border-0 md:!border !shadow-none md:!shadow-[var(--erp-shadow-card)] !rounded-none md:!rounded-2xl"
+      >
         {/* Card Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--erp-border)] flex items-center justify-between gap-3 flex-wrap">
+        <div className="px-1 md:px-5 py-2.5 md:py-3.5 md:border-b border-[var(--erp-border)] flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[var(--erp-accent-soft)] border border-[var(--erp-accent-border)] text-[var(--erp-accent)] flex items-center justify-center shrink-0">
               {statusFilter === 'SOLD' ? <History size={16} /> : <CarFront size={16} />}
@@ -246,7 +249,7 @@ export default function InventoryClientList({
         </div>
 
         {/* Search + Filter Pills + Optional e-Sign Meter */}
-        <div className="px-4 sm:px-5 py-3 border-b border-[var(--erp-border)] bg-[var(--erp-surface-subtle)]/40 flex flex-col gap-3">
+        <div className="px-0 md:px-5 py-2 md:py-3 md:border-b border-[var(--erp-border)] bg-transparent md:bg-[var(--erp-surface-subtle)]/40 flex flex-col gap-2.5 md:gap-3">
           {esignMeter && (
             <div className="rounded-xl bg-[var(--erp-surface)] border border-[var(--erp-border)] px-3 py-2">
               <button
@@ -366,11 +369,11 @@ export default function InventoryClientList({
 
         {/* BODY: SOLD VIEW vs STOCK VIEW */}
         {statusFilter === 'SOLD' ? (
-          <div className="p-3 sm:p-5">
+          <div className="pt-2 px-0 md:p-5">
             <SoldHistoryClientList sold={sold} accounts={accounts} embedded={true} />
           </div>
         ) : filteredStock.length === 0 ? (
-          <div className="p-6">
+          <div className="py-6 px-2 md:p-6">
             <EmptyState
               icon={CarFront}
               title="No matching vehicles"
@@ -379,12 +382,12 @@ export default function InventoryClientList({
           </div>
         ) : (
           <>
-            {/* Mobile Flutter-Style Native Cards OR Desktop Grid View */}
+            {/* Mobile Flutter-Style Edge-to-Edge Cards OR Desktop Grid View */}
             <div
               className={`${
                 viewMode === 'GRID'
-                  ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 p-3 sm:p-5'
-                  : 'flex flex-col gap-2.5 p-2.5 sm:p-3.5 md:hidden bg-[var(--erp-canvas)]/60'
+                  ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 px-0 py-2.5 md:p-5'
+                  : 'flex flex-col gap-2.5 px-0 py-2 md:hidden'
               }`}
             >
               {filteredStock.map((car) => {

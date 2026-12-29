@@ -205,7 +205,7 @@ export default async function InventoryPage({ searchParams }) {
   }));
 
   return (
-    <div className="w-full max-w-7xl mx-auto p-3.5 sm:p-6 lg:p-8 flex flex-col gap-4 sm:gap-6">
+    <div className="w-full max-w-7xl mx-auto px-2.5 py-3 sm:p-6 lg:p-8 flex flex-col gap-3.5 sm:gap-6">
       {/* Header (single clean header — TopBar handles sticky nav & ThemeToggle) */}
       <PageHeader
         title="Vehicle Khata"

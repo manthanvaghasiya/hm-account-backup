@@ -753,12 +753,12 @@ export default function SellVehicleModal({ inStock, accounts }) {
                 </div>
               )}
 
-            <form ref={formBodyRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-6 text-sm" style={{ scrollbarWidth: 'thin' }}>
+            <form ref={formBodyRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto min-h-0 p-3.5 sm:p-6 flex flex-col gap-4 sm:gap-6 text-sm" style={{ scrollbarWidth: 'thin' }}>
               
               {currentStep === 1 && (
                 <>
                   {/* Vehicle Selection & Basic Details Block */}
-                  <div className="bg-slate-50/50 p-4 md:p-6 rounded-2xl border border-slate-100 flex flex-col gap-5">
+                  <div className="bg-slate-50/50 p-3.5 md:p-6 rounded-2xl border border-slate-100 flex flex-col gap-4 sm:gap-5">
                     <div className="relative">
                       <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">Select Vehicle from Stock</label>
                       
@@ -1485,7 +1485,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
                 </div>
               )}
 
-              <div className="pt-4 border-t border-slate-100 flex justify-between items-center gap-3 mt-auto shrink-0 bg-white sticky bottom-0 -mx-6 -mb-6 p-6">
+              <div className="pt-3 sm:pt-4 border-t border-slate-100 flex justify-between items-center gap-2.5 sm:gap-3 mt-auto shrink-0 bg-white sticky bottom-0 -mx-3.5 sm:-mx-6 -mb-3.5 sm:-mb-6 px-3.5 sm:px-6 py-3 sm:py-5">
                 {currentStep === 1 && (
                   <>
                     <button 

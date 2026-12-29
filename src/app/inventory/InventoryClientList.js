@@ -221,11 +221,10 @@ export default function InventoryClientList({
                   type="button"
                   onClick={() => setViewMode('TABLE')}
                   aria-pressed={viewMode === 'TABLE'}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
-                    viewMode === 'TABLE'
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${viewMode === 'TABLE'
                       ? 'bg-[var(--erp-surface)] text-[var(--erp-text-primary)] shadow-2xs'
                       : 'text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)]'
-                  }`}
+                    }`}
                 >
                   <List size={13} />
                   <span>Table</span>
@@ -234,11 +233,10 @@ export default function InventoryClientList({
                   type="button"
                   onClick={() => setViewMode('GRID')}
                   aria-pressed={viewMode === 'GRID'}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
-                    viewMode === 'GRID'
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${viewMode === 'GRID'
                       ? 'bg-[var(--erp-surface)] text-[var(--erp-text-primary)] shadow-2xs'
                       : 'text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)]'
-                  }`}
+                    }`}
                 >
                   <LayoutGrid size={13} />
                   <span>Cards</span>
@@ -273,9 +271,8 @@ export default function InventoryClientList({
                 </div>
                 <ChevronDown
                   size={14}
-                  className={`text-[var(--erp-text-muted)] transition-transform shrink-0 ${
-                    showEsignMeter ? 'rotate-180' : ''
-                  }`}
+                  className={`text-[var(--erp-text-muted)] transition-transform shrink-0 ${showEsignMeter ? 'rotate-180' : ''
+                    }`}
                 />
               </button>
               {showEsignMeter && (
@@ -344,19 +341,17 @@ export default function InventoryClientList({
                     key={opt.id}
                     type="button"
                     onClick={() => setStatusFilter(opt.id)}
-                    className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-all cursor-pointer shrink-0 ${
-                      active
+                    className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-all cursor-pointer shrink-0 ${active
                         ? 'bg-[var(--erp-accent)] text-white dark:text-[#0b0f17] border-[var(--erp-accent)] shadow-2xs'
                         : 'bg-[var(--erp-surface)] text-[var(--erp-text-secondary)] border-[var(--erp-border)] hover:border-[var(--erp-border-strong)] hover:text-[var(--erp-text-primary)]'
-                    }`}
+                      }`}
                   >
                     <span>{opt.label}</span>
                     <span
-                      className={`num text-[10px] px-1.5 py-[1px] rounded-full leading-tight ${
-                        active
+                      className={`num text-[10px] px-1.5 py-[1px] rounded-full leading-tight ${active
                           ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#0b0f17]'
                           : 'bg-[var(--erp-surface-subtle)] text-[var(--erp-text-muted)]'
-                      }`}
+                        }`}
                     >
                       {opt.count}
                     </span>
@@ -384,11 +379,10 @@ export default function InventoryClientList({
           <>
             {/* Mobile Flutter-Style Edge-to-Edge Cards OR Desktop Grid View */}
             <div
-              className={`${
-                viewMode === 'GRID'
+              className={`${viewMode === 'GRID'
                   ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 px-0 py-2.5 md:p-5'
                   : 'flex flex-col gap-2.5 px-0 py-2 md:hidden'
-              }`}
+                }`}
             >
               {filteredStock.map((car) => {
                 const m = getStockMetrics(car);
@@ -399,16 +393,16 @@ export default function InventoryClientList({
                   m.daysInStock > 60 && !car.isLegacy
                     ? 'bg-rose-500'
                     : m.isBooked
-                    ? 'bg-sky-500'
-                    : agr.needsCustomerEsign
-                    ? 'bg-amber-500'
-                    : 'bg-emerald-500';
+                      ? 'bg-sky-500'
+                      : agr.needsCustomerEsign
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500';
                 const docsDotColor =
                   docs.count === 0
                     ? 'bg-rose-500'
                     : docs.count === docs.total
-                    ? 'bg-emerald-500'
-                    : 'bg-amber-500';
+                      ? 'bg-emerald-500'
+                      : 'bg-amber-500';
 
                 return (
                   <div
@@ -422,7 +416,7 @@ export default function InventoryClientList({
                     {/* Row 1: Car Identity + Right-Aligned Total Cost Hero */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <h3 className="m-0 text-[15px] font-extrabold text-[var(--erp-text-primary)] tracking-[-0.015em] leading-snug truncate">
+                        <h3 className="m-0 text-[15px] font-bold text-[var(--erp-text-primary)] tracking-[-0.015em] leading-snug truncate">
                           {car.make} {car.model}
                         </h3>
                         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
@@ -441,7 +435,7 @@ export default function InventoryClientList({
                       </div>
 
                       <div className="text-right shrink-0">
-                        <div className="num text-[16px] font-extrabold text-[var(--erp-text-primary)] tracking-[-0.025em] leading-tight whitespace-nowrap">
+                        <div className="num text-[16px] font-bold text-[var(--erp-text-primary)] tracking-[-0.025em] leading-tight whitespace-nowrap">
                           ₹{Number(car.totalCost || 0).toLocaleString('en-IN')}
                         </div>
                         <div className="text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[var(--erp-text-muted)] mt-0.5">

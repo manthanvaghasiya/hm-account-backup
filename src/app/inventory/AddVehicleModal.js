@@ -80,7 +80,7 @@ const REG_REGEX = /^[A-Za-z]{2}[ -]?[0-9]{2}[ -]?[A-Za-z]{0,3}[ -]?[0-9]{4}(?:[ 
 export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAction }) {
   const [isOpen, setIsOpen] = useState(false);
   const mounted = useSyncExternalStore(
-    () => () => {},
+    () => () => { },
     () => true,
     () => false
   );
@@ -308,8 +308,8 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         histRes?.success && histRes.history?.length > 0
           ? histRes.history
           : fallbackRes?.success
-          ? fallbackRes.matches || []
-          : [];
+            ? fallbackRes.matches || []
+            : [];
       setRepeatMatches(merged);
       setDuplicateInStock(dupRes?.success && dupRes.exists ? dupRes.match : null);
     }, 400);
@@ -649,7 +649,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   };
 
   const handleFinish = () => {
-    try { localStorage.removeItem('addVehicleDraft'); } catch {}
+    try { localStorage.removeItem('addVehicleDraft'); } catch { }
     setIsOpen(false);
     resetAllState();
   };
@@ -659,7 +659,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
       handleFinish();
       return;
     }
-    try { localStorage.removeItem('addVehicleDraft'); } catch {}
+    try { localStorage.removeItem('addVehicleDraft'); } catch { }
     cleanupPendingUploads(uploadedDocs);
     setIsOpen(false);
     resetAllState();
@@ -709,7 +709,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         if (d.partnerPayment2Mode) setPartnerPayment2Mode(d.partnerPayment2Mode);
         setDraftRestored(true);
         setDraftSavedAt(d.savedAt || null);
-      } catch {}
+      } catch { }
     }, 0);
     return () => clearTimeout(timer);
   }, [isOpen]);
@@ -757,7 +757,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
           })
         );
         setDraftSavedAt(now);
-      } catch {}
+      } catch { }
     }, 600);
     return () => clearTimeout(timer);
   }, [
@@ -909,7 +909,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         setError(msg);
       } else {
         // Clear saved draft immediately once DB save succeeds so closing/refreshing on Step 3 never restores a saved car
-        try { localStorage.removeItem('addVehicleDraft'); } catch {}
+        try { localStorage.removeItem('addVehicleDraft'); } catch { }
         setDraftRestored(false);
         setDraftSavedAt(null);
         toast.success('Vehicle added successfully!');
@@ -1040,7 +1040,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                           <button
                             type="button"
                             onClick={() => {
-                              try { localStorage.removeItem('addVehicleDraft'); } catch {}
+                              try { localStorage.removeItem('addVehicleDraft'); } catch { }
                               setDraftRestored(false);
                               setDraftSavedAt(null);
                               setConfirmClearDraft(false);
@@ -1502,11 +1502,10 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                         value={registrationInput}
                         placeholder="e.g. GJ05DE1234"
                         onChange={(e) => setRegistrationInput(e.target.value.toUpperCase())}
-                        className={`w-full p-4 rounded-xl border bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:bg-white font-black uppercase tracking-wider transition-all ${
-                          duplicateInStock
+                        className={`w-full p-4 rounded-xl border bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:bg-white font-black uppercase tracking-wider transition-all ${duplicateInStock
                             ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500 bg-rose-50/40'
                             : 'border-transparent focus:ring-indigo-500/15 focus:border-indigo-500'
-                        }`}
+                          }`}
                       />
                       {duplicateInStock && (
                         <p className="m-0 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
@@ -1773,7 +1772,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
 
                           {/* Payment 1 — Flutter stacked mobile layout */}
                           <div className="rounded-xl bg-white/90 border border-purple-100 p-2.5 flex flex-col gap-2">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-purple-600">Payment 1</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600">Payment 1</span>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                               <div className="grid grid-cols-2 sm:contents gap-2">
                                 <select
@@ -1819,7 +1818,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
 
                           {/* Payment 2 — Flutter stacked mobile layout */}
                           <div className="rounded-xl bg-white/90 border border-purple-100 p-2.5 flex flex-col gap-2">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-purple-600">Payment 2 (Optional)</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600">Payment 2 (Optional)</span>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                               <div className="grid grid-cols-2 sm:contents gap-2">
                                 <select
@@ -1921,17 +1920,15 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                             type="button"
                             key={doc}
                             onClick={() => toggleDocument(doc)}
-                            className={`flex items-center justify-between p-3 rounded-xl border transition-all text-left shadow-2xs ${
-                              isReceived
+                            className={`flex items-center justify-between p-3 rounded-xl border transition-all text-left shadow-2xs ${isReceived
                                 ? 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-inner'
                                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300'
-                            }`}
+                              }`}
                           >
                             <span className="text-[11px] font-bold tracking-tight">{doc}</span>
                             <div
-                              className={`w-4 h-4 rounded-full flex items-center justify-center border ${
-                                isReceived ? 'bg-emerald-500 border-emerald-600 text-white' : 'border-slate-300 bg-slate-100'
-                              }`}
+                              className={`w-4 h-4 rounded-full flex items-center justify-center border ${isReceived ? 'bg-emerald-500 border-emerald-600 text-white' : 'border-slate-300 bg-slate-100'
+                                }`}
                             >
                               {isReceived && <CheckCircle2 size={10} strokeWidth={4} />}
                             </div>
@@ -1996,13 +1993,12 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                       </div>
                       {previewAgreement?.status && (
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                            ['COMPLETED', 'OFFLINE_SIGNED'].includes(previewAgreement.status)
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${['COMPLETED', 'OFFLINE_SIGNED'].includes(previewAgreement.status)
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : previewAgreement.status === 'PENDING_SIGN'
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-slate-100 text-slate-700 border-slate-200'
-                          }`}
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-200'
+                            }`}
                         >
                           {previewAgreement.status.replace(/_/g, ' ')}
                         </span>
@@ -2077,16 +2073,16 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                       {isUploadingDocs
                         ? `Uploading (${Math.max(1, uploadState.total - uploadState.active + 1)}/${Math.max(1, uploadState.total)})...`
                         : isSubmitting ? 'Saving...' : needsEsignStep ? (
-                        <>
-                          Save &amp; Next: PDF &amp; e-Sign
-                          <ArrowRight size={18} />
-                        </>
-                      ) : (
-                        <>
-                          <PlusCircle size={18} />
-                          Add to Stock
-                        </>
-                      )}
+                          <>
+                            Save &amp; Next: PDF &amp; e-Sign
+                            <ArrowRight size={18} />
+                          </>
+                        ) : (
+                          <>
+                            <PlusCircle size={18} />
+                            Add to Stock
+                          </>
+                        )}
                     </button>
                   </>
                 )}

@@ -31,7 +31,7 @@ export default function VehicleModalHeader({
             <h2 className="text-[19px] sm:text-2xl font-black text-slate-900 tracking-tight m-0 leading-snug flex items-center gap-2 flex-wrap">
               <span className="truncate">{car.make} {car.model}</span>
               {car.year ? (
-                <span className="num text-indigo-700 font-extrabold text-xs sm:text-sm bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-200 shrink-0">
+                <span className="num text-indigo-700 font-bold text-xs sm:text-sm bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-200 shrink-0">
                   {car.year}
                 </span>
               ) : (
@@ -129,17 +129,17 @@ export default function VehicleModalHeader({
           <p className="text-[11px] font-black uppercase tracking-wider text-red-800 mb-2 mt-4">
             Type &quot;delete&quot; below to confirm:
           </p>
-          <input 
-            type="text" 
-            value={deleteConfirmText} 
-            onChange={(e) => setDeleteConfirmText(e.target.value)} 
+          <input
+            type="text"
+            value={deleteConfirmText}
+            onChange={(e) => setDeleteConfirmText(e.target.value)}
             placeholder="delete"
             className="w-full p-3 font-bold text-sm border-2 border-red-300 rounded-lg outline-none focus:border-red-600 focus:ring-4 focus:ring-red-600/10 mb-4 bg-white transition-all text-red-900"
           />
           {deleteError && <div className="text-xs font-bold text-red-600 mb-3 bg-red-100 p-2 rounded">{deleteError}</div>}
-          
+
           <div className="flex gap-3">
-            <button 
+            <button
               type="button"
               disabled={deleteConfirmText.toLowerCase() !== 'delete' || isDeleting}
               onClick={handleDeleteSubmit}
@@ -147,7 +147,7 @@ export default function VehicleModalHeader({
             >
               {isDeleting ? 'Deleting...' : 'Confirm Delete'}
             </button>
-            <button 
+            <button
               type="button"
               onClick={() => { setIsDeleteMode(false); setDeleteConfirmText(''); setDeleteError(null); }}
               className="flex-[0.5] bg-white border-2 border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold py-3 rounded-lg text-sm transition-all active:scale-[0.98]"

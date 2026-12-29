@@ -51,7 +51,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-    const [viewMode, setViewMode] = useState(filterVehicle ? 'ALL' : 'MONTH');
+  const [viewMode, setViewMode] = useState(filterVehicle ? 'ALL' : 'MONTH');
   const [monthMeta, setMonthMeta] = useState(null);
 
   const fetchTransactions = async (mode = viewMode) => {
@@ -162,11 +162,11 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
     try {
       const accName = currentAccountState.name || 'Account';
       const accType = currentAccountState.type || '';
-      const periodLabel = filterVehicle 
+      const periodLabel = filterVehicle
         ? `${filterVehicle.make} ${filterVehicle.model} (${filterVehicle.registration})`
         : (viewMode === 'MONTH' && selectedYear !== undefined && selectedMonth !== undefined
-            ? new Date(selectedYear, selectedMonth, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' })
-            : 'All Time History');
+          ? new Date(selectedYear, selectedMonth, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' })
+          : 'All Time History');
 
       const rawBal = Number(currentAccountState.currentBalance || 0);
       const isMarketPlace = currentAccountState.type === 'UGHRANI' && !isCustomerAccount;
@@ -308,11 +308,10 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                           setViewMode('MONTH');
                           fetchTransactions('MONTH');
                         }}
-                        className={`px-2 py-0.5 rounded-md transition-all ${
-                          viewMode === 'MONTH'
-                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-2xs font-extrabold'
+                        className={`px-2 py-0.5 rounded-md transition-all ${viewMode === 'MONTH'
+                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-2xs font-bold'
                             : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                        }`}
+                          }`}
                       >
                         {new Date(selectedYear, selectedMonth, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' })}
                       </button>
@@ -322,11 +321,10 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                           setViewMode('ALL');
                           fetchTransactions('ALL');
                         }}
-                        className={`px-2 py-0.5 rounded-md transition-all ${
-                          viewMode === 'ALL'
-                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-2xs font-extrabold'
+                        className={`px-2 py-0.5 rounded-md transition-all ${viewMode === 'ALL'
+                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-2xs font-bold'
                             : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                        }`}
+                          }`}
                       >
                         All History {monthMeta?.allCount ? `(${monthMeta.allCount})` : ''}
                       </button>
@@ -524,24 +522,20 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                         </div>
 
                         {/* 3. Need to Pay / Pending */}
-                        <div className={`p-3 rounded-lg border flex flex-col justify-between ${
-                          customerSummary.isSettled 
-                            ? 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800' 
+                        <div className={`p-3 rounded-lg border flex flex-col justify-between ${customerSummary.isSettled
+                            ? 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800'
                             : 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70'
-                        }`}>
-                          <span className={`text-[10px] font-bold uppercase tracking-wider ${
-                            customerSummary.isSettled ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-400'
                           }`}>
+                          <span className={`text-[10px] font-bold uppercase tracking-wider ${customerSummary.isSettled ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-400'
+                            }`}>
                             Need to Pay (Pending)
                           </span>
-                          <span className={`text-base sm:text-lg font-black mt-1 ${
-                            customerSummary.isSettled ? 'text-slate-600 dark:text-slate-300' : 'text-amber-700 dark:text-amber-400'
-                          }`}>
+                          <span className={`text-base sm:text-lg font-black mt-1 ${customerSummary.isSettled ? 'text-slate-600 dark:text-slate-300' : 'text-amber-700 dark:text-amber-400'
+                            }`}>
                             {customerSummary.isSettled ? '₹0' : `₹${customerSummary.pendingBalance.toLocaleString('en-IN')}`}
                           </span>
-                          <span className={`text-[10px] font-medium mt-0.5 ${
-                            customerSummary.isSettled ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
-                          }`}>
+                          <span className={`text-[10px] font-medium mt-0.5 ${customerSummary.isSettled ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                            }`}>
                             {customerSummary.isSettled ? '✓ Fully Cleared' : 'Remaining Balance Due'}
                           </span>
                         </div>
@@ -558,10 +552,9 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                           </span>
                         </div>
                         <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex">
-                          <div 
-                            className={`h-full transition-all duration-500 ${
-                              customerSummary.isSettled ? 'bg-emerald-500' : 'bg-indigo-600'
-                            }`}
+                          <div
+                            className={`h-full transition-all duration-500 ${customerSummary.isSettled ? 'bg-emerald-500' : 'bg-indigo-600'
+                              }`}
                             style={{ width: `${customerSummary.paidPercentage}%` }}
                           />
                         </div>
@@ -736,11 +729,10 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                                       <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                                         {g.vehicle.registration || 'Unregistered'}
                                       </span>
-                                      <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${
-                                        g.vehicle.status === 'SOLD' 
-                                          ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300' 
+                                      <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${g.vehicle.status === 'SOLD'
+                                          ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
                                           : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                                      }`}>
+                                        }`}>
                                         {g.vehicle.status === 'SOLD' ? 'Sold' : 'In Stock'}
                                       </span>
                                     </div>
@@ -766,8 +758,8 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
                                     ))
                                   ) : (
                                     <div className="py-3 px-4 text-xs text-slate-400 dark:text-slate-500 italic bg-slate-50/40 dark:bg-slate-900/20">
-                                      {g.vehicle.status === 'IN_STOCK' 
-                                        ? 'Vehicle currently in stock. Realized profit share transactions will be logged upon vehicle sale.' 
+                                      {g.vehicle.status === 'IN_STOCK'
+                                        ? 'Vehicle currently in stock. Realized profit share transactions will be logged upon vehicle sale.'
                                         : 'No transactions recorded for this vehicle.'}
                                     </div>
                                   )}
@@ -924,11 +916,10 @@ function TransactionItem({ t, className = '', isCustomerAccount = false, onDelet
   return (
     <div className={`p-4 md:p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 md:gap-0 rounded-xl border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-all bg-white dark:bg-[#101726] group ${className}`}>
       <div className="flex items-start gap-3.5 flex-1 min-w-0">
-        <div className={`mt-0.5 w-10 h-10 rounded-full flex items-center justify-center shrink-0 border ${
-          t.type === 'CREDIT' 
-            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/60' 
+        <div className={`mt-0.5 w-10 h-10 rounded-full flex items-center justify-center shrink-0 border ${t.type === 'CREDIT'
+            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/60'
             : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-800/60'
-        }`}>
+          }`}>
           {t.type === 'CREDIT' ? <ArrowDownRight size={18} /> : <ArrowUpRight size={18} />}
         </div>
         <div className="flex-1 min-w-0">
@@ -941,13 +932,12 @@ function TransactionItem({ t, className = '', isCustomerAccount = false, onDelet
               <Clock size={12} className="text-slate-400" />
               {new Date(t.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
             </span>
-            <span className={`px-2 py-0.5 rounded-md text-[10px] uppercase font-bold tracking-wider shadow-2xs border ${
-              (t.transactionMode === 'CASH' && t.category !== 'EXPENSE') 
-                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800' 
-                : t.transactionMode === 'BANK' 
-                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800' 
+            <span className={`px-2 py-0.5 rounded-md text-[10px] uppercase font-bold tracking-wider shadow-2xs border ${(t.transactionMode === 'CASH' && t.category !== 'EXPENSE')
+                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
+                : t.transactionMode === 'BANK'
+                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
                   : 'bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-800'
-            }`}>
+              }`}>
               {t.category === 'EXPENSE' ? 'UGHRANI / PENDING' : t.transactionMode}
             </span>
             {t.isCarryOver && (
@@ -970,9 +960,8 @@ function TransactionItem({ t, className = '', isCustomerAccount = false, onDelet
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="text-right">
-            <div className={`font-black text-base sm:text-lg tracking-tight ${
-              t.type === 'CREDIT' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-            }`}>
+            <div className={`font-black text-base sm:text-lg tracking-tight ${t.type === 'CREDIT' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+              }`}>
               {t.type === 'CREDIT' ? '+' : '-'}₹{t.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             {isCustomerAccount && (

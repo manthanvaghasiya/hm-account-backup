@@ -89,7 +89,7 @@ export default function KpiCard({
       {/* Mobile: Zero truncation — show crisp Cr/L + exact full ₹ underneath for long amounts */}
       {compactMobile ? (
         <div title={value}>
-          <div className={`num sm:hidden text-[21px] font-extrabold tracking-[-0.03em] leading-[1.1] ${styles.value}`}>
+          <div className={`num sm:hidden text-[21px] font-bold tracking-[-0.03em] leading-[1.1] ${styles.value}`}>
             {compactMobile}
           </div>
           <div className="num sm:hidden text-[10.5px] font-semibold text-[var(--erp-text-muted)] mt-1 leading-tight break-all">
@@ -102,7 +102,7 @@ export default function KpiCard({
       ) : (
         <div
           title={typeof value === 'string' ? value : undefined}
-          className={`num text-[21px] sm:text-[24px] xl:text-[27px] font-extrabold sm:font-bold tracking-[-0.03em] leading-[1.1] break-words ${styles.value}`}
+          className={`num text-[21px] sm:text-[24px] xl:text-[27px] font-bold sm:font-bold tracking-[-0.03em] leading-[1.1] break-words ${styles.value}`}
         >
           {value}
         </div>
@@ -133,11 +133,10 @@ export default function KpiCard({
     </>
   );
 
-  const baseClass = `group block w-full text-left rounded-[20px] sm:rounded-2xl surface-card p-3.5 sm:p-5 transition-all duration-150 ${
-    interactive
+  const baseClass = `group block w-full text-left rounded-[20px] sm:rounded-2xl surface-card p-3.5 sm:p-5 transition-all duration-150 ${interactive
       ? 'cursor-pointer active:scale-[0.98] hover:border-[var(--erp-accent-border)] hover:-translate-y-[1px] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erp-accent-ring)]'
       : ''
-  } ${className}`;
+    } ${className}`;
 
   if (href) {
     return (

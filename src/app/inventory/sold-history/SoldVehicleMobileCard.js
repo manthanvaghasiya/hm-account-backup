@@ -28,10 +28,10 @@ export default function SoldVehicleMobileCard({
   const hasPurchasePending = !car.isLegacy && Number(car.purchasePendingBalance || 0) > 0;
   const saleDateStr = car.saleDate
     ? new Date(car.saleDate).toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      })
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    })
     : 'Unknown';
 
   return (
@@ -42,15 +42,14 @@ export default function SoldVehicleMobileCard({
       {/* Left Profit Status Rail */}
       <span
         aria-hidden="true"
-        className={`absolute left-0 top-3.5 bottom-3.5 w-[3.5px] rounded-r-full ${
-          displayProfit >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
-        }`}
+        className={`absolute left-0 top-3.5 bottom-3.5 w-[3.5px] rounded-r-full ${displayProfit >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
+          }`}
       />
 
       {/* Row 1: Car Identity + Net Profit Hero */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h4 className="m-0 text-[15px] font-extrabold text-[var(--erp-text-primary)] tracking-[-0.015em] leading-snug truncate">
+          <h4 className="m-0 text-[15px] font-bold text-[var(--erp-text-primary)] tracking-[-0.015em] leading-snug truncate">
             {car.make} {car.model}
             {car.year ? (
               <span className="num text-[var(--erp-text-muted)] font-semibold ml-1.5">{car.year}</span>
@@ -66,9 +65,8 @@ export default function SoldVehicleMobileCard({
 
         <div className="shrink-0 text-right">
           <div
-            className={`num text-[16px] font-extrabold inline-flex items-center gap-0.5 tracking-[-0.02em] leading-tight whitespace-nowrap ${
-              displayProfit >= 0 ? 'text-[var(--erp-success)]' : 'text-[var(--erp-danger)]'
-            }`}
+            className={`num text-[16px] font-bold inline-flex items-center gap-0.5 tracking-[-0.02em] leading-tight whitespace-nowrap ${displayProfit >= 0 ? 'text-[var(--erp-success)]' : 'text-[var(--erp-danger)]'
+              }`}
           >
             {displayProfit >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
             <span>
@@ -112,7 +110,7 @@ export default function SoldVehicleMobileCard({
           <span className="text-[9.5px] uppercase font-semibold tracking-wider text-[var(--erp-text-muted)] mr-1.5">
             Sale
           </span>
-          <span className="num text-[14px] font-extrabold text-[var(--erp-text-primary)]">
+          <span className="num text-[14px] font-bold text-[var(--erp-text-primary)]">
             ₹{Number(car.salePrice || 0).toLocaleString('en-IN')}
           </span>
         </div>
@@ -125,7 +123,7 @@ export default function SoldVehicleMobileCard({
             <div className="flex items-center justify-between gap-2 flex-wrap px-3 py-2 rounded-xl bg-[var(--erp-warning-soft)] border border-[var(--erp-warning-border)]/70">
               <div className="text-[11px] font-semibold text-[var(--erp-warning)]">
                 {isLoanAgent ? 'Loan Due:' : 'Due:'}{' '}
-                <span className="num font-extrabold">
+                <span className="num font-bold">
                   ₹{Number(car.salePendingBalance).toLocaleString('en-IN')}
                 </span>
               </div>
@@ -160,7 +158,7 @@ export default function SoldVehicleMobileCard({
           {hasPurchasePending && (
             <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-[var(--erp-danger-soft)] text-[11px] font-semibold text-[var(--erp-danger)]">
               <span>Seller Payable</span>
-              <span className="num font-extrabold">
+              <span className="num font-bold">
                 ₹{Number(car.purchasePendingBalance).toLocaleString('en-IN')}
               </span>
             </div>

@@ -350,7 +350,7 @@ html.dark .glass-card:hover {
 
 /* Safe area inset utilities for PWA & mobile devices with camera cutouts (OnePlus, iPhone, Samsung) */
 .pb-safe {
-  padding-bottom: max(env(safe-area-inset-bottom, 0px), 20px) !important;
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px) !important;
 }
 
 .pt-safe {

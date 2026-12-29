@@ -68,7 +68,7 @@ export default async function RootLayout({ children }) {
   return (
     <html 
       lang="en" 
-      className={`${plusJakarta.variable} ${geistMono.variable} h-full bg-[#f6f7f9] ${theme === 'dark' ? 'dark' : ''}`}
+      className={`${plusJakarta.variable} ${geistMono.variable} lg:h-full bg-[#f6f7f9] ${theme === 'dark' ? 'dark' : ''}`}
       data-theme={theme}
       suppressHydrationWarning
     >
@@ -97,12 +97,12 @@ export default async function RootLayout({ children }) {
           }}
         />
       </head>
-      <body className="flex flex-col lg:flex-row h-[100dvh] lg:h-screen w-full overflow-hidden text-[var(--erp-text-primary)] m-0 relative bg-[var(--erp-canvas)] transition-colors duration-200">
+      <body className="flex flex-col lg:flex-row min-h-[100svh] lg:h-screen w-full overflow-x-clip lg:overflow-hidden text-[var(--erp-text-primary)] m-0 relative bg-[var(--erp-canvas)] transition-colors duration-200">
         <ToastProvider />
         <NetworkStatusBanner />
         <Sidebar session={session} initialMonth={initialMonth} initialCollapsed={initialSidebarCollapsed} />
         <div 
-          className="flex-1 min-w-0 flex flex-col overflow-y-auto overflow-x-hidden bg-[var(--erp-canvas)] pb-[calc(env(safe-area-inset-bottom,20px)+5.25rem)] lg:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
+          className="flex-1 min-w-0 flex flex-col overflow-x-clip lg:overflow-y-auto bg-[var(--erp-canvas)] pb-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] lg:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
         >
           <TopBar session={session} initialMonth={initialMonth} />
           <div className="flex-1 min-w-0">

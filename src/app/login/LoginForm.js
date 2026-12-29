@@ -56,20 +56,20 @@ export default function LoginForm({ activeSession }) {
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex flex-col sm:flex-row gap-2.5">
             <Link
               href={dashboardPath}
-              className="flex-1 h-10 px-4 rounded-xl bg-[var(--erp-accent)] hover:bg-[var(--erp-accent-hover)] text-white dark:text-[#0b0f17] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5"
+              className="w-full sm:w-auto sm:flex-1 h-11 px-4 rounded-xl bg-[var(--erp-accent)] hover:bg-[var(--erp-accent-hover)] text-white dark:text-[#0b0f17] font-semibold text-sm transition-all flex items-center justify-center gap-2 shrink-0 active:scale-[0.99] shadow-sm"
             >
               <span>Continue to Dashboard</span>
-              <ArrowRight size={14} />
+              <ArrowRight size={15} />
             </Link>
             <button
               type="button"
               onClick={() => setIsSwitching(true)}
-              className="h-10 px-3.5 rounded-xl bg-[var(--erp-surface)] hover:bg-[var(--erp-surface-subtle)] text-[var(--erp-text-secondary)] font-semibold text-xs border border-[var(--erp-border)] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full sm:w-auto h-11 px-4 rounded-xl bg-[var(--erp-surface)] hover:bg-[var(--erp-surface-subtle)] text-[var(--erp-text-secondary)] font-semibold text-sm border border-[var(--erp-border)] transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0 active:scale-[0.99]"
             >
-              <LogOut size={13} />
+              <LogOut size={14} />
               <span>Switch</span>
             </button>
           </div>

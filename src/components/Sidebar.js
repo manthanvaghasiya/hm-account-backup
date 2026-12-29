@@ -272,10 +272,13 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
       {/* =====================================================================
           MOBILE & TABLET BOTTOM NAVIGATION BAR (<1024px, max 5 thumb-friendly items)
       ====================================================================== */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 w-full pointer-events-auto bg-[var(--erp-surface)]/92 backdrop-blur-2xl border-t border-[var(--erp-border)] shadow-[0_-6px_24px_rgba(15,23,42,0.06)] dark:shadow-[0_-10px_32px_rgba(0,0,0,0.5)] transition-colors">
+      <div
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-50 w-full pointer-events-auto bg-[var(--erp-surface)]/95 backdrop-blur-2xl border-t border-[var(--erp-border)] shadow-[0_-6px_24px_rgba(15,23,42,0.06)] dark:shadow-[0_-10px_32px_rgba(0,0,0,0.5)] transition-colors"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      >
         <nav
           aria-label="Mobile Navigation"
-          className="w-full flex justify-around items-center px-1 pt-1 pb-safe"
+          className="w-full flex justify-around items-center px-1 pt-1.5 pb-1.5"
         >
           {mobilePrimaryItems.map((item) => {
             const Icon = item.Icon;
@@ -301,7 +304,7 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
                   <Icon size={19} strokeWidth={active ? 2.25 : 1.9} />
                 </div>
                 <span
-                  className={`text-[10px] tracking-[0.01em] truncate max-w-full px-0.5 transition-colors duration-150 ${
+                  className={`text-[10px] leading-tight tracking-[0.01em] truncate max-w-full px-0.5 transition-colors duration-150 ${
                     active
                       ? 'text-[var(--erp-accent)] font-semibold'
                       : 'text-[var(--erp-text-muted)] font-medium'
@@ -334,7 +337,7 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
                 </div>
               </div>
               <span
-                className={`text-[10px] tracking-[0.01em] ${
+                className={`text-[10px] leading-tight tracking-[0.01em] ${
                   isMobileSheetOpen ? 'text-[var(--erp-accent)] font-semibold' : 'text-[var(--erp-text-muted)] font-medium'
                 }`}
               >
@@ -362,7 +365,7 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
                 <Menu size={19} strokeWidth={2} />
               </div>
               <span
-                className={`text-[10px] tracking-[0.01em] ${
+                className={`text-[10px] leading-tight tracking-[0.01em] ${
                   isMobileSheetOpen || hasSecondaryMobileActive
                     ? 'text-[var(--erp-accent)] font-semibold'
                     : 'text-[var(--erp-text-muted)] font-medium'

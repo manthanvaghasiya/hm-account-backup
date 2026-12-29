@@ -27,6 +27,8 @@ export async function proxy(request) {
   // Always allow public routes and assets
   if (
     pathname === '/login' ||
+    pathname === '/agree' ||
+    pathname.startsWith('/api/agree') ||
     pathname === '/~offline' ||
     pathname.startsWith('/store') ||
     pathname.startsWith('/api/ping') ||

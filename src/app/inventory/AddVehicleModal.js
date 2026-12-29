@@ -26,7 +26,11 @@ import DealProgressStepper from '@/components/DealProgressStepper';
 import RcPhotoScanner from '@/components/RcPhotoScanner';
 import { cleanupPendingUploads } from '@/lib/shareHelper';
 import { generateVehicleAgreement } from '@/actions/agreements';
-import { getVehicleRegistrationHistory, lookupRepeatRegistration } from '@/actions/inventory';
+import {
+  getVehicleRegistrationHistory,
+  lookupRepeatRegistration,
+  checkDuplicateInStockRegistration,
+} from '@/actions/inventory';
 import { getWeekdayInfo } from '@/lib/saleBillBookLayout';
 import { parseRcText } from '@/lib/rcParser';
 import AgreementPreviewModal from './AgreementPreviewModal';
@@ -89,6 +93,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const [purchaseDate, setPurchaseDate] = useState(getLocalDateString());
   const [legacyPaidAmount, setLegacyPaidAmount] = useState('');
   const [repeatMatches, setRepeatMatches] = useState([]);
+  const [duplicateInStock, setDuplicateInStock] = useState(null);
   const [repeatHistoryExpanded, setRepeatHistoryExpanded] = useState(false);
   const [showRcPaste, setShowRcPaste] = useState(false);
   const [rcRawText, setRcRawText] = useState('');
@@ -234,6 +239,8 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const [showPurchaseBillFields, setShowPurchaseBillFields] = useState(false);
   const [sellerAddress, setSellerAddress] = useState('');
   const [sellerCity, setSellerCity] = useState('');
+  const [aadhaarLast4, setAadhaarLast4] = useState('');
+  const [panLast4, setPanLast4] = useState('');
   const [vehicleColor, setVehicleColor] = useState('');
   const [chassisNumber, setChassisNumber] = useState('');
   const [chassisAsPerRc, setChassisAsPerRc] = useState(true);
@@ -272,6 +279,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     if (!isOpen) {
       const resetTimer = setTimeout(() => {
         setRepeatMatches([]);
+        setDuplicateInStock(null);
         setRepeatHistoryExpanded(false);
         setShowRcPaste(false);
         setRcRawText('');
@@ -280,15 +288,22 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
       return () => clearTimeout(resetTimer);
     }
     const clean = registrationInput.trim().toUpperCase();
-    if (clean.length < 5) {
-      const clearTimer = setTimeout(() => setRepeatMatches([]), 0);
+    const compact = clean.replace(/[^A-Z0-9]/g, '');
+    if (compact.length < 5) {
+      const clearTimer = setTimeout(() => {
+        setRepeatMatches([]);
+        setDuplicateInStock(null);
+      }, 0);
       return () => clearTimeout(clearTimer);
     }
+    let cancelled = false;
     const timer = setTimeout(async () => {
-      const [histRes, fallbackRes] = await Promise.all([
+      const [histRes, fallbackRes, dupRes] = await Promise.all([
         getVehicleRegistrationHistory(clean),
         lookupRepeatRegistration(clean),
+        checkDuplicateInStockRegistration(clean),
       ]);
+      if (cancelled) return;
       const merged =
         histRes?.success && histRes.history?.length > 0
           ? histRes.history
@@ -296,8 +311,12 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
           ? fallbackRes.matches || []
           : [];
       setRepeatMatches(merged);
+      setDuplicateInStock(dupRes?.success && dupRes.exists ? dupRes.match : null);
     }, 400);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [isOpen, registrationInput]);
 
   const handleAutoFillFromHistory = (match) => {
@@ -432,6 +451,8 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
       deductionAmount: deductionNum > 0 ? deductionNum : 0,
       balanceDueDays: pendingDocsDueDays.replace(/[^\d]/g, '').slice(0, 3),
       docsNote: docsNote.trim(),
+      aadhaarLast4: aadhaarLast4.replace(/\D/g, '').slice(-4),
+      panLast4: panLast4.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-4),
       useEnglishFallback: Boolean(useEnglishFallback),
     },
   });
@@ -444,7 +465,10 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     setShowPurchaseBillFields(false);
     setSellerAddress('');
     setSellerCity('');
+    setAadhaarLast4('');
+    setPanLast4('');
     setVehicleColor('');
+    setDuplicateInStock(null);
     setChassisNumber('');
     setChassisAsPerRc(true);
     setEngineNumber('');
@@ -513,8 +537,24 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         return false;
       }
     }
+    if (purchasePartyType === 'CUSTOMER' && !isLegacy && !sellerName.trim()) {
+      toast.error('Please enter Seller Name for Customer purchase agreement.');
+      return false;
+    }
     if (sellerMobile.trim() && !/^[6-9]\d{9}$/.test(sellerMobile.trim())) {
       toast.error('Please enter a valid 10-digit Indian mobile number (starting with 6-9), or leave blank.');
+      return false;
+    }
+    if (aadhaarLast4 && !/^\d{4}$/.test(aadhaarLast4)) {
+      toast.error('Aadhaar Last 4 must be exactly 4 digits (never enter full 12-digit Aadhaar).');
+      return false;
+    }
+    if (panLast4 && !/^[A-Z0-9]{4}$/.test(panLast4)) {
+      toast.error('PAN Last 4 must be exactly 4 letters/digits.');
+      return false;
+    }
+    if (duplicateInStock) {
+      toast.error(`${duplicateInStock.registration || upperReg} is already IN STOCK (${duplicateInStock.make} ${duplicateInStock.model}). Do not add again.`);
       return false;
     }
     if (totalCost <= 0) {
@@ -588,8 +628,15 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     return true;
   };
 
-  const handleNextToDocs = () => {
+  const handleNextToDocs = async () => {
     if (!validateStep1()) return;
+    // Fresh server-side duplicate guard in case debounce had not completed
+    const dupRes = await checkDuplicateInStockRegistration(registrationInput);
+    if (dupRes?.success && dupRes.exists && dupRes.match) {
+      setDuplicateInStock(dupRes.match);
+      toast.error(`${dupRes.match.registration || registrationInput} is already IN STOCK (${dupRes.match.make} ${dupRes.match.model}). Do not add again.`);
+      return;
+    }
     goToStep(2);
   };
 
@@ -631,9 +678,27 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         if (d.purchasePrice) setPurchasePrice(d.purchasePrice);
         if (d.sellerAddress) setSellerAddress(d.sellerAddress);
         if (d.sellerCity) setSellerCity(d.sellerCity);
+        if (d.aadhaarLast4) setAadhaarLast4(String(d.aadhaarLast4).replace(/\D/g, '').slice(0, 4));
+        if (d.panLast4) setPanLast4(String(d.panLast4).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4));
         if (d.vehicleColor) setVehicleColor(d.vehicleColor);
         if (d.chassisNumber) { setChassisNumber(d.chassisNumber); setChassisAsPerRc(false); }
         if (d.engineNumber) { setEngineNumber(d.engineNumber); setEngineAsPerRc(false); }
+        if (d.handoverTime) setHandoverTime(String(d.handoverTime).slice(0, 20));
+        if (d.docsNote) setDocsNote(String(d.docsNote).slice(0, 120));
+        if (typeof d.isLegacy === 'boolean') setIsLegacy(d.isLegacy);
+        if (Array.isArray(d.receivedDocs)) {
+          setReceivedDocs(d.receivedDocs.filter((x) => typeof x === 'string' && !x.startsWith('__')));
+        }
+        if (Array.isArray(d.firmPayments) && d.firmPayments.length > 0) {
+          setFirmPayments(d.firmPayments);
+        }
+        if (d.partnerAccountId) setPartnerAccountId(d.partnerAccountId);
+        if (d.partnerInvestment) setPartnerInvestment(d.partnerInvestment);
+        if (d.profitSharePercentage) setProfitSharePercentage(d.profitSharePercentage);
+        if (d.partnerPaid1Amount) setPartnerPaid1Amount(d.partnerPaid1Amount);
+        if (d.partnerPayment1Mode) setPartnerPayment1Mode(d.partnerPayment1Mode);
+        if (d.partnerPaid2Amount) setPartnerPaid2Amount(d.partnerPaid2Amount);
+        if (d.partnerPayment2Mode) setPartnerPayment2Mode(d.partnerPayment2Mode);
         setDraftRestored(true);
         setDraftSavedAt(d.savedAt || null);
       } catch {}
@@ -641,7 +706,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     return () => clearTimeout(timer);
   }, [isOpen]);
 
-  // Auto-save Buy Form draft safely (no secrets, no raw 12-digit gov IDs)
+  // Auto-save Buy Form draft safely (no secrets, no raw 12-digit gov IDs, no photos)
   useEffect(() => {
     if (!isOpen || currentStep === 3) return;
     const hasUseful = Boolean(sellerName || registrationInput || purchasePrice || selectedMake);
@@ -664,9 +729,23 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
             purchasePrice,
             sellerAddress,
             sellerCity,
+            aadhaarLast4,
+            panLast4,
             vehicleColor,
             chassisNumber,
             engineNumber,
+            handoverTime,
+            docsNote,
+            isLegacy,
+            receivedDocs,
+            firmPayments,
+            partnerAccountId,
+            partnerInvestment,
+            profitSharePercentage,
+            partnerPaid1Amount,
+            partnerPayment1Mode,
+            partnerPaid2Amount,
+            partnerPayment2Mode,
           })
         );
         setDraftSavedAt(now);
@@ -687,9 +766,23 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     purchasePrice,
     sellerAddress,
     sellerCity,
+    aadhaarLast4,
+    panLast4,
     vehicleColor,
     chassisNumber,
     engineNumber,
+    handoverTime,
+    docsNote,
+    isLegacy,
+    receivedDocs,
+    firmPayments,
+    partnerAccountId,
+    partnerInvestment,
+    profitSharePercentage,
+    partnerPaid1Amount,
+    partnerPayment1Mode,
+    partnerPaid2Amount,
+    partnerPayment2Mode,
   ]);
 
   const handleRetryAgreement = async () => {
@@ -728,6 +821,26 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
 
     if (!validateStep1()) {
       goToStep(1);
+      return;
+    }
+
+    // Fresh server-side duplicate check immediately before save
+    const dupRes = await checkDuplicateInStockRegistration(registrationInput);
+    if (dupRes?.success && dupRes.exists && dupRes.match) {
+      setDuplicateInStock(dupRes.match);
+      toast.error(`${dupRes.match.registration || registrationInput} is already IN STOCK. Do not add again.`);
+      goToStep(1);
+      return;
+    }
+
+    if (
+      !isLegacy &&
+      totalCost > 0 &&
+      pendingBalance > 0 &&
+      !window.confirm(
+        `Payment total is ₹${(totalFirmPaid + totalPartnerInv).toLocaleString('en-IN')} vs Car Price ₹${totalCost.toLocaleString('en-IN')}.\n\nPending balance of ₹${pendingBalance.toLocaleString('en-IN')} will remain unpaid. Continue?`
+      )
+    ) {
       return;
     }
 
@@ -900,7 +1013,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                         {draftSavedAt
                           ? ` (${new Date(draftSavedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})`
                           : ''}
-                        — please verify details before saving.
+                        — please verify details before saving. (Uploaded photos are not saved in draft — attach again if needed.)
                       </span>
                       {!confirmClearDraft ? (
                         <button
@@ -1079,14 +1192,51 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                                   className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white min-h-[40px]"
                                 />
                               </div>
-                              <div>
-                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
-                                  Auto Day of Week (વાર)
-                                </label>
-                                <div className="w-full px-3 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs font-bold text-emerald-900 min-h-[40px] flex items-center gap-2">
-                                  <CalendarClock size={14} className="text-emerald-700 shrink-0" />
-                                  <span>{purchaseWeekdayInfo.combined || 'Select Purchase Date'}</span>
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                                    Aadhaar Last 4
+                                  </label>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={4}
+                                    value={aadhaarLast4}
+                                    onChange={(e) => setAadhaarLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                    placeholder="1234"
+                                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-rose-400 focus:bg-white min-h-[40px] tracking-widest"
+                                  />
                                 </div>
+                                <div>
+                                  <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                                    PAN Last 4
+                                  </label>
+                                  <input
+                                    type="text"
+                                    maxLength={4}
+                                    value={panLast4}
+                                    onChange={(e) => setPanLast4(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
+                                    placeholder="123F"
+                                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold uppercase text-slate-800 outline-none focus:border-rose-400 focus:bg-white min-h-[40px] tracking-widest"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                            {(aadhaarLast4 || panLast4) && (
+                              <div className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                                Masked preview: {aadhaarLast4 ? `Aadhaar XXXX-XXXX-${aadhaarLast4}` : ''}
+                                {aadhaarLast4 && panLast4 ? ' · ' : ''}
+                                {panLast4 ? `PAN XXXXXX${panLast4}` : ''} (Only last 4 stored — full IDs never saved)
+                              </div>
+                            )}
+
+                            <div>
+                              <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
+                                Auto Day of Week (વાર)
+                              </label>
+                              <div className="w-full px-3 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs font-bold text-emerald-900 min-h-[40px] flex items-center gap-2">
+                                <CalendarClock size={14} className="text-emerald-700 shrink-0" />
+                                <span>{purchaseWeekdayInfo.combined || 'Select Purchase Date'}</span>
                               </div>
                             </div>
 
@@ -1340,8 +1490,20 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                         value={registrationInput}
                         placeholder="e.g. GJ05DE1234"
                         onChange={(e) => setRegistrationInput(e.target.value.toUpperCase())}
-                        className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 focus:bg-white font-black uppercase tracking-wider transition-all"
+                        className={`w-full p-4 rounded-xl border bg-slate-100 shadow-inner text-slate-900 text-[15px] outline-none focus:ring-4 focus:bg-white font-black uppercase tracking-wider transition-all ${
+                          duplicateInStock
+                            ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500 bg-rose-50/40'
+                            : 'border-transparent focus:ring-indigo-500/15 focus:border-indigo-500'
+                        }`}
                       />
+                      {duplicateInStock && (
+                        <p className="m-0 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
+                          <AlertCircle size={13} className="shrink-0" />
+                          <span>
+                            {duplicateInStock.registration || registrationInput} is already IN STOCK ({duplicateInStock.make} {duplicateInStock.model}{duplicateInStock.year ? ` ${duplicateInStock.year}` : ''}). Do not add again.
+                          </span>
+                        </p>
+                      )}
                     </div>
                     <div className="flex flex-col gap-2">
                       <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500">
@@ -1534,6 +1696,11 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                             <span className="text-slate-400 text-sm font-bold">₹0</span>
                           )}
                         </div>
+                        {totalCost > 0 && pendingBalance > 0 && overpaidAmount === 0 && (
+                          <p className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 m-0 mt-2">
+                            Payment total ₹{(totalFirmPaid + totalPartnerInv).toLocaleString('en-IN')} vs Car Price ₹{totalCost.toLocaleString('en-IN')} — pending ₹{pendingBalance.toLocaleString('en-IN')} will remain unpaid.
+                          </p>
+                        )}
                         {overpaidAmount > 0 && (
                           <p className="text-xs font-bold text-red-500 m-0 text-right mt-2 flex justify-end items-center gap-1">
                             <AlertCircle size={12} /> Payment exceeds Total Price!

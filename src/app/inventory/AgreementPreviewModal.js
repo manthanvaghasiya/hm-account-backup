@@ -39,6 +39,7 @@ import {
   saveOfflineSignedAgreement,
   cancelOfflineSignedAgreement,
   sendDealConfirmationNotification,
+  createTermsConsentLink,
 } from '@/actions/agreements';
 
 import {
@@ -76,6 +77,8 @@ export default function AgreementPreviewModal({
   const [qrState, setQrState] = useState({ url: '', dataUrl: '' });
   const [showQr, setShowQr] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [termsBusy, setTermsBusy] = useState(false);
+  const [copiedTerms, setCopiedTerms] = useState(false);
   const [agreementPlace, setAgreementPlace] = useState('Surat, Gujarat');
   const [placeEditedForId, setPlaceEditedForId] = useState(null);
   const [showRcEditor, setShowRcEditor] = useState(false);
@@ -534,6 +537,29 @@ export default function AgreementPreviewModal({
     }
   };
 
+  const handleTermsConsent = async (mode) => {
+    if (!agreement?.id || termsBusy) return;
+    setTermsBusy(true);
+    try {
+      const res = await createTermsConsentLink({ agreementId: agreement.id });
+      if (!res?.success || !res.url) {
+        toast.error(res?.error || 'Could not create terms consent link.');
+        return;
+      }
+      if (mode === 'whatsapp' && res.whatsappUrl) {
+        window.open(res.whatsappUrl, '_blank', 'noopener,noreferrer');
+        toast.success('Opened WhatsApp with Terms & Conditions consent link!');
+      } else if (navigator?.clipboard) {
+        await navigator.clipboard.writeText(res.url);
+        setCopiedTerms(true);
+        toast.success('Terms consent link copied!');
+        setTimeout(() => setCopiedTerms(false), 2000);
+      }
+    } finally {
+      setTermsBusy(false);
+    }
+  };
+
   const handleSharePdf = () =>
     shareDocumentWithFallback({
       fileUrl: pdfUrl,
@@ -891,12 +917,26 @@ export default function AgreementPreviewModal({
                       <p className="text-[11px] text-emerald-800/80 font-medium mt-0.5 leading-snug">
                         Signed agreement is securely stored in your cloud vault and ready to print.
                       </p>
-                      {agreement.maskedAadhaar && (
-                        <div className="inline-flex items-center gap-1 mt-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">
-                          <ShieldCheck size={11} />
-                          Aadhaar {agreement.maskedAadhaar}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        {agreement.signedPdfKey && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 size={11} />
+                            R2 Cloud Archived
+                          </span>
+                        )}
+                        {agreement.maskedAadhaar && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">
+                            <ShieldCheck size={11} />
+                            Aadhaar {agreement.maskedAadhaar}
+                          </span>
+                        )}
+                        {(agreement.auditTrail?.auditPdfKey || agreement.auditTrail?.termsConsent?.agreed) && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-teal-700 border border-teal-200">
+                            <FileCheck2 size={11} />
+                            Audit Verified
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -904,10 +944,19 @@ export default function AgreementPreviewModal({
                     type="button"
                     disabled={isPrinting}
                     onClick={handlePrint}
-                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                   >
                     {isPrinting ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />}
                     {isPrinting ? 'Preparing PDF...' : '1-Click Print Final PDF'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSharePdf}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#25D366] hover:bg-[#1eb856] text-white text-xs font-bold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <MessageSquare size={14} />
+                    Share Signed PDF on WhatsApp
                   </button>
 
                   {agreement.status === 'OFFLINE_SIGNED' && (
@@ -927,7 +976,7 @@ export default function AgreementPreviewModal({
               {/* STEP 1 CARD: DIGITAL SIGNING (Unsigned Customer Deals) */}
               {isCustomerDeal && !isSigned && (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] uppercase font-black tracking-wider text-slate-600">
                       Get Customer Signature
                     </span>
@@ -941,6 +990,57 @@ export default function AgreementPreviewModal({
                         {signMethod === 'virtual' ? 'Email OTP fallback' : 'No email needed'}
                       </span>
                     )}
+                  </div>
+
+                  {/* Signed HMAC Terms Consent Card (Optional pre-eSign record in PostgreSQL) */}
+                  <div className="rounded-xl bg-white border border-violet-200/80 p-3 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-violet-900">
+                        Terms &amp; Conditions Consent
+                      </span>
+                      {agreement.auditTrail?.termsConsent?.agreed ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          <CheckCircle2 size={10} />
+                          Agreed
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-slate-400">Optional pre-step</span>
+                      )}
+                    </div>
+                    {agreement.auditTrail?.termsConsent?.agreedAt && (
+                      <p className="m-0 text-[10px] font-semibold text-emerald-800">
+                        Customer accepted on{' '}
+                        {new Date(agreement.auditTrail.termsConsent.agreedAt).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                          timeZone: 'Asia/Kolkata',
+                        })}{' '}
+                        IST
+                      </p>
+                    )}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={termsBusy}
+                        onClick={() => handleTermsConsent('whatsapp')}
+                        className="py-1.5 px-2.5 rounded-lg bg-[#25D366]/10 hover:bg-[#25D366]/20 border border-[#25D366]/30 text-emerald-800 text-[10px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer"
+                      >
+                        <MessageSquare size={11} />
+                        WhatsApp Terms
+                      </button>
+                      <button
+                        type="button"
+                        disabled={termsBusy}
+                        onClick={() => handleTermsConsent('copy')}
+                        className="py-1.5 px-2.5 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-[10px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer"
+                      >
+                        {copiedTerms ? <Check size={11} /> : <Copy size={11} />}
+                        {copiedTerms ? 'Copied!' : 'Copy Link'}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Sign Method Switch: Aadhaar OTP vs Virtual Email OTP Fallback */}

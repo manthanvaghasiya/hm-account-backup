@@ -25,6 +25,34 @@ function safeParseJsonArray(raw) {
   }
 }
 
+/**
+ * Sanitizes document checklist labels so arbitrary blobs/base64 photos or
+ * legacy `__`-prefixed metadata markers can never bloat `receivedDocs`.
+ */
+function sanitizeReceivedDocs(list, { allowLegacyMarkers = false } = {}) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('__')) {
+      if (allowLegacyMarkers && trimmed.length <= 2_500_000 && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+      continue;
+    }
+    if (trimmed.length > 128) continue;
+    if (seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
 export async function getInventory(year, month) {
   try {
     await requireAdmin();
@@ -321,7 +349,11 @@ export async function addVehicle(formData) {
       await assertDayNotLocked(purchaseDate);
     }
 
-    const receivedDocs = safeParseJsonArray(formData.get('receivedDocsJson'));
+    const rawReceivedDocs = safeParseJsonArray(formData.get('receivedDocsJson'));
+    if (rawReceivedDocs.some((d) => typeof d !== 'string' || d.length > 256)) {
+      return { success: false, error: 'Invalid document checklist data. Please upload photos using the Cloud Vault uploader.' };
+    }
+    const receivedDocs = sanitizeReceivedDocs(rawReceivedDocs, { allowLegacyMarkers: false });
     const uploadedDocs = safeParseJsonArray(formData.get('uploadedDocsJson'));
 
     const firmPaymentsJson = formData.get('firmPaymentsJson');
@@ -1431,10 +1463,19 @@ export async function payPartnerProfit(formData) {
 export async function updateVehicleDocuments(vehicleId, receivedDocsArray) {
   try {
     await requireAdmin();
+    const existing = await prisma.vehicle.findUnique({
+      where: { id: vehicleId },
+      select: { receivedDocs: true },
+    });
+    const preservedLegacy = Array.isArray(existing?.receivedDocs)
+      ? existing.receivedDocs.filter((d) => typeof d === 'string' && d.startsWith('__'))
+      : [];
+    const cleanIncoming = sanitizeReceivedDocs(receivedDocsArray, { allowLegacyMarkers: false });
+    const mergedDocs = Array.from(new Set([...cleanIncoming, ...preservedLegacy]));
     await prisma.vehicle.update({
       where: { id: vehicleId },
       data: {
-        receivedDocs: receivedDocsArray
+        receivedDocs: mergedDocs,
       }
     });
     await markDraftAgreementsOutdated(prisma, {
@@ -2125,22 +2166,54 @@ export async function getVehicleRegistrationHistory(registration) {
 }
 
 /**
- * Looks up past Vehicle cycles matching a registration number (used for Repeat-Car Auto-Fill).
+ * Live separator-insensitive check for whether a registration number is
+ * already IN_STOCK (`GJ-05-TE-0001` === `GJ05TE0001`).
+ */
+export async function checkDuplicateInStockRegistration(registration) {
+  try {
+    await requireAdmin();
+    const normalizedTarget = normalizeRegistration(registration);
+    if (normalizedTarget.length < 4) {
+      return { success: true, exists: false, match: null };
+    }
+    const inStock = await prisma.vehicle.findMany({
+      where: {
+        status: 'IN_STOCK',
+        registration: { not: null },
+      },
+      select: {
+        id: true,
+        make: true,
+        model: true,
+        year: true,
+        registration: true,
+      },
+    });
+    const hit = inStock.find((v) => normalizeRegistration(v.registration) === normalizedTarget) || null;
+    return { success: true, exists: Boolean(hit), match: hit };
+  } catch (error) {
+    console.error('checkDuplicateInStockRegistration error:', error);
+    return { success: false, exists: false, match: null };
+  }
+}
+
+/**
+ * Looks up past Vehicle cycles matching a registration number (separator-insensitive,
+ * used for Repeat-Car Auto-Fill).
  */
 export async function lookupRepeatRegistration(registration) {
   try {
     await requireAdmin();
-    const cleanReg = String(registration || '').trim().toUpperCase();
-    if (cleanReg.length < 4) {
+    const normalizedTarget = normalizeRegistration(registration);
+    if (normalizedTarget.length < 4) {
       return { success: true, matches: [] };
     }
 
-    const rows = await prisma.vehicle.findMany({
+    const candidates = await prisma.vehicle.findMany({
       where: {
-        registration: { equals: cleanReg, mode: 'insensitive' },
+        registration: { not: null },
       },
       orderBy: { createdAt: 'desc' },
-      take: 5,
       select: {
         id: true,
         make: true,
@@ -2156,6 +2229,9 @@ export async function lookupRepeatRegistration(registration) {
         customerName: true,
       },
     });
+    const rows = candidates
+      .filter((r) => normalizeRegistration(r.registration) === normalizedTarget)
+      .slice(0, 5);
 
     return {
       success: true,

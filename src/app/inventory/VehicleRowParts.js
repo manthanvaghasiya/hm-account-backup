@@ -22,8 +22,42 @@ export const AGREEMENT_STATUS_LABELS = {
   EXPIRED: 'Expired',
 };
 
+export function filterRealReceivedDocs(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter((d) => typeof d === 'string' && d.trim() !== '' && !d.startsWith('__'));
+}
+
+export function parseLegacyDocMarkers(list) {
+  const safeList = Array.isArray(list) ? list : [];
+  const read = (prefix) => {
+    const hit = safeList.find((d) => typeof d === 'string' && d.startsWith(prefix));
+    return hit ? hit.slice(prefix.length).trim() : '';
+  };
+  const legacyPhotoCount = safeList.filter(
+    (d) => typeof d === 'string' && (d.startsWith('__MEGA_PHOTO__:') || d.startsWith('__PHOTO__:'))
+  ).length;
+  const info = {
+    purchaseFrom: read('__PURCHASE_FROM__:'),
+    sellerName: read('__SELLER_NAME__:'),
+    sellerMobile: read('__SELLER_MOBILE__:'),
+    sellerAddress: read('__SELLER_ADDRESS__:'),
+    aadhaarLast4: read('__AADHAAR_LAST4__:').replace(/\D/g, '').slice(-4),
+    panLast4: read('__PAN_LAST4__:').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-4),
+    legacyPhotoCount,
+  };
+  info.hasAny = Boolean(
+    info.sellerName ||
+      info.sellerMobile ||
+      info.sellerAddress ||
+      info.aadhaarLast4 ||
+      info.panLast4 ||
+      info.legacyPhotoCount > 0
+  );
+  return info;
+}
+
 export function getDocsCompleteness(car) {
-  const received = Array.isArray(car?.receivedDocs) ? car.receivedDocs : [];
+  const received = filterRealReceivedDocs(car?.receivedDocs);
   const uploaded = Array.isArray(car?.uploadedDocs) ? car.uploadedDocs : [];
   const uniqueSet = new Set(
     [...received, ...uploaded.map((u) => u?.docType).filter(Boolean)]

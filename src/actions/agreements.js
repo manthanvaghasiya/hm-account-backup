@@ -30,6 +30,7 @@ import {
 } from '@/lib/messaging';
 import { headers } from 'next/headers';
 import { logAuditEvent } from '@/lib/auditLog';
+import { signTermsConsentToken } from '@/lib/consentToken';
 
 function serializeAgreement(a) {
   if (!a) return null;
@@ -190,6 +191,8 @@ export async function generateVehicleAgreement({
             ),
             docsNote: String(billBookDetails.docsNote || '').trim().slice(0, 120),
             balanceDueDays: String(billBookDetails.balanceDueDays || '').replace(/[^\d]/g, '').slice(0, 3),
+            aadhaarLast4: String(billBookDetails.aadhaarLast4 || '').replace(/\D/g, '').slice(-4),
+            panLast4: String(billBookDetails.panLast4 || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-4),
             useEnglishFallback: Boolean(billBookDetails.useEnglishFallback),
           }
         : null;
@@ -1227,5 +1230,72 @@ export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
   } catch (error) {
     logAuditEvent({ event: 'RESEND_SIGNED_PDF_ERROR', target: `VehicleAgreement:${agreementId}` });
     return { success: false, error: error.message || 'Failed to resend signed PDF.' };
+  }
+}
+
+/**
+ * Generates an expiring HMAC-SHA256-signed customer Terms & Conditions consent link (`/agree?token=...`).
+ * Backed by PostgreSQL (`VehicleAgreement.auditTrail.termsConsent` + `AuditLog`), never in-memory Maps.
+ */
+export async function createTermsConsentLink({ agreementId, ttlHours = 72 }) {
+  try {
+    const actor = await requireAdmin();
+    if (!agreementId) {
+      return { success: false, error: 'Agreement ID is required.' };
+    }
+    const agreement = await prisma.vehicleAgreement.findUnique({
+      where: { id: agreementId },
+      include: { vehicle: { select: { make: true, model: true, registration: true } } },
+    });
+    if (!agreement) {
+      return { success: false, error: 'Agreement not found.' };
+    }
+
+    const { token, expiresAt } = signTermsConsentToken(agreement.id, ttlHours);
+    let baseUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
+    if (!baseUrl) {
+      try {
+        const hdrs = await headers();
+        const host = hdrs.get('x-forwarded-host') || hdrs.get('host') || 'localhost:3000';
+        const proto = hdrs.get('x-forwarded-proto') || (host.includes('localhost') ? 'http' : 'https');
+        baseUrl = `${proto}://${host}`;
+      } catch {
+        baseUrl = 'http://localhost:3000';
+      }
+    }
+    const url = `${baseUrl}/agree?token=${encodeURIComponent(token)}`;
+    const mobile10 = cleanTenDigitMobile(agreement.signerMobile);
+    const vehicleLabel = [agreement.vehicle?.make, agreement.vehicle?.model, agreement.vehicle?.registration]
+      .filter(Boolean)
+      .join(' ');
+    const message = `Namaste ${agreement.signerName || 'Customer'}, please review and confirm the Terms & Conditions for your Hariram Motors deal (${vehicleLabel}) here: ${url}`;
+    const whatsappUrl = mobile10
+      ? `https://wa.me/91${mobile10}?text=${encodeURIComponent(message)}`
+      : `https://wa.me/?text=${encodeURIComponent(message)}`;
+
+    const prevTrail =
+      agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
+        ? agreement.auditTrail
+        : {};
+
+    logAuditEvent({
+      event: 'TERMS_CONSENT_LINK_CREATED',
+      actor,
+      target: `VehicleAgreement:${agreement.id}`,
+      outcome: 'SUCCESS',
+      meta: { agreementType: agreement.agreementType, expiresAt },
+    });
+
+    return {
+      success: true,
+      url,
+      expiresAt,
+      whatsappUrl,
+      agreed: Boolean(prevTrail.termsConsent?.agreed),
+      agreedAt: prevTrail.termsConsent?.agreedAt || null,
+    };
+  } catch (error) {
+    console.error('createTermsConsentLink error:', error?.message);
+    return { success: false, error: 'Could not generate terms consent link.' };
   }
 }

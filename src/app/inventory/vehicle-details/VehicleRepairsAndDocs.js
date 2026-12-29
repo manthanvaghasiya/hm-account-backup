@@ -12,6 +12,7 @@ import { generateVehicleAgreement } from '@/actions/agreements';
 import { mirrorVehicleDocsToGoogleDrive } from '@/actions/tools';
 import { shareDocumentPacket, shareDocumentWithFallback } from '@/lib/shareHelper';
 import AgreementPreviewModal from '../AgreementPreviewModal';
+import { filterRealReceivedDocs, parseLegacyDocMarkers } from '../VehicleRowParts';
 import toast from 'react-hot-toast';
 
 function formatAuditTime(ts) {
@@ -109,6 +110,8 @@ export default function VehicleRepairsAndDocs({
   const [driveSyncResult, setDriveSyncResult] = useState(null);
   const activeDriveSync = driveSyncResult?.carId === car?.id ? driveSyncResult : null;
 
+  const cleanReceivedDocs = filterRealReceivedDocs(receivedDocs);
+  const legacyMarkers = parseLegacyDocMarkers(receivedDocs);
   const imageDocCount = (Array.isArray(uploadedDocs) ? uploadedDocs : []).filter(
     (d) => d?.fileKey && !(d.mimeType || '').includes('pdf')
   ).length;
@@ -232,14 +235,14 @@ export default function VehicleRepairsAndDocs({
               </span>
             )}
             <div className="text-[10px] font-bold uppercase tracking-widest bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">
-              {receivedDocs.length} / {REQUIRED_DOCS.length} Received
+              {cleanReceivedDocs.length} / {REQUIRED_DOCS.length} Received
             </div>
           </div>
         </div>
         
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
           {REQUIRED_DOCS.map(doc => {
-            const isReceived = receivedDocs.includes(doc);
+            const isReceived = cleanReceivedDocs.includes(doc);
             return (
               <button
                 key={doc}
@@ -262,6 +265,37 @@ export default function VehicleRepairsAndDocs({
           })}
         </div>
       </div>
+
+      {/* Read-only compatibility view for any legacy Dec 20 metadata markers in existing DB rows */}
+      {legacyMarkers.hasAny && (
+        <div className="bg-amber-50/70 rounded-xl border border-amber-200/80 p-3.5 flex flex-col gap-1">
+          <h4 className="text-[10px] font-black text-amber-800 uppercase tracking-wider m-0">
+            Legacy {legacyMarkers.purchaseFrom === 'Dealer' ? 'Dealer / Broker' : 'Seller'} Record
+          </h4>
+          {(legacyMarkers.sellerName || legacyMarkers.sellerMobile) && (
+            <p className="m-0 text-xs font-bold text-slate-800">
+              {legacyMarkers.sellerName}
+              {legacyMarkers.sellerName && legacyMarkers.sellerMobile ? ' • ' : ''}
+              {legacyMarkers.sellerMobile}
+            </p>
+          )}
+          {legacyMarkers.sellerAddress && (
+            <p className="m-0 text-xs font-medium text-slate-600">{legacyMarkers.sellerAddress}</p>
+          )}
+          {(legacyMarkers.aadhaarLast4 || legacyMarkers.panLast4) && (
+            <p className="m-0 text-[11px] font-semibold text-slate-600">
+              {legacyMarkers.aadhaarLast4 ? `Aadhaar XXXX-XXXX-${legacyMarkers.aadhaarLast4}` : ''}
+              {legacyMarkers.aadhaarLast4 && legacyMarkers.panLast4 ? ' • ' : ''}
+              {legacyMarkers.panLast4 ? `PAN XXXXXX${legacyMarkers.panLast4}` : ''}
+            </p>
+          )}
+          {legacyMarkers.legacyPhotoCount > 0 && (
+            <p className="m-0 text-[11px] font-medium text-amber-800">
+              {legacyMarkers.legacyPhotoCount} legacy pre-R2 photo marker(s) detected on this record. Upload fresh KYC files above to store them securely in Cloudflare R2.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Cloud Uploaded Documents */}
       <div>

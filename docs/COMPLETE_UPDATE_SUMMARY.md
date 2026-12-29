@@ -146,6 +146,18 @@ This upgrade transformed Hariram Motors' accounting app into a **production-hard
 
 ## Remaining Steps to Go 100% Live
 
+See the full copy-paste playbook in [`docs/GO_LIVE_RUNBOOK.md`](GO_LIVE_RUNBOOK.md).
+
+### Batch 1 & Batch 2 Additions Completed (Dec 29, 2026)
+- **Photo Quality Gate & Safe Auto-Crop** wired into `DocumentUploader.js` (`Check On / Off` toggle + `Upload Anyway` override).
+- **1-Tap Google Drive Mirror** button & badge inside `VehicleRepairsAndDocs.js`.
+- **Live Duplicate-Expense Warning** inside `ExpenseForm.js` (Admin-only, debounced `450ms`).
+- **Daily Closing Lock** extended across `expenses.js`, `inventory.js`, `tokens.js`, `upad.js`, and `accounts.js`.
+- **Auto-Send Signed PDF** on first `COMPLETED` Leegality webhook callback (`META_CLOUD_DOC` + fallback).
+- **1-Tap `Send PDF` (Resend Signed PDF)** action & button on `/agreements`.
+- **Read-Only `Check WA Templates`** approval status checker inside `/health` (`WHATSAPP_WABA_ID`).
+- **Smart RC Paste Auto-Fill** (`parseRcText()`) inside `AddVehicleModal.js` Step 1.
+
 ### Developer (Render / Cloudflare / GitHub)
 1. Paste the **Cloudflare R2 CORS JSON** (`PUT`, `Content-Type`, `ExposeHeaders: ["ETag"]`) and configure **R2 Bucket Lock** on `vehicles/*/agreements/`.
 2. Verify **Render env vars**: `ESIGN_PROVIDER` left **blank** until Leegality is live (never `MOCK`), `NEXT_PUBLIC_APP_URL`, `SHOWROOM_PHONE_1`, `SHOWROOM_PHONE_2`, and all R2/JWT vars set.

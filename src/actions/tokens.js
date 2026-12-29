@@ -7,6 +7,7 @@ import { syncVehicleState } from './syncVehicle';
 import { sendAutoDealNotification, buildBookingTokenMessage } from '@/lib/messaging';
 import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
 import { toDecimal, math } from '@/lib/math';
+import { assertDayNotLocked } from '@/lib/dailyClosing';
 
 /**
  * Record a new Advance Booking Token
@@ -85,6 +86,9 @@ export async function addToken(formData) {
 
     if (!vehicleId || !customerName || totalAmount <= 0 || payments.length === 0) {
       return { success: false, error: 'Missing required fields or invalid payment details.' };
+    }
+    for (const p of payments) {
+      await assertDayNotLocked(p.date);
     }
 
     const vehicle = await prisma.vehicle.findUnique({ 
@@ -278,6 +282,7 @@ export async function editToken(formData) {
     if (existingToken.status === 'APPLIED') {
       return { success: false, error: 'Cannot modify a token that has already been applied towards a vehicle sale.' };
     }
+    await assertDayNotLocked(existingToken.date);
 
     const targetVehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId } });
     if (!targetVehicle) return { success: false, error: 'Selected vehicle not found' };
@@ -455,6 +460,7 @@ export async function deleteToken(tokenId) {
     if (token.status === 'APPLIED') {
       return { success: false, error: 'Cannot delete a token that has already been applied to a vehicle sale.' };
     }
+    await assertDayNotLocked(token.date);
 
     await prisma.$transaction(async (tx) => {
       // Atomic conditional delete prevents concurrent removal after token becomes APPLIED

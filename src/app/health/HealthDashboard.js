@@ -59,7 +59,7 @@ import {
 
 } from 'lucide-react';
 
-import { getSystemHealthData, getFailedMessageLogs, retryMessageLog, cleanupPendingUploadsAction } from '@/actions/health';
+import { getSystemHealthData, getFailedMessageLogs, retryMessageLog, cleanupPendingUploadsAction, checkWhatsAppTemplateStatuses } from '@/actions/health';
 
 import toast from 'react-hot-toast';
 
@@ -78,6 +78,23 @@ export default function HealthDashboard() {
   const [loadingFailedLogs, setLoadingFailedLogs] = useState(false);
   const [retryingLogId, setRetryingLogId] = useState(null);
   const [cleaningTemp, setCleaningTemp] = useState(false);
+  const [checkingTemplates, setCheckingTemplates] = useState(false);
+  const [templateStatusResult, setTemplateStatusResult] = useState(null);
+
+  const handleCheckTemplates = async () => {
+    setCheckingTemplates(true);
+    try {
+      const res = await checkWhatsAppTemplateStatuses();
+      setTemplateStatusResult(res);
+      if (res?.success) {
+        toast.success(res.configured ? 'WhatsApp template statuses refreshed' : 'Meta WABA env vars not configured yet');
+      } else {
+        toast.error(res?.error || 'Could not check Meta templates');
+      }
+    } finally {
+      setCheckingTemplates(false);
+    }
+  };
 
   const handleCleanupPending = async () => {
     setCleaningTemp(true);
@@ -731,6 +748,60 @@ export default function HealthDashboard() {
             <span>
               <strong className="text-slate-800">Backup Scope Note:</strong> Nightly cron (<code className="font-mono text-[10px]">backup-job/backup.sh</code>) dumps PostgreSQL tables only (<code className="font-mono text-[10px]">pg_dump</code>). Uploaded KYC images &amp; signed PDFs inside R2 require separate Cloudflare R2 bucket versioning or periodic mirror backups.
             </span>
+          </div>
+
+          <div className="mt-3.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] text-slate-600">
+                <strong className="text-slate-800">WhatsApp Utility Templates Check</strong>{' '}
+                <span className="text-slate-500">(read-only Meta Graph check)</span>
+              </div>
+              <button
+                type="button"
+                disabled={checkingTemplates}
+                onClick={handleCheckTemplates}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw size={12} className={checkingTemplates ? 'animate-spin' : ''} />
+                {checkingTemplates ? 'Checking...' : 'Check WA Templates'}
+              </button>
+            </div>
+            {templateStatusResult && (
+              <div className="space-y-2">
+                {templateStatusResult.message && (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 m-0">
+                    {templateStatusResult.message}
+                  </p>
+                )}
+                {templateStatusResult.error && (
+                  <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 m-0">
+                    {templateStatusResult.error}
+                  </p>
+                )}
+                {Array.isArray(templateStatusResult.templates) && templateStatusResult.templates.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {templateStatusResult.templates.map((tpl) => {
+                      const approved = tpl.status === 'APPROVED';
+                      const notSet = tpl.status === 'NOT_SET';
+                      return (
+                        <span
+                          key={tpl.key}
+                          className={`text-[10px] font-bold px-2 py-1 rounded-full border ${
+                            approved
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : notSet
+                                ? 'bg-slate-100 text-slate-500 border-slate-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {tpl.key}: {tpl.status}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {showFailedLogs && (

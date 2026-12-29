@@ -9,11 +9,12 @@ function getLocalDateString() {
 }
 
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { ArrowLeftRight, Building2, Car, PlusCircle, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Building2, Car, PlusCircle, Sparkles, Trash2 } from 'lucide-react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
+import { checkDuplicateExpense } from '@/actions/tools';
 
 function ExpenseSubmitButton({ txType, expenseSubType }) {
   const { pending } = useFormStatus();
@@ -93,23 +94,20 @@ export default function ExpenseForm({
   const [txType, setTxType] = useState('EXPENSE'); // INCOME, EXPENSE, or TRANSFER
   const [expenseSubType, setExpenseSubType] = useState('OFFICE_EXPENSE'); // OFFICE_EXPENSE or CAR_EXPENSE
   const [description, setDescription] = useState('');
-  const [usageStats, setUsageStats] = useState({});
-
-  useEffect(() => {
+  const [entryDate, setEntryDate] = useState(getLocalDateString);
+  const [duplicateMatches, setDuplicateMatches] = useState([]);
+  const dupCheckSeqRef = useRef(0);
+  const [usageStats, setUsageStats] = useState(() => {
     const merged = {
       INCOME: {},
       OFFICE_EXPENSE: {},
-      CAR_EXPENSE: {}
+      CAR_EXPENSE: {},
     };
-
-    // 1. Initial base defaults
     Object.entries(DEFAULT_SUGGESTIONS).forEach(([type, items]) => {
       items.forEach(({ text, count }) => {
         merged[type][text] = count;
       });
     });
-
-    // 2. Overlay DB popular descriptions
     if (Array.isArray(popularDescriptions)) {
       popularDescriptions.forEach(({ expenseType, description: desc, count }) => {
         if (merged[expenseType] && desc && desc.length <= 40) {
@@ -118,27 +116,62 @@ export default function ExpenseForm({
         }
       });
     }
+    return merged;
+  });
 
-    // 3. Overlay local client-side learned frequencies from localStorage
-    try {
-      const stored = localStorage.getItem('hariram_expense_desc_freq');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        Object.entries(parsed).forEach(([type, dict]) => {
-          if (merged[type] && typeof dict === 'object' && dict !== null) {
-            Object.entries(dict).forEach(([text, count]) => {
-              if (text && typeof count === 'number') {
-                merged[type][text] = (merged[type][text] || 0) + count;
-              }
-            });
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      if (!active) return;
+      const merged = {
+        INCOME: {},
+        OFFICE_EXPENSE: {},
+        CAR_EXPENSE: {},
+      };
+
+      // 1. Initial base defaults
+      Object.entries(DEFAULT_SUGGESTIONS).forEach(([type, items]) => {
+        items.forEach(({ text, count }) => {
+          merged[type][text] = count;
+        });
+      });
+
+      // 2. Overlay DB popular descriptions
+      if (Array.isArray(popularDescriptions)) {
+        popularDescriptions.forEach(({ expenseType, description: desc, count }) => {
+          if (merged[expenseType] && desc && desc.length <= 40) {
+            const key = desc.trim();
+            merged[expenseType][key] = (merged[expenseType][key] || 0) + (count || 1);
           }
         });
       }
-    } catch (e) {
-      console.error('Error reading desc frequencies:', e);
-    }
 
-    setUsageStats(merged);
+      // 3. Overlay local client-side learned frequencies from localStorage
+      try {
+        const stored = localStorage.getItem('hariram_expense_desc_freq');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          Object.entries(parsed).forEach(([type, dict]) => {
+            if (merged[type] && typeof dict === 'object' && dict !== null) {
+              Object.entries(dict).forEach(([text, count]) => {
+                if (text && typeof count === 'number') {
+                  merged[type][text] = (merged[type][text] || 0) + count;
+                }
+              });
+            }
+          });
+        }
+      } catch (e) {
+        console.error('Error reading desc frequencies:', e);
+      }
+
+      setUsageStats(merged);
+    }, 0);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [popularDescriptions]);
 
   const trackWordUsage = (type, word) => {
@@ -169,18 +202,20 @@ export default function ExpenseForm({
   const handleTxTypeChange = (type) => {
     setTxType(type);
     setDescription('');
+    setDuplicateMatches([]);
   };
 
   const handleExpenseSubTypeChange = (subType) => {
     setExpenseSubType(subType);
     setDescription('');
+    setDuplicateMatches([]);
   };
 
   const activeCategory = txType === 'INCOME' ? 'INCOME' : expenseSubType;
-  const currentCategoryStats = usageStats[activeCategory] || {};
 
   // Rank suggestions by usage frequency (most used first!)
   const sortedSuggestions = useMemo(() => {
+    const currentCategoryStats = usageStats[activeCategory] || {};
     const list = Object.entries(currentCategoryStats)
       .map(([text, count]) => ({ text, count }))
       .sort((a, b) => b.count - a.count);
@@ -197,7 +232,7 @@ export default function ExpenseForm({
 
     // Default: Top 10 most frequently used words
     return list.slice(0, 10).map(i => i.text);
-  }, [currentCategoryStats, description]);
+  }, [usageStats, activeCategory, description]);
   
 
 
@@ -237,19 +272,49 @@ export default function ExpenseForm({
     }
   };
 
-  const [payments, setPayments] = useState([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
-  const [pendingBalance, setPendingBalance] = useState(0);
-  const [overpaidAmount, setOverpaidAmount] = useState(0);
+  const [payments, setPayments] = useState(() => [{ id: 1, mode: '', accountId: '', amount: '' }]);
 
-  useEffect(() => {
-    if (txType === 'INCOME' || txType === 'EXPENSE') {
-      const total = parseFloat((amount || '').toString().replace(/,/g, '')) || 0;
-      const totalPaid = payments.reduce((sum, p) => sum + (parseFloat((p.amount || '').toString().replace(/,/g, '')) || 0), 0);
-      const pending = Math.round((total - totalPaid) * 100) / 100;
-      setPendingBalance(Math.max(0, pending));
-      setOverpaidAmount(pending < 0 ? Math.abs(pending) : 0);
+  const { pendingBalance, overpaidAmount } = useMemo(() => {
+    if (txType !== 'INCOME' && txType !== 'EXPENSE') {
+      return { pendingBalance: 0, overpaidAmount: 0 };
     }
+    const total = parseFloat((amount || '').toString().replace(/,/g, '')) || 0;
+    const totalPaid = payments.reduce((sum, p) => sum + (parseFloat((p.amount || '').toString().replace(/,/g, '')) || 0), 0);
+    const pending = Math.round((total - totalPaid) * 100) / 100;
+    return {
+      pendingBalance: Math.max(0, pending),
+      overpaidAmount: pending < 0 ? Math.abs(pending) : 0,
+    };
   }, [amount, payments, txType]);
+
+  // Live duplicate-entry warning (Admin only — avoids RBAC noise for staff)
+  useEffect(() => {
+    if (!isAdmin || txType === 'TRANSFER') {
+      const clearTimer = setTimeout(() => setDuplicateMatches([]), 0);
+      return () => clearTimeout(clearTimer);
+    }
+    const numericAmount = parseFloat((amount || '').toString().replace(/,/g, '')) || 0;
+    const trimmedDesc = description.trim();
+    if (numericAmount <= 0 || trimmedDesc.length < 3 || !entryDate) {
+      const clearTimer = setTimeout(() => setDuplicateMatches([]), 0);
+      return () => clearTimeout(clearTimer);
+    }
+    const seq = ++dupCheckSeqRef.current;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await checkDuplicateExpense({
+          amount: numericAmount,
+          date: entryDate,
+          description: trimmedDesc,
+        });
+        if (seq !== dupCheckSeqRef.current) return;
+        setDuplicateMatches(res?.success && Array.isArray(res.duplicates) ? res.duplicates : []);
+      } catch {
+        if (seq === dupCheckSeqRef.current) setDuplicateMatches([]);
+      }
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [isAdmin, txType, amount, description, entryDate]);
 
   const addPayment = () => {
     setPayments([...payments, { id: Date.now(), mode: '', accountId: '', amount: '' }]);
@@ -341,6 +406,8 @@ export default function ExpenseForm({
           setAmount('');
           setDescription('');
           setMode('');
+          setEntryDate(getLocalDateString());
+          setDuplicateMatches([]);
           setPayments([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
           document.getElementById('expense-form').reset();
           router.refresh();
@@ -356,6 +423,8 @@ export default function ExpenseForm({
           setAmount('');
           setDescription('');
           setMode('');
+          setEntryDate(getLocalDateString());
+          setDuplicateMatches([]);
           setPayments([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
           document.getElementById('expense-form').reset();
           router.refresh();
@@ -567,7 +636,15 @@ export default function ExpenseForm({
             </div>
             <div className="flex flex-col gap-1.5 flex-1">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Date</label>
-              <input type="date" name="date" required max={getLocalDateString()} defaultValue={getLocalDateString()} className="p-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-sm font-medium" />
+              <input
+                type="date"
+                name="date"
+                required
+                max={getLocalDateString()}
+                value={entryDate}
+                onChange={(e) => setEntryDate(e.target.value)}
+                className="p-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-sm font-medium"
+              />
             </div>
           </div>
 
@@ -695,6 +772,30 @@ export default function ExpenseForm({
               </div>
             ))}
           </div>
+
+          {duplicateMatches.length > 0 && (
+            <div
+              role="status"
+              className="rounded-xl border border-amber-300 bg-amber-50 p-3 flex items-start gap-2.5 text-xs text-amber-900"
+            >
+              <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <div className="font-bold">
+                  Possible duplicate ({duplicateMatches.length} matching entr{duplicateMatches.length === 1 ? 'y' : 'ies'} on {entryDate})
+                </div>
+                <div className="mt-1 space-y-0.5 text-[11px] text-amber-800">
+                  {duplicateMatches.slice(0, 3).map((d) => (
+                    <div key={d.id} className="num truncate">
+                      ₹{Number(d.amount || 0).toLocaleString('en-IN')} · {d.description} ({d.status})
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-1 text-[10px] text-amber-700 font-medium">
+                  Double-check before saving so you don&apos;t record the same entry twice.
+                </div>
+              </div>
+            </div>
+          )}
 
           <ExpenseSubmitButton txType={txType} expenseSubType={expenseSubType} />
         </form>

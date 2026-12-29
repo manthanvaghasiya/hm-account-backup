@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
   PlusCircle,
@@ -27,6 +27,7 @@ import { cleanupPendingUploads } from '@/lib/shareHelper';
 import { generateVehicleAgreement } from '@/actions/agreements';
 import { getVehicleRegistrationHistory, lookupRepeatRegistration } from '@/actions/inventory';
 import { getWeekdayInfo } from '@/lib/saleBillBookLayout';
+import { parseRcText } from '@/lib/rcParser';
 import AgreementPreviewModal from './AgreementPreviewModal';
 
 function getLocalDateString() {
@@ -73,7 +74,11 @@ const REG_REGEX = /^[A-Za-z]{2}[ -]?[0-9]{2}[ -]?[A-Za-z]{0,3}[ -]?[0-9]{4}(?:[ 
 
 export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAction }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const [currentStep, setCurrentStep] = useState(1); // 1: Deal & Amount, 2: Docs & List, 3: PDF & e-Sign
 
   const [selectedMake, setSelectedMake] = useState('');
@@ -84,6 +89,71 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const [legacyPaidAmount, setLegacyPaidAmount] = useState('');
   const [repeatMatches, setRepeatMatches] = useState([]);
   const [repeatHistoryExpanded, setRepeatHistoryExpanded] = useState(false);
+  const [showRcPaste, setShowRcPaste] = useState(false);
+  const [rcRawText, setRcRawText] = useState('');
+  const [rcParsedPreview, setRcParsedPreview] = useState(null);
+
+  const handleParseRcText = () => {
+    const text = rcRawText.trim();
+    if (text.length < 6) {
+      toast.error('Paste text copied from RC photo (Google Lens / Live Text / Vahan).');
+      return;
+    }
+    const parsed = parseRcText(text, '');
+    const hasAny = Object.values(parsed || {}).some(Boolean);
+    if (!hasAny) {
+      toast.error('Could not recognize RC fields. Try pasting clearer RC text.');
+      setRcParsedPreview(null);
+      return;
+    }
+    setRcParsedPreview(parsed);
+    toast.success('RC fields detected — review and click Apply.');
+  };
+
+  const handleApplyRcParsed = () => {
+    if (!rcParsedPreview) return;
+    if (rcParsedPreview.registration) {
+      setRegistrationInput(String(rcParsedPreview.registration).toUpperCase());
+    }
+    if (rcParsedPreview.sellerName) {
+      setSellerName(rcParsedPreview.sellerName);
+    }
+    if (rcParsedPreview.modelYear && /^\d{4}$/.test(String(rcParsedPreview.modelYear))) {
+      setYearInput(String(rcParsedPreview.modelYear));
+    }
+    if (rcParsedPreview.colour) {
+      setVehicleColor(rcParsedPreview.colour);
+    }
+    if (rcParsedPreview.chassisNo) {
+      setChassisNumber(rcParsedPreview.chassisNo);
+      setChassisAsPerRc(false);
+    }
+    if (rcParsedPreview.engineNo) {
+      setEngineNumber(rcParsedPreview.engineNo);
+      setEngineAsPerRc(false);
+    }
+    if (rcParsedPreview.make && Array.isArray(vehicleModels)) {
+      const matchedMake = Array.from(new Set(vehicleModels.map((m) => m.make))).find(
+        (m) => m.toLowerCase() === rcParsedPreview.make.toLowerCase()
+      );
+      if (matchedMake) {
+        setSelectedMake(matchedMake);
+        if (rcParsedPreview.modelText) {
+          const target = rcParsedPreview.modelText.toLowerCase();
+          const matchedModel = vehicleModels.find(
+            (m) =>
+              m.make === matchedMake &&
+              (m.model.toLowerCase() === target || target.includes(m.model.toLowerCase()) || m.model.toLowerCase().includes(target))
+          );
+          if (matchedModel) setSelectedModel(matchedModel.model);
+        }
+      }
+    }
+    setShowRcPaste(false);
+    setRcRawText('');
+    setRcParsedPreview(null);
+    toast.success('Applied RC details — please double-check before saving.');
+  };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadState, setUploadState] = useState({ active: 0, total: 0 });
@@ -134,19 +204,20 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const isSubmittingRef = useRef(false);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
     if (!isOpen) {
-      setRepeatMatches([]);
-      setRepeatHistoryExpanded(false);
-      return;
+      const resetTimer = setTimeout(() => {
+        setRepeatMatches([]);
+        setRepeatHistoryExpanded(false);
+        setShowRcPaste(false);
+        setRcRawText('');
+        setRcParsedPreview(null);
+      }, 0);
+      return () => clearTimeout(resetTimer);
     }
     const clean = registrationInput.trim().toUpperCase();
     if (clean.length < 5) {
-      setRepeatMatches([]);
-      return;
+      const clearTimer = setTimeout(() => setRepeatMatches([]), 0);
+      return () => clearTimeout(clearTimer);
     }
     const timer = setTimeout(async () => {
       const [histRes, fallbackRes] = await Promise.all([
@@ -963,6 +1034,62 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                               />
                               Print English fallback layout instead of Gujarati bill book
                             </label>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Optional Smart RC Text Auto-Fill (Zero-Dependency, Review Before Apply) */}
+                  <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowRcPaste((v) => !v)}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-indigo-50 transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                        <Sparkles size={13} className="text-indigo-600 shrink-0" />
+                        Smart RC Auto-Fill (Paste text from Lens / Live Text / Vahan)
+                      </span>
+                      {showRcPaste ? <ChevronUp size={15} className="text-indigo-700" /> : <ChevronDown size={15} className="text-indigo-700" />}
+                    </button>
+                    {showRcPaste && (
+                      <div className="p-3.5 border-t border-indigo-200/70 bg-white flex flex-col gap-2.5">
+                        <textarea
+                          rows={3}
+                          value={rcRawText}
+                          onChange={(e) => setRcRawText(e.target.value)}
+                          placeholder="Paste copied RC smart-card text here (e.g. Regn No, Owner Name, Maker, Model, Chassis No, Engine No)..."
+                          className="w-full p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-800 outline-none focus:border-indigo-400 focus:bg-white resize-none"
+                        />
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={handleParseRcText}
+                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                          >
+                            Parse RC Text
+                          </button>
+                          {rcParsedPreview && (
+                            <button
+                              type="button"
+                              onClick={handleApplyRcParsed}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                            >
+                              Apply Detected Fields
+                            </button>
+                          )}
+                        </div>
+                        {rcParsedPreview && (
+                          <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-[11px] text-emerald-950 grid grid-cols-1 sm:grid-cols-2 gap-1">
+                            {rcParsedPreview.registration && <div><strong>Reg:</strong> {rcParsedPreview.registration}</div>}
+                            {rcParsedPreview.sellerName && <div><strong>Owner:</strong> {rcParsedPreview.sellerName}</div>}
+                            {rcParsedPreview.make && <div><strong>Make:</strong> {rcParsedPreview.make}</div>}
+                            {rcParsedPreview.modelText && <div><strong>Model:</strong> {rcParsedPreview.modelText}</div>}
+                            {rcParsedPreview.modelYear && <div><strong>Year:</strong> {rcParsedPreview.modelYear}</div>}
+                            {rcParsedPreview.colour && <div><strong>Colour:</strong> {rcParsedPreview.colour}</div>}
+                            {rcParsedPreview.chassisNo && <div className="truncate"><strong>Chassis:</strong> {rcParsedPreview.chassisNo}</div>}
+                            {rcParsedPreview.engineNo && <div className="truncate"><strong>Engine:</strong> {rcParsedPreview.engineNo}</div>}
                           </div>
                         )}
                       </div>

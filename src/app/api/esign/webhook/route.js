@@ -7,9 +7,12 @@ import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
 import { logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
 import {
   sendAutoDealNotification,
+  sendMetaWhatsAppDocumentTemplate,
+  resolveWhatsAppTemplateName,
   buildBookingTokenMessage,
   buildPurchaseMessage,
   buildSaleMessage,
+  cleanTenDigitMobile,
 } from '@/lib/messaging';
 
 function noStoreJson(data, status = 200) {
@@ -300,41 +303,85 @@ export async function POST(request) {
                 Math.max(0, Number(agreement.vehicle.salePendingBalance || 0)).toLocaleString('en-IN'),
               ];
 
-      await sendAutoDealNotification({
-        eventType: agreement.agreementType,
-        mobile: agreement.signerMobile,
-        referenceId: agreement.id,
-        templateParams,
-        buildMessage: (lang) => {
-          if (agreement.agreementType === 'BOOKING_TOKEN') {
-            return buildBookingTokenMessage({
-              customerName: agreement.signerName,
-              vehicleLabel,
-              tokenAmount: agreement.token?.amount || agreement.dealAmount,
-              agreedSalePrice: agreement.token?.agreedSalePrice,
-              lang,
-            });
-          }
-          if (agreement.agreementType === 'PURCHASE') {
-            const pendingBalance = Math.max(0, Number(agreement.vehicle.purchasePendingBalance || 0));
-            return buildPurchaseMessage({
-              sellerName: agreement.signerName,
-              vehicleLabel,
-              purchasePrice: agreement.dealAmount,
-              paidAmount: Math.max(0, Number(agreement.dealAmount || 0) - pendingBalance),
-              pendingBalance,
-              lang,
-            });
-          }
-          return buildSaleMessage({
+      const notifyLang = process.env.AUTO_NOTIFY_LANG || 'EN';
+      const buildFallbackText = (lang) => {
+        if (agreement.agreementType === 'BOOKING_TOKEN') {
+          return buildBookingTokenMessage({
             customerName: agreement.signerName,
             vehicleLabel,
-            salePrice: agreement.dealAmount,
-            pendingBalance: agreement.vehicle.salePendingBalance,
+            tokenAmount: agreement.token?.amount || agreement.dealAmount,
+            agreedSalePrice: agreement.token?.agreedSalePrice,
             lang,
           });
-        },
-      });
+        }
+        if (agreement.agreementType === 'PURCHASE') {
+          const pendingBalance = Math.max(0, Number(agreement.vehicle.purchasePendingBalance || 0));
+          return buildPurchaseMessage({
+            sellerName: agreement.signerName,
+            vehicleLabel,
+            purchasePrice: agreement.dealAmount,
+            paidAmount: Math.max(0, Number(agreement.dealAmount || 0) - pendingBalance),
+            pendingBalance,
+            lang,
+          });
+        }
+        return buildSaleMessage({
+          customerName: agreement.signerName,
+          vehicleLabel,
+          salePrice: agreement.dealAmount,
+          pendingBalance: agreement.vehicle.salePendingBalance,
+          lang,
+        });
+      };
+
+      // Try sending the permanent signed PDF as a WhatsApp DOCUMENT header when configured
+      const pdfTemplateName = resolveWhatsAppTemplateName(agreement.agreementType);
+      const mobile10 = cleanTenDigitMobile(agreement.signerMobile);
+      let pdfSent = false;
+      if (pdfTemplateName && mobile10 && process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
+        const safeReg = String(agreement.vehicle.registration || 'UNREG').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
+        const fileName = `Hariram-${agreement.agreementType}-${safeReg}-signed.pdf`;
+        const docRes = await sendMetaWhatsAppDocumentTemplate({
+          mobile: mobile10,
+          pdfBuffer: signedBuffer,
+          fileName,
+          templateName: pdfTemplateName,
+          bodyParams: templateParams,
+          lang: notifyLang,
+        }).catch((err) => ({ success: false, error: err?.message || 'Document send failed' }));
+
+        await prisma.messageLog
+          .create({
+            data: {
+              channel: 'WHATSAPP',
+              eventType: agreement.agreementType,
+              recipientMobile: mobile10,
+              referenceId: agreement.id,
+              provider: 'META_CLOUD_DOC',
+              status: docRes?.success ? 'SENT' : 'FAILED',
+              errorMessage: docRes?.success ? null : redactRawGovIds(docRes?.error || 'PDF template send failed'),
+              payload: {
+                fileName,
+                templateName: pdfTemplateName,
+                message: buildFallbackText(notifyLang),
+                lang: notifyLang,
+              },
+            },
+          })
+          .catch(() => {});
+
+        pdfSent = Boolean(docRes?.success);
+      }
+
+      if (!pdfSent) {
+        await sendAutoDealNotification({
+          eventType: agreement.agreementType,
+          mobile: agreement.signerMobile,
+          referenceId: agreement.id,
+          templateParams,
+          buildMessage: buildFallbackText,
+        });
+      }
     }
 
     return noStoreJson({

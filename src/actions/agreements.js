@@ -20,6 +20,8 @@ import { redactRawGovIds, sanitizeAuditObject } from '@/lib/validations';
 import {
   sendDealNotification,
   sendAutoDealNotification,
+  sendMetaWhatsAppDocumentTemplate,
+  resolveWhatsAppTemplateName,
   cleanTenDigitMobile,
   buildEsignLinkMessage,
   buildBookingTokenMessage,
@@ -1058,5 +1060,143 @@ export async function getAllAgreementsHub() {
   } catch (error) {
     console.error('Failed to load agreements hub:', error);
     return { success: false, error: error.message || 'Failed to load agreements hub.' };
+  }
+}
+
+/**
+ * Resends a COMPLETED or OFFLINE_SIGNED agreement PDF directly via Meta WhatsApp
+ * DOCUMENT header template (or returns a clean manual WhatsApp fallback URL when unconfigured).
+ */
+export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
+  try {
+    const actor = await requireAdmin();
+    if (!agreementId) {
+      return { success: false, error: 'Agreement ID is required.' };
+    }
+
+    const agreement = await prisma.vehicleAgreement.findUnique({
+      where: { id: agreementId },
+      include: { vehicle: true, token: true },
+    });
+    if (!agreement) {
+      return { success: false, error: 'Agreement not found.' };
+    }
+    if (!['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status)) {
+      return { success: false, error: 'Only signed agreements can be resent as a signed PDF.' };
+    }
+
+    const mobile10 = cleanTenDigitMobile(agreement.signerMobile);
+    if (!mobile10) {
+      return { success: false, error: 'Valid 10-digit customer mobile number is missing.' };
+    }
+
+    const vehicleLabel = agreement.vehicle
+      ? `${agreement.vehicle.make} ${agreement.vehicle.model}${agreement.vehicle.registration ? ` (${agreement.vehicle.registration})` : ''}`
+      : 'Vehicle';
+    const fallbackText =
+      agreement.agreementType === 'BOOKING_TOKEN'
+        ? buildBookingTokenMessage({
+            customerName: agreement.signerName,
+            vehicleLabel,
+            tokenAmount: agreement.token?.amount || agreement.dealAmount,
+            agreedSalePrice: agreement.token?.agreedSalePrice,
+            lang,
+          })
+        : agreement.agreementType === 'PURCHASE'
+          ? buildPurchaseMessage({
+              sellerName: agreement.signerName,
+              vehicleLabel,
+              purchasePrice: agreement.dealAmount,
+              paidAmount: Math.max(0, Number(agreement.dealAmount || 0) - Math.max(0, Number(agreement.vehicle?.purchasePendingBalance || 0))),
+              pendingBalance: Math.max(0, Number(agreement.vehicle?.purchasePendingBalance || 0)),
+              lang,
+            })
+          : buildSaleMessage({
+              customerName: agreement.signerName,
+              vehicleLabel,
+              salePrice: agreement.dealAmount,
+              pendingBalance: agreement.vehicle?.salePendingBalance || 0,
+              lang,
+            });
+    const fallbackUrl = `https://wa.me/91${mobile10}?text=${encodeURIComponent(fallbackText)}`;
+
+    const pdfKey = agreement.signedPdfKey || agreement.unsignedPdfKey;
+    if (!pdfKey || !isSafeDocumentKey(pdfKey)) {
+      return { success: false, error: 'Signed PDF file is missing in storage.', fallbackUrl };
+    }
+
+    const templateName = resolveWhatsAppTemplateName(agreement.agreementType);
+    if (!process.env.WHATSAPP_CLOUD_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID || !templateName) {
+      return {
+        success: true,
+        isMock: true,
+        fallbackUrl,
+        error: 'Meta PDF template not configured yet — opened manual WhatsApp fallback.',
+      };
+    }
+
+    const { buffer } = await getFileBufferFromR2(pdfKey);
+    const safeReg = String(agreement.vehicle?.registration || 'UNREG').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
+    const fileName = `Hariram-${agreement.agreementType}-${safeReg}-signed.pdf`;
+    const bodyParams =
+      agreement.agreementType === 'BOOKING_TOKEN'
+        ? [
+            agreement.signerName || 'Customer',
+            vehicleLabel,
+            Number(agreement.token?.amount || agreement.dealAmount || 0).toLocaleString('en-IN'),
+            Number(agreement.token?.agreedSalePrice || agreement.dealAmount || 0).toLocaleString('en-IN'),
+          ]
+        : [
+            agreement.signerName || 'Customer',
+            vehicleLabel,
+            Number(agreement.dealAmount || 0).toLocaleString('en-IN'),
+            Math.max(
+              0,
+              Number(
+                agreement.agreementType === 'PURCHASE'
+                  ? agreement.vehicle?.purchasePendingBalance || 0
+                  : agreement.vehicle?.salePendingBalance || 0
+              )
+            ).toLocaleString('en-IN'),
+          ];
+
+    const sendRes = await sendMetaWhatsAppDocumentTemplate({
+      mobile: mobile10,
+      pdfBuffer: buffer,
+      fileName,
+      templateName,
+      bodyParams,
+      lang,
+    });
+
+    await prisma.messageLog
+      .create({
+        data: {
+          channel: 'WHATSAPP',
+          eventType: agreement.agreementType,
+          recipientMobile: mobile10,
+          referenceId: agreement.id,
+          provider: 'META_CLOUD_DOC',
+          status: sendRes.success ? 'SENT' : 'FAILED',
+          errorMessage: sendRes.success ? null : redactRawGovIds(sendRes.error || 'Resend signed PDF failed'),
+          payload: { fileName, templateName, manualResend: true, message: fallbackText, lang },
+        },
+      })
+      .catch(() => {});
+
+    logAuditEvent({
+      event: 'RESEND_SIGNED_PDF',
+      actor,
+      target: `VehicleAgreement:${agreement.id}`,
+      meta: { sent: Boolean(sendRes.success), agreementType: agreement.agreementType },
+    });
+
+    if (!sendRes.success) {
+      return { success: false, error: sendRes.error || 'Could not send signed PDF.', fallbackUrl };
+    }
+    return { success: true, messageId: sendRes.messageId || null, fileName };
+  } catch (error) {
+    logAuditEvent({ event: 'RESEND_SIGNED_PDF_ERROR', target: `VehicleAgreement:${agreementId}` });
+    return { success: false, error: error.message || 'Failed to resend signed PDF.' };
   }
 }

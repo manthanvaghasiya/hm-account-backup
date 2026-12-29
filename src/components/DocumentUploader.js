@@ -12,12 +12,37 @@ import {
   FolderOpen,
   CheckCircle2,
   RotateCcw,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { shareDocumentWithFallback } from '@/lib/shareHelper';
 import { formatFileSize } from '@/lib/imageCompress';
 import { uploadDocumentToCloud } from '@/lib/uploadClient';
+import { processDocumentImage } from '@/lib/documentImage';
+
+const QUALITY_CHECK_DOCS = new Set([
+  'RC Front',
+  'RC Back',
+  'RC Book',
+  'Aadhaar Front',
+  'Aadhaar Back',
+  'Aadhar Card',
+  'PAN Card',
+  'Insurance',
+  'NOC',
+  'TTO',
+]);
+
+function dataUrlToJpegFile(dataUrl, originalName = 'document.jpg') {
+  const commaIdx = dataUrl.indexOf(',');
+  const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  const baseName = String(originalName || 'document').replace(/\.[^.]+$/, '') || 'document';
+  return new File([bytes], `${baseName}.jpg`, { type: 'image/jpeg' });
+}
 
 const DEFAULT_DOC_TYPES = [
   'RC Front',
@@ -55,6 +80,7 @@ export default function DocumentUploader({
 }) {
   const [selectedDocType, setSelectedDocType] = useState(docTypes[0] || 'RC Book');
   const [preset, setPreset] = useState('fast'); // 'fast' | 'hd'
+  const [qualityCheckEnabled, setQualityCheckEnabled] = useState(true);
   const [queueItems, setQueueItems] = useState([]); // pending / uploading / failed tiles
   const [localThumbs, setLocalThumbs] = useState({}); // fileKey -> objectUrl (retained until unmount/delete)
   const [savedStats, setSavedStats] = useState({}); // fileKey -> { originalBytes, compressedBytes }
@@ -138,16 +164,49 @@ export default function DocumentUploader({
 
   const startJob = useCallback(
     async (job) => {
-      const { id, file, docType, previewUrl, isPdf, targetPreset } = job;
+      const { id, file, docType, previewUrl, isPdf, targetPreset, skipQualityCheck } = job;
       const controller = new AbortController();
       controllersRef.current.set(id, controller);
       activeCountRef.current += 1;
 
-      updateQueueItem(id, { status: 'uploading', phase: 'compress', progress: 4, error: '' });
+      updateQueueItem(id, { status: 'uploading', phase: 'compress', progress: 4, error: '', isQualityError: false });
 
       try {
+        let uploadFile = file;
+        const shouldCheckQuality =
+          !isPdf &&
+          !skipQualityCheck &&
+          qualityCheckEnabled &&
+          (file.type || '').startsWith('image/') &&
+          QUALITY_CHECK_DOCS.has(docType);
+
+        if (shouldCheckQuality) {
+          updateQueueItem(id, { phase: 'quality', progress: 6 });
+          try {
+            const processed = await processDocumentImage(file, docType);
+            if (!mountedRef.current || controller.signal.aborted) return;
+            uploadFile = dataUrlToJpegFile(processed.dataUrl, file.name);
+            if (processed.cropped) {
+              toast.success(`${docType} auto-cropped & enhanced`, { id: `crop-${id}`, duration: 2200 });
+            }
+          } catch (qErr) {
+            if (!mountedRef.current) return;
+            const reason = qErr?.message || `${docType} photo quality is too low. Please retake.`;
+            toast.error(reason, { duration: 5000 });
+            updateQueueItem(id, {
+              status: 'failed',
+              phase: 'failed',
+              error: reason,
+              progress: 0,
+              isQualityError: true,
+            });
+            return;
+          }
+          updateQueueItem(id, { phase: 'compress', progress: 12 });
+        }
+
         const { document: uploadedDoc, stats } = await uploadDocumentToCloud({
-          file,
+          file: uploadFile,
           docType,
           vehicleId,
           preset: targetPreset,
@@ -202,7 +261,7 @@ export default function DocumentUploader({
         pumpQueueRef.current?.();
       }
     },
-    [vehicleId, stage, updateQueueItem, removeQueueItem, revokeUrl]
+    [vehicleId, stage, qualityCheckEnabled, updateQueueItem, removeQueueItem, revokeUrl]
   );
 
   const pumpQueue = useCallback(() => {
@@ -270,12 +329,12 @@ export default function DocumentUploader({
     enqueueFiles(files);
   };
 
-  const handleRetryQueueItem = (item) => {
+  const handleRetryQueueItem = (item, skipQualityCheck = false) => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       toast.error('Still offline. Reconnect to retry.');
       return;
     }
-    updateQueueItem(item.id, { status: 'queued', phase: 'queued', progress: 0, error: '' });
+    updateQueueItem(item.id, { status: 'queued', phase: 'queued', progress: 0, error: '', isQualityError: false });
     pendingJobsRef.current.push({
       id: item.id,
       file: item.file,
@@ -283,6 +342,7 @@ export default function DocumentUploader({
       previewUrl: item.previewUrl,
       isPdf: item.isPdf,
       targetPreset: item.targetPreset || preset,
+      skipQualityCheck,
     });
     pumpQueue();
   };
@@ -398,6 +458,21 @@ export default function DocumentUploader({
               HD
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setQualityCheckEnabled((prev) => !prev)}
+            title="Auto quality check: rejects blurry, dark, glared, or cropped RC/KYC photos and safely auto-crops good ones"
+            aria-pressed={qualityCheckEnabled}
+            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border text-[10px] font-bold transition-all shrink-0 cursor-pointer min-h-[36px] ${
+              qualityCheckEnabled
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-slate-100 border-slate-200 text-slate-500'
+            }`}
+          >
+            <ShieldCheck size={12} />
+            <span>{qualityCheckEnabled ? 'Check On' : 'Check Off'}</span>
+          </button>
         </div>
 
         {/* Rear camera capture */}
@@ -456,7 +531,9 @@ export default function DocumentUploader({
           {queueItems.map((item) => {
             const isFailed = item.status === 'failed';
             const phaseLabel =
-              item.phase === 'compress'
+              item.phase === 'quality'
+                ? 'Checking…'
+                : item.phase === 'compress'
                 ? 'Compressing…'
                 : item.phase === 'presign'
                 ? 'Preparing…'
@@ -511,11 +588,21 @@ export default function DocumentUploader({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  {isFailed && (
+                  {isFailed && item.isQualityError && (
+                    <button
+                      type="button"
+                      onClick={() => handleRetryQueueItem(item, true)}
+                      title="Skip quality check and upload this photo anyway"
+                      className="px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 hover:bg-amber-200 text-[9px] font-black whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      Upload Anyway
+                    </button>
+                  )}
+                  {isFailed && !item.isQualityError && (
                     <button
                       type="button"
                       aria-label={`Retry uploading ${item.docType || item.fileName || 'document'}`}
-                      onClick={() => handleRetryQueueItem(item)}
+                      onClick={() => handleRetryQueueItem(item, false)}
                       title="Retry upload"
                       className="p-1.5 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
                     >

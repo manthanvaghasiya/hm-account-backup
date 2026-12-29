@@ -6,6 +6,7 @@ import { checkSufficientBalance } from '@/lib/balanceCheck';
 import { requireAdmin } from '@/lib/authGuard';
 import { syncVehicleState } from './syncVehicle';
 import { toDecimal, math } from '@/lib/math';
+import { assertDayNotLocked } from '@/lib/dailyClosing';
 import crypto from 'crypto';
 
 export async function giveAdvance(formData) {
@@ -23,6 +24,7 @@ export async function giveAdvance(formData) {
     if (!accountId || !sourceAccountId || !Number.isFinite(amount) || amount <= 0 || Number.isNaN(txDate.getTime())) {
       throw new Error('Invalid input');
     }
+    await assertDayNotLocked(dateStr || txDate);
 
     // Get the source account to know if it's CASH or BANK
     const sourceAcc = await prisma.account.findUnique({ where: { id: sourceAccountId } });
@@ -101,6 +103,7 @@ export async function settleBill(formData) {
     if (!accountId || !sourceAccountId || !Number.isFinite(amount) || amount <= 0 || Number.isNaN(txDate.getTime())) {
       throw new Error('Invalid input');
     }
+    await assertDayNotLocked(dateStr || txDate);
 
     // Get the source account to know if it's CASH or BANK
     const sourceAcc = await prisma.account.findUnique({ where: { id: sourceAccountId } });
@@ -189,6 +192,7 @@ export async function receiveAgentCarPayment(formData) {
 
     const date = dateStr ? new Date(dateStr) : new Date();
     if (Number.isNaN(date.getTime())) return { success: false, error: 'Invalid date.' };
+    await assertDayNotLocked(dateStr || date);
 
     await prisma.$transaction(async (tx) => {
       let vehicle = null;
@@ -325,6 +329,7 @@ export async function receiveAdvancePayment(formData) {
     }
 
     const date = new Date(dateStr || Date.now());
+    await assertDayNotLocked(dateStr || date);
 
     await prisma.$transaction(async (tx) => {
       const upadAcc = await tx.account.findUnique({ where: { id: accountId } });

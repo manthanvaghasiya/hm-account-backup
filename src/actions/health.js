@@ -14,7 +14,9 @@ import {
   sendDealNotification,
   getPreferredAutoChannel,
   getAutoNotifyLang,
+  getWhatsAppGraphVersion,
 } from '@/lib/messaging';
+import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
 import { logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
 
 
@@ -1409,6 +1411,72 @@ export async function cleanupPendingUploadsAction() {
   } catch (error) {
     logStructuredError({ action: 'cleanupPendingUploadsAction', error });
     return { success: false, error: toFriendlyErrorMessage(error, 'Failed to clean abandoned temp uploads.') };
+  }
+}
+
+/**
+ * Read-only check of configured Meta WhatsApp Utility template approval statuses.
+ * Strictly env-driven (zero hardcoded WABA IDs or tokens); safe no-op when unset.
+ */
+export async function checkWhatsAppTemplateStatuses() {
+  try {
+    await requireAdmin();
+    const token = String(process.env.WHATSAPP_CLOUD_TOKEN || '').trim();
+    const wabaId = String(process.env.WHATSAPP_WABA_ID || '').trim();
+    const graphVersion = getWhatsAppGraphVersion();
+
+    const envItems = [
+      { key: 'BOOKING_TOKEN', envVar: 'WHATSAPP_TEMPLATE_BOOKING_TOKEN', name: String(process.env.WHATSAPP_TEMPLATE_BOOKING_TOKEN || '').trim() },
+      { key: 'PURCHASE', envVar: 'WHATSAPP_TEMPLATE_PURCHASE', name: String(process.env.WHATSAPP_TEMPLATE_PURCHASE || '').trim() },
+      { key: 'SALE', envVar: 'WHATSAPP_TEMPLATE_SALE', name: String(process.env.WHATSAPP_TEMPLATE_SALE || '').trim() },
+      { key: 'ESIGN_LINK', envVar: 'WHATSAPP_TEMPLATE_ESIGN_LINK', name: String(process.env.WHATSAPP_TEMPLATE_ESIGN_LINK || '').trim() },
+      { key: 'DUE_REMINDER', envVar: 'WHATSAPP_TEMPLATE_DUE_REMINDER', name: String(process.env.WHATSAPP_TEMPLATE_DUE_REMINDER || '').trim() },
+    ];
+
+    if (!token || !wabaId) {
+      return {
+        success: true,
+        configured: false,
+        graphVersion,
+        message: 'Set WHATSAPP_CLOUD_TOKEN and WHATSAPP_WABA_ID in Render to check Meta approval status.',
+        templates: envItems.map((it) => ({ ...it, status: it.name ? 'UNVERIFIED' : 'NOT_SET' })),
+      };
+    }
+
+    const res = await fetchWithTimeout(
+      `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(wabaId)}/message_templates?fields=name,status,language&limit=100`,
+      { headers: { Authorization: `Bearer ${token}` } },
+      10_000
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        success: false,
+        configured: true,
+        graphVersion,
+        error: data?.error?.message || `Meta API returned HTTP ${res.status}`,
+        templates: [],
+      };
+    }
+
+    const byName = new Map((data.data || []).map((t) => [t.name, t]));
+    return {
+      success: true,
+      configured: true,
+      graphVersion,
+      templates: envItems.map((it) => {
+        if (!it.name) return { ...it, status: 'NOT_SET', language: null };
+        const found = byName.get(it.name);
+        return {
+          ...it,
+          status: found?.status || 'NOT_FOUND',
+          language: found?.language || null,
+        };
+      }),
+    };
+  } catch (error) {
+    logStructuredError({ action: 'checkWhatsAppTemplateStatuses', error });
+    return { success: false, error: toFriendlyErrorMessage(error, 'Could not reach Meta Graph API.') };
   }
 }
 

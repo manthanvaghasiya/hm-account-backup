@@ -13,6 +13,7 @@ import { getIstMonthBounds } from '@/lib/monthHelper';
 import { sendAutoDealNotification, buildPurchaseMessage, buildSaleMessage } from '@/lib/messaging';
 import { deleteFileFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
 import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
+import { assertDayNotLocked } from '@/lib/dailyClosing';
 
 function safeParseJsonArray(raw) {
   if (!raw) return [];
@@ -316,6 +317,9 @@ export async function addVehicle(formData) {
       isLegacy,
       legacyExpenses,
     } = parsed;
+    if (!isLegacy) {
+      await assertDayNotLocked(purchaseDate);
+    }
 
     const receivedDocs = safeParseJsonArray(formData.get('receivedDocsJson'));
     const uploadedDocs = safeParseJsonArray(formData.get('uploadedDocsJson'));
@@ -705,6 +709,7 @@ export async function payVehiclePendingBalance(formData) {
     if (!sourceAcc) throw new Error('Source account not found');
 
     await prisma.$transaction(async (tx) => {
+      await assertDayNotLocked(new Date(), tx);
       await checkSufficientBalance(tx, sourceAccountId, amount);
       try {
         await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE`;
@@ -808,6 +813,7 @@ export async function sellVehicle(formData) {
       receivableAccountId,
       appliedTokenId,
     } = parsed;
+    await assertDayNotLocked(saleDate);
     const newSaleDocs = safeParseJsonArray(formData.get('uploadedDocsJson'));
     const extraReceivedDocs = safeParseJsonArray(formData.get('receivedDocsJson'));
 
@@ -1369,6 +1375,7 @@ export async function payPartnerProfit(formData) {
     if (!sourceAcc) throw new Error('Source payment account not found');
 
     await prisma.$transaction(async (tx) => {
+      await assertDayNotLocked(new Date(), tx);
       await checkSufficientBalance(tx, sourceAccountId, amount);
       const partnership = await tx.partnership.findUnique({ 
         where: { id: partnershipId },

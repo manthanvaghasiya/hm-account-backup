@@ -6,6 +6,7 @@ import { requireAuth, requireAdmin } from '@/lib/authGuard';
 import { getIstMonthBounds, getIstYearMonth } from '@/lib/monthHelper';
 import { math, toDecimal } from '@/lib/math';
 import { logAuditEvent } from '@/lib/auditLog';
+import { assertDayNotLocked } from '@/lib/dailyClosing';
 
 export async function getAccountsList() {
   try {
@@ -306,6 +307,7 @@ export async function injectCapital(formData) {
 
     if (!Number.isFinite(amount) || amount <= 0) throw new Error('Amount must be a positive number');
     if (Number.isNaN(date.getTime())) throw new Error('Invalid date provided');
+    await assertDayNotLocked(rawDate || date);
 
     const account = await prisma.account.findUnique({ where: { id: accountId } });
     if (!account) throw new Error('Account not found');

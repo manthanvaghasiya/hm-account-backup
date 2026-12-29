@@ -5,10 +5,11 @@
  */
 
 import { useState } from 'react';
-import { FolderCheck, CheckCircle2, Wrench, FileText, CloudUpload, Printer, FilePlus2, Loader2, Share2, CheckSquare, Square, FileArchive, Download, Clock } from 'lucide-react';
+import { FolderCheck, CheckCircle2, Wrench, FileText, CloudUpload, Cloud, Printer, FilePlus2, Loader2, Share2, CheckSquare, Square, FileArchive, Download, Clock } from 'lucide-react';
 import { REQUIRED_DOCS } from './vehicleModalUtils';
 import DocumentUploader from '@/components/DocumentUploader';
 import { generateVehicleAgreement } from '@/actions/agreements';
+import { mirrorVehicleDocsToGoogleDrive } from '@/actions/tools';
 import { shareDocumentPacket, shareDocumentWithFallback } from '@/lib/shareHelper';
 import AgreementPreviewModal from '../AgreementPreviewModal';
 import toast from 'react-hot-toast';
@@ -104,6 +105,31 @@ export default function VehicleRepairsAndDocs({
   const [selectedPacketIds, setSelectedPacketIds] = useState([]);
   const [isSharingPacket, setIsSharingPacket] = useState(false);
   const [uploadState, setUploadState] = useState({ active: 0, total: 0 });
+  const [isMirroringDrive, setIsMirroringDrive] = useState(false);
+  const [driveSyncResult, setDriveSyncResult] = useState(null);
+  const activeDriveSync = driveSyncResult?.carId === car?.id ? driveSyncResult : null;
+
+  const imageDocCount = (Array.isArray(uploadedDocs) ? uploadedDocs : []).filter(
+    (d) => d?.fileKey && !(d.mimeType || '').includes('pdf')
+  ).length;
+
+  const handleMirrorToDrive = async () => {
+    if (!car?.id) return;
+    const targetCarId = car.id;
+    setIsMirroringDrive(true);
+    try {
+      const res = await mirrorVehicleDocsToGoogleDrive(targetCarId);
+      if (res?.success) {
+        setDriveSyncResult({ carId: targetCarId, ok: true, path: res.path, count: res.count });
+        toast.success(`Mirrored ${res.count} doc(s) to Google Drive`);
+      } else {
+        setDriveSyncResult({ carId: targetCarId, ok: false, error: res?.error || 'Google Drive mirror failed' });
+        toast.error(res?.error || 'Google Drive mirror failed');
+      }
+    } finally {
+      setIsMirroringDrive(false);
+    }
+  };
 
   const agreements = localAgreements ?? (Array.isArray(car?.agreements) ? car.agreements : []);
   const vehicleLabel = `${car?.make || ''} ${car?.model || ''} (${car?.registration || 'UNREG'})`.trim();
@@ -302,6 +328,54 @@ export default function VehicleRepairsAndDocs({
             <span>1-Tap Share</span>
           </button>
         </div>
+      </div>
+
+      {/* Optional Google Drive Backup Mirror */}
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3 flex-wrap">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider m-0 flex items-center gap-1.5">
+              <Cloud size={14} className="text-sky-600 shrink-0" />
+              Google Drive Mirror
+            </h3>
+            {activeDriveSync?.ok ? (
+              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Mirrored ({activeDriveSync.count} doc{activeDriveSync.count === 1 ? '' : 's'})
+              </span>
+            ) : activeDriveSync?.ok === false ? (
+              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                Not Synced
+              </span>
+            ) : (
+              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-white text-slate-500 border border-slate-200">
+                Optional Backup
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-slate-500 m-0 mt-0.5 truncate" title={activeDriveSync?.path || activeDriveSync?.error || ''}>
+            {activeDriveSync?.ok
+              ? `Saved to ${activeDriveSync.path}`
+              : activeDriveSync?.error
+                ? activeDriveSync.error
+                : 'Combines R2 photo docs into one ordered PDF in Drive alongside primary R2.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={isMirroringDrive || imageDocCount === 0 || !car?.registration}
+          onClick={handleMirrorToDrive}
+          title={
+            !car?.registration
+              ? 'Add registration number first'
+              : imageDocCount === 0
+                ? 'Upload at least 1 photo document first'
+                : 'Mirror vehicle image docs into Google Drive'
+          }
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold shadow-2xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
+        >
+          {isMirroringDrive ? <Loader2 size={12} className="animate-spin" /> : <Cloud size={12} />}
+          <span>{isMirroringDrive ? 'Syncing...' : 'Mirror to Drive'}</span>
+        </button>
       </div>
 
       {/* 1-Tap Multi-Doc Share Packet */}

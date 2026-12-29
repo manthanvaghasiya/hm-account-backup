@@ -514,6 +514,7 @@ export async function approveExpense(formData) {
         include: { vehicle: true }
       });
       if (!expense || expense.status !== 'PENDING') throw new Error('Invalid expense or already processed.');
+      await assertDayNotLocked(expense.date, tx);
 
       const vehicleSuffix = expense.vehicle ? ` - ${expense.vehicle.make} ${expense.vehicle.model} (${expense.vehicle.registration || 'Unregistered'})` : '';
 
@@ -754,6 +755,7 @@ export async function deleteExpense(expenseId, isRawTx = false) {
       if (isRaw) {
         const txToDelete = await tx.transaction.findUnique({ where: { id: expenseId } });
         if (!txToDelete) return;
+        await assertDayNotLocked(txToDelete.date, tx);
 
         // 1. Truly Symmetric INTERNAL_TRANSFER Deletion (handles both DEBIT and CREDIT views)
         if (txToDelete.category === 'INTERNAL_TRANSFER') {
@@ -1085,6 +1087,7 @@ export async function deleteExpense(expenseId, isRawTx = false) {
       } else {
         // Standard expense deletion
         const expToDelete = await tx.expense.findUnique({ where: { id: expenseId } });
+        if (expToDelete) await assertDayNotLocked(expToDelete.date, tx);
         await tx.transaction.deleteMany({
           where: { referenceId: expenseId }
         });
@@ -1127,6 +1130,7 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
     if (!data?.date || Number.isNaN(parsedDate.getTime())) {
       return { success: false, error: 'Invalid date provided.' };
     }
+    await assertDayNotLocked(data.date);
 
     await prisma.$transaction(async (tx) => {
       // Smart Auto-detection: confirm if expenseId belongs to a raw Transaction or an Expense entity
@@ -1148,6 +1152,7 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
       if (isRaw) {
         const txToUpdate = await tx.transaction.findUnique({ where: { id: expenseId } });
         if (!txToUpdate) return;
+        await assertDayNotLocked(txToUpdate.date, tx);
 
         // 1. Truly Symmetric INTERNAL_TRANSFER Update (handles both DEBIT and CREDIT views)
         if (txToUpdate.category === 'INTERNAL_TRANSFER') {
@@ -1678,6 +1683,7 @@ export async function updateExpense(expenseId, data, isRawTx = false) {
         // Standard expense update
         const expToUpdate = await tx.expense.findUnique({ where: { id: expenseId }});
         if (!expToUpdate) throw new Error('Expense record not found.');
+        await assertDayNotLocked(expToUpdate.date, tx);
 
         if (expToUpdate.description && expToUpdate.description.startsWith('Forfeited Token Income:')) {
           const tokens = await tx.vehicleToken.findMany({

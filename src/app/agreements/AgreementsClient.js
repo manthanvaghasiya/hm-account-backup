@@ -21,6 +21,7 @@ import {
   getAllAgreementsHub,
   sendEsignLinkToCustomer,
   sendDealConfirmationNotification,
+  resendSignedAgreementPdf,
 } from '@/actions/agreements';
 import { retryMessageLog } from '@/actions/health';
 
@@ -66,6 +67,7 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
   const [searchTerm, setSearchTerm] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [resendingPdfId, setResendingPdfId] = useState(null);
   const [retryingLogId, setRetryingLogId] = useState(null);
 
   const [activeAgreement, setActiveAgreement] = useState(null);
@@ -244,6 +246,25 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
       }
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleResendSignedPdf = async (agr) => {
+    if (!agr?.id || resendingPdfId) return;
+    setResendingPdfId(agr.id);
+    try {
+      const res = await resendSignedAgreementPdf(agr.id, 'EN');
+      if (res?.success && !res?.isMock) {
+        toast.success(`Signed PDF sent on WhatsApp (${res.fileName || 'PDF'})`);
+        refreshHub();
+      } else if (res?.fallbackUrl) {
+        window.open(res.fallbackUrl, '_blank', 'noopener,noreferrer');
+        toast.success(res?.error || 'Opened manual WhatsApp fallback');
+      } else {
+        toast.error(res?.error || 'Could not resend signed PDF');
+      }
+    } finally {
+      setResendingPdfId(null);
     }
   };
 
@@ -569,6 +590,18 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
                       >
                         <Send size={13} />
                         {busyId === agr.id ? 'Sending...' : 'WhatsApp'}
+                      </button>
+                    )}
+                    {agr.signerMobile && ['COMPLETED', 'OFFLINE_SIGNED'].includes(agr.status) && (
+                      <button
+                        type="button"
+                        disabled={resendingPdfId === agr.id}
+                        onClick={() => handleResendSignedPdf(agr)}
+                        title="Resend signed PDF document on WhatsApp"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors disabled:opacity-60 cursor-pointer"
+                      >
+                        <FileCheck2 size={13} />
+                        {resendingPdfId === agr.id ? 'Sending...' : 'Send PDF'}
                       </button>
                     )}
                     <a

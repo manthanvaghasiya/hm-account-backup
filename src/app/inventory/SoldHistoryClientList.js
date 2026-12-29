@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { History, ChevronLeft, ChevronRight } from 'lucide-react';
+import { History, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SoldVehicleMobileCard from './sold-history/SoldVehicleMobileCard';
 import SoldVehicleTableRow from './sold-history/SoldVehicleTableRow';
@@ -18,6 +18,8 @@ const AgreementPreviewModal = dynamic(() => import('./AgreementPreviewModal'), {
 export default function SoldHistoryClientList({ sold, accounts = [], embedded = false }) {
   const router = useRouter();
   const [selectedCar, setSelectedCar] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMake, setSelectedMake] = useState('ALL');
   const [page, setPage] = useState(1);
   const [receiptData, setReceiptData] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
@@ -88,19 +90,103 @@ export default function SoldHistoryClientList({ sold, accounts = [], embedded = 
     setShowReceiptModal(true);
   };
 
-  const totalItems = sold?.length || 0;
+  const availableMakes = useMemo(() => {
+    const makes = Array.from(
+      new Set((sold || []).map((c) => String(c.make || '').trim()).filter(Boolean))
+    );
+    return makes.sort((a, b) => a.localeCompare(b));
+  }, [sold]);
+
+  const filteredSold = useMemo(() => {
+    let list = Array.isArray(sold) ? sold : [];
+    if (selectedMake !== 'ALL') {
+      list = list.filter((c) => String(c.make || '').trim() === selectedMake);
+    }
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      const qClean = q.replace(/[^a-z0-9]/g, '');
+      list = list.filter((c) => {
+        const regClean = String(c.registration || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        return (
+          String(c.make || '').toLowerCase().includes(q) ||
+          String(c.model || '').toLowerCase().includes(q) ||
+          String(c.registration || '').toLowerCase().includes(q) ||
+          (qClean.length >= 2 && regClean.includes(qClean)) ||
+          String(c.customerName || '').toLowerCase().includes(q) ||
+          String(c.customerMobile || '').includes(q) ||
+          String(c.sellerName || '').toLowerCase().includes(q)
+        );
+      });
+    }
+    return list;
+  }, [sold, selectedMake, searchQuery]);
+
+  const rawTotal = sold?.length || 0;
+  const totalItems = filteredSold.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
-  const startIdx = (page - 1) * ITEMS_PER_PAGE;
-  const paginatedData = sold?.slice(startIdx, startIdx + ITEMS_PER_PAGE) || [];
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * ITEMS_PER_PAGE;
+  const paginatedData = filteredSold.slice(startIdx, startIdx + ITEMS_PER_PAGE);
 
   return (
     <div className="w-full">
+      {rawTotal > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-3.5 sm:px-4 py-3 border-b border-[var(--erp-border)] bg-[var(--erp-surface-subtle)]/35">
+          <div className="relative flex-1 min-w-0">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--erp-text-muted)] pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+              placeholder="Search sold car, reg no., buyer or mobile..."
+              className="w-full h-9 pl-9 pr-8 rounded-lg border border-[var(--erp-border)] bg-[var(--erp-surface)] text-[var(--erp-text-primary)] placeholder:text-[var(--erp-text-muted)] text-xs font-medium outline-none focus:ring-2 focus:ring-[var(--erp-accent-ring)] focus:border-[var(--erp-accent)]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => { setSearchQuery(''); setPage(1); }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)] cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <select
+              value={selectedMake}
+              aria-label="Filter sold vehicles by brand"
+              onChange={(e) => { setSelectedMake(e.target.value); setPage(1); }}
+              className="h-9 px-2.5 rounded-lg border border-[var(--erp-border)] bg-[var(--erp-surface)] text-[var(--erp-text-primary)] text-xs font-semibold outline-none focus:ring-2 focus:ring-[var(--erp-accent-ring)]"
+            >
+              <option value="ALL">All Brands ({rawTotal})</option>
+              {availableMakes.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+            {(searchQuery || selectedMake !== 'ALL') && (
+              <button
+                type="button"
+                onClick={() => { setSearchQuery(''); setSelectedMake('ALL'); setPage(1); }}
+                className="h-9 px-2.5 rounded-lg border border-[var(--erp-border)] bg-[var(--erp-surface)] text-[var(--erp-text-muted)] hover:text-[var(--erp-text-primary)] text-xs font-bold cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {totalItems === 0 ? (
         <div className="p-6">
           <EmptyState
             icon={History}
-            title="No sales recorded yet"
-            description="Sold vehicles for the selected month will appear here."
+            title={rawTotal === 0 ? 'No sales recorded yet' : 'No matching sold vehicles'}
+            description={
+              rawTotal === 0
+                ? 'Sold vehicles for the selected month will appear here.'
+                : 'Try clearing the search text or switching the brand filter.'
+            }
           />
         </div>
       ) : (

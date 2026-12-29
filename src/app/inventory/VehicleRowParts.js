@@ -59,13 +59,21 @@ export function parseLegacyDocMarkers(list) {
 export function getDocsCompleteness(car) {
   const received = filterRealReceivedDocs(car?.receivedDocs);
   const uploaded = Array.isArray(car?.uploadedDocs) ? car.uploadedDocs : [];
-  const uniqueSet = new Set(
-    [...received, ...uploaded.map((u) => u?.docType).filter(Boolean)]
-      .map((d) => String(d).trim().toLowerCase())
-      .filter((d) => CORE_DOC_NAMES.some((c) => c.toLowerCase() === d))
+  const allLower = [...received, ...uploaded.map((u) => u?.docType).filter(Boolean)].map((d) =>
+    String(d).trim().toLowerCase()
   );
-  const count = Math.min(CORE_DOC_NAMES.length, Math.max(received.length, uniqueSet.size));
-  const total = CORE_DOC_NAMES.length;
+  const hasPan = allLower.some((d) => d === 'pan card' || d === 'pan');
+  const activeCore = hasPan
+    ? CORE_DOC_NAMES
+    : CORE_DOC_NAMES.filter((c) => c.toLowerCase() !== 'pan card');
+  const uniqueSet = new Set(
+    allLower.filter((d) => activeCore.some((c) => c.toLowerCase() === d))
+  );
+  const receivedCoreCount = received.filter((d) =>
+    activeCore.some((c) => c.toLowerCase() === String(d).trim().toLowerCase())
+  ).length;
+  const total = activeCore.length; // 6/6 when optional PAN omitted, 7/7 when PAN included
+  const count = Math.min(total, Math.max(receivedCoreCount, uniqueSet.size));
   const pct = Math.round((count / total) * 100);
   return { count, total, pct };
 }

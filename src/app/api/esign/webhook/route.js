@@ -9,6 +9,7 @@ import {
   sendAutoDealNotification,
   sendMetaWhatsAppDocumentTemplate,
   resolveWhatsAppTemplateName,
+  resolveSignedDocumentTemplateCandidates,
   buildBookingTokenMessage,
   buildPurchaseMessage,
   buildSaleMessage,
@@ -113,7 +114,15 @@ export async function POST(request) {
       return noStoreJson({ error: 'Invalid or unconfigured webhook secret.' }, 401);
     }
 
-    const payload = JSON.parse(rawBody || '{}');
+    let payload;
+    try {
+      payload = JSON.parse(rawBody || '{}');
+    } catch {
+      return noStoreJson({ error: 'Malformed JSON webhook payload.' }, 400);
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return noStoreJson({ error: 'Invalid webhook payload object.' }, 400);
+    }
     const transactionId =
       payload?.transactionId ||
       payload?.documentId ||
@@ -199,9 +208,13 @@ export async function POST(request) {
 
     const artifact = await resolveSignedArtifact(payload, agreement, transactionId);
     const signedBuffer = artifact?.pdfBuffer;
-    if (!signedBuffer) {
+    if (
+      !signedBuffer ||
+      signedBuffer.length < 100 ||
+      signedBuffer.subarray(0, 5).toString('ascii') !== '%PDF-'
+    ) {
       return noStoreJson(
-        { error: 'Signed PDF payload or URL could not be retrieved from webhook or provider API.' },
+        { error: 'Valid signed PDF payload or URL could not be retrieved from webhook or provider API.' },
         400
       );
     }
@@ -224,7 +237,11 @@ export async function POST(request) {
     });
 
     let auditTrailPdfKey = prevTrail.auditTrailPdfKey || null;
-    if (artifact?.auditPdfBuffer) {
+    if (
+      artifact?.auditPdfBuffer &&
+      artifact.auditPdfBuffer.length >= 100 &&
+      artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
+    ) {
       const auditKey = signedPdfKey.replace(/-signed\.pdf$/, '-audit.pdf');
       await uploadFileToR2({
         buffer: artifact.auditPdfBuffer,
@@ -335,20 +352,30 @@ export async function POST(request) {
       };
 
       // Try sending the permanent signed PDF as a WhatsApp DOCUMENT header when configured
-      const pdfTemplateName = resolveWhatsAppTemplateName(agreement.agreementType);
+      const templateCandidates =
+        agreement.agreementType === 'PURCHASE' || agreement.agreementType === 'SALE'
+          ? resolveSignedDocumentTemplateCandidates(agreement.agreementType)
+          : [resolveWhatsAppTemplateName(agreement.agreementType)].filter(Boolean);
       const mobile10 = cleanTenDigitMobile(agreement.signerMobile);
       let pdfSent = false;
-      if (pdfTemplateName && mobile10 && process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
+      if (templateCandidates.length > 0 && mobile10 && process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
         const safeReg = String(agreement.vehicle.registration || 'UNREG').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
         const fileName = `Hariram-${agreement.agreementType}-${safeReg}-signed.pdf`;
-        const docRes = await sendMetaWhatsAppDocumentTemplate({
-          mobile: mobile10,
-          pdfBuffer: signedBuffer,
-          fileName,
-          templateName: pdfTemplateName,
-          bodyParams: templateParams,
-          lang: notifyLang,
-        }).catch((err) => ({ success: false, error: err?.message || 'Document send failed' }));
+        let lastDocRes = null;
+        let usedTemplateName = templateCandidates[0];
+        for (const candidateName of templateCandidates) {
+          usedTemplateName = candidateName;
+          lastDocRes = await sendMetaWhatsAppDocumentTemplate({
+            mobile: mobile10,
+            pdfBuffer: signedBuffer,
+            fileName,
+            templateName: candidateName,
+            bodyParams: templateParams,
+            lang: notifyLang,
+          }).catch((err) => ({ success: false, error: err?.message || 'Document send failed' }));
+          if (lastDocRes?.success) break;
+        }
+        const docRes = lastDocRes;
 
         await prisma.messageLog
           .create({
@@ -362,7 +389,8 @@ export async function POST(request) {
               errorMessage: docRes?.success ? null : redactRawGovIds(docRes?.error || 'PDF template send failed'),
               payload: {
                 fileName,
-                templateName: pdfTemplateName,
+                templateName: usedTemplateName,
+                attemptedTemplates: templateCandidates,
                 message: buildFallbackText(notifyLang),
                 lang: notifyLang,
               },

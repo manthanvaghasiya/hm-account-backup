@@ -45,16 +45,22 @@ export async function GET(request) {
     const stream = response.Body.transformToWebStream();
     logAuditEvent({ event: 'BACKUP_DOWNLOAD', actor: session, target: key, outcome: 'SUCCESS' });
 
+    const headers = {
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': `attachment; filename="${key}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+    };
+    if (response.ContentLength !== undefined && response.ContentLength !== null) {
+      headers['Content-Length'] = response.ContentLength.toString();
+    }
+    if (response.ETag) {
+      headers.ETag = response.ETag;
+    }
+
     return new Response(stream, {
       status: 200,
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'Content-Disposition': `attachment; filename="${key}"`,
-        'Content-Length': response.ContentLength ? response.ContentLength.toString() : '',
-        'X-Content-Type-Options': 'nosniff',
-        'ETag': response.ETag || '',
-        'Cache-Control': 'private, no-cache, no-store, must-revalidate',
-      },
+      headers,
     });
   } catch (error) {
     console.error('Error downloading backup from R2:', error?.message || 'Unknown error');

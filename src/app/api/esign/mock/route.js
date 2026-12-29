@@ -10,6 +10,7 @@ import {
   buildAgreementPdfKey,
   uploadFileToR2,
 } from '@/lib/r2Storage';
+import { logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
 import {
   sendAutoDealNotification,
   buildBookingTokenMessage,
@@ -229,9 +230,9 @@ export async function POST(request) {
       maskedAadhaar,
     });
   } catch (error) {
-    console.error('Mock e-Sign submit error:', error);
+    logStructuredError({ route: 'POST /api/esign/mock', error });
     return noStoreJson(
-      { error: error.message || 'Failed to complete sandbox signing.' },
+      { error: toFriendlyErrorMessage(error, 'Failed to complete sandbox signing.') },
       500
     );
   }

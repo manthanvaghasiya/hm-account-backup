@@ -8,7 +8,6 @@ import { logout } from '@/actions/auth';
 import GlobalMonthSelector from './GlobalMonthSelector';
 import ThemeToggle from './ThemeToggle';
 import {
-  Search,
   LayoutDashboard,
   Car,
   Receipt,
@@ -619,41 +618,6 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
 
         {/* Hairline Gradient Divider */}
         <div className="relative z-10 mx-4 h-px bg-gradient-to-r from-transparent via-white/[0.1] to-transparent mb-2.5 shrink-0" />
-
-        {/* Quick Search Trigger (opens single global palette mounted in TopBar) */}
-        {role !== 'STAFF' && (
-          <div className={`relative z-10 shrink-0 mb-2.5 ${isDesktopExpanded ? 'px-3.5' : 'px-3'}`}>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('open-quick-search'))}
-              onMouseEnter={(e) => !isDesktopExpanded && handleTooltipEnter(e, 'Quick Search', 'Ctrl+K')}
-              onMouseLeave={handleTooltipLeave}
-              onFocus={(e) => !isDesktopExpanded && handleTooltipEnter(e, 'Quick Search', 'Ctrl+K')}
-              onBlur={handleTooltipLeave}
-              aria-label="Quick Search Vehicles (Ctrl+K)"
-              className={`group w-full flex items-center rounded-xl transition-all duration-200 border border-white/[0.08] bg-white/[0.035] hover:bg-white/[0.07] hover:border-[#9d8bf0]/45 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] cursor-pointer ${
-                isDesktopExpanded ? 'h-9 px-2.5 justify-between gap-2' : 'h-9 px-0 justify-center'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <Search
-                  size={14}
-                  className="text-[#a794eb] group-hover:text-[#c4b5fd] shrink-0 transition-transform duration-200"
-                />
-                {isDesktopExpanded && (
-                  <span className="text-[12px] font-medium text-slate-400 group-hover:text-slate-200 whitespace-nowrap truncate transition-colors">
-                    Quick search...
-                  </span>
-                )}
-              </div>
-              {isDesktopExpanded && (
-                <kbd className="text-[9.5px] font-mono font-semibold px-1.5 py-[2px] rounded-md bg-white/[0.06] text-slate-400 border border-white/[0.1] shrink-0 tracking-tight">
-                  Ctrl K
-                </kbd>
-              )}
-            </button>
-          </div>
-        )}
 
         {/* Grouped Navigation Rail */}
         <nav

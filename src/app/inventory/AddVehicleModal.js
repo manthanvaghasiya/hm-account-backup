@@ -23,6 +23,7 @@ import toast from 'react-hot-toast';
 import PartyTypeToggle from '@/components/PartyTypeToggle';
 import DocumentUploader from '@/components/DocumentUploader';
 import DealProgressStepper from '@/components/DealProgressStepper';
+import RcPhotoScanner from '@/components/RcPhotoScanner';
 import { cleanupPendingUploads } from '@/lib/shareHelper';
 import { generateVehicleAgreement } from '@/actions/agreements';
 import { getVehicleRegistrationHistory, lookupRepeatRegistration } from '@/actions/inventory';
@@ -92,6 +93,70 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const [showRcPaste, setShowRcPaste] = useState(false);
   const [rcRawText, setRcRawText] = useState('');
   const [rcParsedPreview, setRcParsedPreview] = useState(null);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState(null);
+  const [confirmClearDraft, setConfirmClearDraft] = useState(false);
+  const draftLoadedRef = useRef(false);
+
+  const handleRcPhotoParsed = (parsed) => {
+    if (!parsed) return [];
+    const filled = [];
+    const norm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (parsed.registration) {
+      setRegistrationInput(String(parsed.registration).toUpperCase());
+      filled.push(`Reg ${parsed.registration}`);
+    }
+    if (parsed.sellerName && !sellerName.trim()) {
+      setSellerName(parsed.sellerName);
+      filled.push(`Owner ${parsed.sellerName}`);
+    }
+    if (parsed.modelYear && /^\d{4}$/.test(String(parsed.modelYear))) {
+      setYearInput(String(parsed.modelYear));
+      filled.push(`Year ${parsed.modelYear}`);
+    }
+    if (parsed.colour) {
+      setVehicleColor(parsed.colour);
+      filled.push(`Colour ${parsed.colour}`);
+    }
+    if (parsed.chassisNo) {
+      setChassisNumber(parsed.chassisNo);
+      setChassisAsPerRc(false);
+      filled.push(`Chassis ${parsed.chassisNo}`);
+    }
+    if (parsed.engineNo) {
+      setEngineNumber(parsed.engineNo);
+      setEngineAsPerRc(false);
+      filled.push(`Engine ${parsed.engineNo}`);
+    }
+    if (parsed.make && Array.isArray(vehicleModels)) {
+      const makes = Array.from(new Set(vehicleModels.map((m) => m.make)));
+      const mk =
+        makes.find((m) => norm(m) === norm(parsed.make)) ||
+        makes.find((m) => norm(m).includes(norm(parsed.make).slice(0, 4)));
+      if (mk) {
+        setSelectedMake(mk);
+        filled.push(`Make ${mk}`);
+        const models = vehicleModels.filter((m) => m.make === mk).map((m) => m.model);
+        const md =
+          models.find((m) => parsed.modelText && norm(parsed.modelText).includes(norm(m))) ||
+          models.find((m) => parsed.modelText && norm(m).includes(norm(parsed.modelText).split(' ')[0] || '___'));
+        if (md) {
+          setSelectedModel(md);
+          filled.push(`Model ${md}`);
+        }
+      }
+    }
+    return filled;
+  };
+
+  const handleRcDocUploaded = (docObj) => {
+    setUploadedDocs((prev) => [...prev.filter((d) => d.docType !== docObj.docType), docObj]);
+    setReceivedDocs((prev) => (prev.includes('RC Book') ? prev : [...prev, 'RC Book']));
+  };
+
+  const handleRcDocRemoved = (docType) => {
+    setUploadedDocs((prev) => prev.filter((d) => d.docType !== docType));
+  };
 
   const handleParseRcText = () => {
     const text = rcRawText.trim();
@@ -389,7 +454,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     setPendingDocsDueDays('');
     setDocsNote('');
     setUseEnglishFallback(false);
-    setFirmPayments([{ id: Date.now(), mode: '', accountId: '', amount: '' }]);
+    setFirmPayments([{ id: 1, mode: '', accountId: '', amount: '' }]);
     setPartnerAccountId('');
     setPartnerInvestment('');
     setProfitSharePercentage('');
@@ -529,6 +594,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   };
 
   const handleFinish = () => {
+    try { localStorage.removeItem('addVehicleDraft'); } catch {}
     setIsOpen(false);
     resetAllState();
   };
@@ -538,10 +604,93 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
       handleFinish();
       return;
     }
+    try { localStorage.removeItem('addVehicleDraft'); } catch {}
     cleanupPendingUploads(uploadedDocs);
     setIsOpen(false);
     resetAllState();
   };
+
+  // Restore saved Buy Form draft when opening modal (never blocks fresh entry)
+  useEffect(() => {
+    if (!isOpen || draftLoadedRef.current) return;
+    draftLoadedRef.current = true;
+    const timer = setTimeout(() => {
+      try {
+        const d = JSON.parse(localStorage.getItem('addVehicleDraft') || 'null');
+        if (!d || typeof d !== 'object') return;
+        const hasUseful = Boolean(d.sellerName || d.registrationInput || d.purchasePrice || d.selectedMake);
+        if (!hasUseful) return;
+        if (d.purchasePartyType) setPurchasePartyType(d.purchasePartyType);
+        if (d.sellerName) setSellerName(d.sellerName);
+        if (d.sellerMobile) setSellerMobile(d.sellerMobile);
+        if (d.selectedMake) setSelectedMake(d.selectedMake);
+        if (d.selectedModel) setSelectedModel(d.selectedModel);
+        if (d.registrationInput) setRegistrationInput(d.registrationInput);
+        if (d.yearInput) setYearInput(d.yearInput);
+        if (d.purchaseDate) setPurchaseDate(d.purchaseDate);
+        if (d.purchasePrice) setPurchasePrice(d.purchasePrice);
+        if (d.sellerAddress) setSellerAddress(d.sellerAddress);
+        if (d.sellerCity) setSellerCity(d.sellerCity);
+        if (d.vehicleColor) setVehicleColor(d.vehicleColor);
+        if (d.chassisNumber) { setChassisNumber(d.chassisNumber); setChassisAsPerRc(false); }
+        if (d.engineNumber) { setEngineNumber(d.engineNumber); setEngineAsPerRc(false); }
+        setDraftRestored(true);
+        setDraftSavedAt(d.savedAt || null);
+      } catch {}
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+
+  // Auto-save Buy Form draft safely (no secrets, no raw 12-digit gov IDs)
+  useEffect(() => {
+    if (!isOpen || currentStep === 3) return;
+    const hasUseful = Boolean(sellerName || registrationInput || purchasePrice || selectedMake);
+    if (!hasUseful) return;
+    const timer = setTimeout(() => {
+      try {
+        const now = Date.now();
+        localStorage.setItem(
+          'addVehicleDraft',
+          JSON.stringify({
+            savedAt: now,
+            purchasePartyType,
+            sellerName,
+            sellerMobile,
+            selectedMake,
+            selectedModel,
+            registrationInput,
+            yearInput,
+            purchaseDate,
+            purchasePrice,
+            sellerAddress,
+            sellerCity,
+            vehicleColor,
+            chassisNumber,
+            engineNumber,
+          })
+        );
+        setDraftSavedAt(now);
+      } catch {}
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [
+    isOpen,
+    currentStep,
+    purchasePartyType,
+    sellerName,
+    sellerMobile,
+    selectedMake,
+    selectedModel,
+    registrationInput,
+    yearInput,
+    purchaseDate,
+    purchasePrice,
+    sellerAddress,
+    sellerCity,
+    vehicleColor,
+    chassisNumber,
+    engineNumber,
+  ]);
 
   const handleRetryAgreement = async () => {
     if (!savedVehicleInfo?.id || isRetryingAgreement) return;
@@ -743,6 +892,61 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
 
               {currentStep === 1 && (
                 <>
+                  {/* Restored Draft Banner (2-click safe clear) */}
+                  {draftRestored && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+                      <span>
+                        Draft restored
+                        {draftSavedAt
+                          ? ` (${new Date(draftSavedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})`
+                          : ''}
+                        — please verify details before saving.
+                      </span>
+                      {!confirmClearDraft ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearDraft(true)}
+                          className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white text-amber-900 text-[11px] font-bold hover:bg-amber-100 cursor-pointer"
+                        >
+                          Clear Draft
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              try { localStorage.removeItem('addVehicleDraft'); } catch {}
+                              setDraftRestored(false);
+                              setDraftSavedAt(null);
+                              setConfirmClearDraft(false);
+                              resetAllState();
+                              toast.success('Draft cleared.');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Confirm Clear
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearDraft(false)}
+                            className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-600 text-[11px] font-bold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* RC-First On-Device Photo OCR Scanner (auto-straightens & saves to R2) */}
+                  <RcPhotoScanner
+                    onParsed={handleRcPhotoParsed}
+                    onDocUploaded={handleRcDocUploaded}
+                    onDocRemoved={handleRcDocRemoved}
+                    uploadedDocs={uploadedDocs}
+                    disabled={isSubmitting}
+                  />
+
                   <div className="flex items-center gap-3 bg-amber-50/50 p-4 rounded-xl border border-amber-200/60 shadow-[0_2px_10px_-4px_rgba(245,158,11,0.1)]">
                     <input
                       type="checkbox"

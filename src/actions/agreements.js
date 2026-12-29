@@ -585,9 +585,23 @@ async function resolveBaseUrl() {
 /**
  * Initiates a No-Email In-App Embedded Aadhaar e-Sign session for an agreement.
  */
-export async function initiateInAppEsign({ agreementId, dealerSignMode = null }) {
+export async function initiateInAppEsign({
+  agreementId,
+  dealerSignMode = null,
+  signMethod = 'aadhaar',
+  signerEmail = '',
+}) {
   try {
     await requireAdmin();
+    const isVirtual = String(signMethod || 'aadhaar').toLowerCase() === 'virtual';
+    const cleanEmail = String(signerEmail || '').trim().toLowerCase();
+    if (isVirtual && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return {
+        success: false,
+        error: 'Enter a valid customer email address to use Virtual e-Sign (Email OTP).',
+      };
+    }
+
     const agreement = await prisma.vehicleAgreement.findUnique({
       where: { id: agreementId },
     });
@@ -608,7 +622,7 @@ export async function initiateInAppEsign({ agreementId, dealerSignMode = null })
     if ((provider === 'LEEGALITY' || provider === 'SIGNZY') && !cleanTenDigitMobile(agreement.signerMobile)) {
       return {
         success: false,
-        error: 'A valid 10-digit customer mobile number is required to start live Aadhaar e-Sign.',
+        error: 'A valid 10-digit customer mobile number is required to start live e-Sign.',
       };
     }
 
@@ -619,6 +633,8 @@ export async function initiateInAppEsign({ agreementId, dealerSignMode = null })
       pdfBuffer: buffer,
       baseUrl,
       dealerSignMode,
+      signMethod: isVirtual ? 'virtual' : 'aadhaar',
+      signerEmail: cleanEmail,
     });
 
     const prevTrail =
@@ -637,6 +653,7 @@ export async function initiateInAppEsign({ agreementId, dealerSignMode = null })
         auditTrail: sanitizeAuditObject({
           ...prevTrail,
           dealerSignMode: session.dealerSignMode || getDealerSignMode(dealerSignMode),
+          signMethod: isVirtual ? 'virtual' : 'aadhaar',
           lastSessionCreatedAt: new Date().toISOString(),
         }),
       },
@@ -665,9 +682,19 @@ export async function resendEsignSessionLink({
   channel = 'WHATSAPP',
   lang = 'EN',
   dealerSignMode = null,
+  signMethod = 'aadhaar',
+  signerEmail = '',
 }) {
   try {
     await requireAdmin();
+    const isVirtual = String(signMethod || 'aadhaar').toLowerCase() === 'virtual';
+    const cleanEmail = String(signerEmail || '').trim().toLowerCase();
+    if (isVirtual && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return {
+        success: false,
+        error: 'Enter a valid customer email address for Virtual e-Sign (Email OTP).',
+      };
+    }
     const agreement = await prisma.vehicleAgreement.findUnique({
       where: { id: agreementId },
       include: { vehicle: true },
@@ -688,7 +715,7 @@ export async function resendEsignSessionLink({
     if ((provider === 'LEEGALITY' || provider === 'SIGNZY') && !cleanTenDigitMobile(agreement.signerMobile)) {
       return {
         success: false,
-        error: 'A valid 10-digit customer mobile number is required to re-send Aadhaar e-Sign.',
+        error: 'A valid 10-digit customer mobile number is required to re-send e-Sign.',
       };
     }
 
@@ -699,6 +726,8 @@ export async function resendEsignSessionLink({
       pdfBuffer: buffer,
       baseUrl,
       dealerSignMode,
+      signMethod: isVirtual ? 'virtual' : 'aadhaar',
+      signerEmail: cleanEmail,
     });
 
     const prevTrail =

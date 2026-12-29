@@ -64,6 +64,8 @@ export default function AgreementPreviewModal({
   const [isResendingLink, setIsResendingLink] = useState(false);
   const [isSendingLink, setIsSendingLink] = useState(false);
   const [dealerSignModeOverride, setDealerSignModeOverride] = useState(''); // '' | 'AUTO_STAMP' | 'DUAL_PARTY'
+  const [signMethod, setSignMethod] = useState('aadhaar'); // 'aadhaar' | 'virtual'
+  const [virtualEmail, setVirtualEmail] = useState('');
   const [isUploadingOffline, setIsUploadingOffline] = useState(false);
   const [isCancellingOffline, setIsCancellingOffline] = useState(false);
   const [pendingOfflineFile, setPendingOfflineFile] = useState(null);
@@ -327,7 +329,11 @@ export default function AgreementPreviewModal({
 
   const handleStartInAppEsign = async () => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      toast.error('You are offline. Reconnect before starting Aadhaar e-Sign.');
+      toast.error('You are offline. Reconnect before starting e-Sign.');
+      return;
+    }
+    if (signMethod === 'virtual' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(virtualEmail.trim())) {
+      toast.error('Enter a valid customer email address for Virtual e-Sign (Email OTP).');
       return;
     }
     setIsStartingEsign(true);
@@ -335,13 +341,15 @@ export default function AgreementPreviewModal({
       const res = await initiateInAppEsign({
         agreementId: agreement.id,
         dealerSignMode: dealerSignModeOverride || null,
+        signMethod,
+        signerEmail: virtualEmail.trim(),
       });
       if (res?.success && res.agreement) {
         onAgreementUpdated?.(res.agreement);
         setViewMode('SIGN');
         setMobileTab('PREVIEW');
       } else {
-        toast.error(res?.error || 'Failed to start Aadhaar e-Sign');
+        toast.error(res?.error || 'Failed to start e-Sign');
       }
     } finally {
       setIsStartingEsign(false);
@@ -360,6 +368,8 @@ export default function AgreementPreviewModal({
         channel,
         lang: msgLang,
         dealerSignMode: dealerSignModeOverride || null,
+        signMethod,
+        signerEmail: virtualEmail.trim(),
       });
       if (res?.agreement) {
         onAgreementUpdated?.(res.agreement);
@@ -927,7 +937,46 @@ export default function AgreementPreviewModal({
                         Live
                       </span>
                     ) : (
-                      <span className="text-[10px] font-semibold text-slate-400">No email needed</span>
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {signMethod === 'virtual' ? 'Email OTP fallback' : 'No email needed'}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Sign Method Switch: Aadhaar OTP vs Virtual Email OTP Fallback */}
+                  <div className="flex flex-col gap-2">
+                    <div className="grid grid-cols-2 rounded-xl bg-white border border-slate-200 p-1 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setSignMethod('aadhaar')}
+                        className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                          signMethod === 'aadhaar'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        Aadhaar OTP
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSignMethod('virtual')}
+                        className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                          signMethod === 'virtual'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        Email OTP (Virtual)
+                      </button>
+                    </div>
+                    {signMethod === 'virtual' && (
+                      <input
+                        type="email"
+                        value={virtualEmail}
+                        onChange={(e) => setVirtualEmail(e.target.value)}
+                        placeholder="Customer email for Virtual e-Sign OTP"
+                        className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      />
                     )}
                   </div>
 
@@ -945,10 +994,16 @@ export default function AgreementPreviewModal({
                     )}
                     <div className="text-left leading-tight">
                       <div className="text-xs sm:text-sm font-black">
-                        {agreement.signingUrl ? 'Open In-App e-Sign Screen' : 'Start In-App Aadhaar e-Sign'}
+                        {agreement.signingUrl
+                          ? 'Open In-App e-Sign Screen'
+                          : signMethod === 'virtual'
+                            ? 'Start Virtual Email OTP e-Sign'
+                            : 'Start In-App Aadhaar e-Sign'}
                       </div>
                       <div className="text-[10px] font-medium text-emerald-100">
-                        Instant OTP right on this screen
+                        {signMethod === 'virtual'
+                          ? 'Fallback when Aadhaar OTP is unavailable'
+                          : 'Instant OTP right on this screen'}
                       </div>
                     </div>
                   </button>

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { PlusCircle, Trash2, HandCoins, X, Check, ArrowRight, ArrowLeft, FileText, Fingerprint, CheckCircle2, RefreshCw, ChevronDown, ChevronUp, ScrollText, CalendarClock } from 'lucide-react';
 import { sellVehicle } from '@/actions/inventory';
@@ -48,7 +48,15 @@ function computeDueDateInfo(baseDateStr, dueDaysStr) {
 
 export default function SellVehicleModal({ inStock, accounts }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState(null);
+  const [confirmClearDraft, setConfirmClearDraft] = useState(false);
+  const draftLoadedRef = useRef(false);
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   
@@ -116,10 +124,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
     }
   };
 
-  const [payments, setPayments] = useState([{ id: Date.now(), mode: '', accountId: '', amount: '', date: getLocalDateString() }]);
+  const [payments, setPayments] = useState(() => [{ id: 1, mode: '', accountId: '', amount: '', date: getLocalDateString() }]);
   const [appliedTokenId, setAppliedTokenId] = useState('');
-  const [pendingBalance, setPendingBalance] = useState(0);
-  const [overpaidAmount, setOverpaidAmount] = useState(0);
   const [warningState, setWarningState] = useState(null); // null, 'UDHARI', 'UDHARI_ACCEPTED'
   const [vehicleNeedingTokenConfirm, setVehicleNeedingTokenConfirm] = useState(null);
 
@@ -128,36 +134,119 @@ export default function SellVehicleModal({ inStock, accounts }) {
 
   const handleVehicleSelect = (car) => {
     setIsDropdownOpen(false);
-    
-    const hasActiveTokens = car.tokens && car.tokens.some(t => t.status === 'ACTIVE');
-    
-    if (!hasActiveTokens) {
+    const activeTokens = (car.tokens || []).filter((t) => t.status === 'ACTIVE');
+
+    if (activeTokens.length === 0) {
       setVehicleNeedingTokenConfirm(car);
     } else {
       setSelectedVehicleId(car.id);
-      setAppliedTokenId('');
+      if (activeTokens.length === 1) {
+        const token = activeTokens[0];
+        setAppliedTokenId(token.id);
+        setCustomerName(token.customerName || '');
+        setCustomerMobile(token.customerMobile || '');
+        if (token.partyType) setSalePartyType(token.partyType);
+        if (token.agreedSalePrice) setSalePrice(handleAmountFormat(token.agreedSalePrice));
+        toast.success('Auto-filled buyer & price from active booking token.');
+      } else {
+        setAppliedTokenId('');
+      }
     }
   };
 
+  // Restore saved Sell Form draft on modal open
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (!isOpen || draftLoadedRef.current) return;
+    draftLoadedRef.current = true;
+    const timer = setTimeout(() => {
+      try {
+        const d = JSON.parse(localStorage.getItem('sellVehicleDraft') || 'null');
+        if (!d || typeof d !== 'object') return;
+        const hasUseful = Boolean(d.selectedVehicleId || d.customerName || d.salePrice);
+        if (!hasUseful) return;
+        if (d.selectedVehicleId && inStock.some((v) => v.id === d.selectedVehicleId)) {
+          setSelectedVehicleId(d.selectedVehicleId);
+        }
+        if (d.appliedTokenId) setAppliedTokenId(d.appliedTokenId);
+        if (d.customerName) setCustomerName(d.customerName);
+        if (d.customerMobile) setCustomerMobile(d.customerMobile);
+        if (d.salePartyType) setSalePartyType(d.salePartyType);
+        if (d.salePrice) setSalePrice(d.salePrice);
+        if (d.saleDate) setSaleDate(d.saleDate);
+        if (d.buyerAddress) setBuyerAddress(d.buyerAddress);
+        if (d.buyerCity) setBuyerCity(d.buyerCity);
+        if (d.vehicleColor) setVehicleColor(d.vehicleColor);
+        if (d.chassisNumber) { setChassisNumber(d.chassisNumber); setChassisAsPerRc(false); }
+        if (d.engineNumber) { setEngineNumber(d.engineNumber); setEngineAsPerRc(false); }
+        setDraftRestored(true);
+        setDraftSavedAt(d.savedAt || null);
+      } catch {}
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isOpen, inStock]);
 
+  // Auto-save Sell Form draft safely
   useEffect(() => {
+    if (!isOpen || currentStep === 3) return;
+    if (!selectedVehicleId && !customerName && !salePrice) return;
+    const timer = setTimeout(() => {
+      try {
+        const now = Date.now();
+        localStorage.setItem(
+          'sellVehicleDraft',
+          JSON.stringify({
+            savedAt: now,
+            selectedVehicleId,
+            appliedTokenId,
+            customerName,
+            customerMobile,
+            salePartyType,
+            salePrice,
+            saleDate,
+            buyerAddress,
+            buyerCity,
+            vehicleColor,
+            chassisNumber,
+            engineNumber,
+          })
+        );
+        setDraftSavedAt(now);
+      } catch {}
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [
+    isOpen,
+    currentStep,
+    selectedVehicleId,
+    appliedTokenId,
+    customerName,
+    customerMobile,
+    salePartyType,
+    salePrice,
+    saleDate,
+    buyerAddress,
+    buyerCity,
+    vehicleColor,
+    chassisNumber,
+    engineNumber,
+  ]);
+
+  const { pendingBalance, overpaidAmount } = useMemo(() => {
     const price = parseFloat((salePrice || '').toString().replace(/,/g, '')) || 0;
-    const totalPayments = payments.reduce((sum, p) => sum + (parseFloat((p.amount || '').toString().replace(/,/g, '')) || 0), 0);
-    
-    // Add applied token amount to total paid
+    const totalPayments = payments.reduce(
+      (sum, p) => sum + (parseFloat((p.amount || '').toString().replace(/,/g, '')) || 0),
+      0
+    );
     let appliedTokenAmount = 0;
     if (appliedTokenId && selectedVehicle?.tokens) {
-      const token = selectedVehicle.tokens.find(t => t.id === appliedTokenId);
+      const token = selectedVehicle.tokens.find((t) => t.id === appliedTokenId);
       if (token) appliedTokenAmount = Number(token.amount);
     }
-    
     const pending = Math.round((price - (totalPayments + appliedTokenAmount)) * 100) / 100;
-    setPendingBalance(Math.max(0, pending));
-    setOverpaidAmount(pending < 0 ? Math.abs(pending) : 0);
-    setWarningState(null); // Reset confirm state if anything changes
+    return {
+      pendingBalance: Math.max(0, pending),
+      overpaidAmount: pending < 0 ? Math.abs(pending) : 0,
+    };
   }, [salePrice, payments, appliedTokenId, selectedVehicle]);
 
   const addPayment = () => {
@@ -328,6 +417,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
   };
 
   const handleFinishSale = () => {
+    try { localStorage.removeItem('sellVehicleDraft'); } catch {}
     const queuedReceipt = pendingReceiptAfterAgreement;
     setPendingReceiptAfterAgreement(null);
     setIsOpen(false);
@@ -484,6 +574,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
       handleFinishSale();
       return;
     }
+    try { localStorage.removeItem('sellVehicleDraft'); } catch {}
     cleanupPendingUploads(uploadedDocs);
     setIsOpen(false);
     resetAllState();
@@ -535,6 +626,51 @@ export default function SellVehicleModal({ inStock, accounts }) {
                 if (step === 2 && currentStep === 1) handleNextToDocs();
               }}
             />
+
+            {draftRestored && currentStep === 1 && (
+              <div className="mx-6 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+                <span>
+                  Sell draft restored
+                  {draftSavedAt
+                    ? ` (${new Date(draftSavedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})`
+                    : ''}
+                  — please review before confirming.
+                </span>
+                {!confirmClearDraft ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearDraft(true)}
+                    className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white text-amber-900 text-[11px] font-bold hover:bg-amber-100 cursor-pointer"
+                  >
+                    Clear Draft
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try { localStorage.removeItem('sellVehicleDraft'); } catch {}
+                        setDraftRestored(false);
+                        setDraftSavedAt(null);
+                        setConfirmClearDraft(false);
+                        resetAllState();
+                        toast.success('Sell draft cleared.');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Confirm Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearDraft(false)}
+                      className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-600 text-[11px] font-bold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
 
             {vehicleNeedingTokenConfirm && (
                 <div className="absolute inset-0 z-50 bg-white/95 backdrop-blur-sm flex items-center justify-center p-6 animate-in fade-in duration-300">
@@ -1336,7 +1472,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
                          Customer Udhari Warning!
                        </h3>
                        <p className="text-amber-700 text-xs font-medium max-w-sm">
-                         You did not select a Loan Agent. <strong className="text-amber-800">₹{pendingBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> will be kept pending on the customer's account. Are you OK to proceed?
+                         You did not select a Loan Agent. <strong className="text-amber-800">₹{pendingBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> will be kept pending on the customer&apos;s account. Are you OK to proceed?
                        </p>
                     </div>
                     <div className="flex gap-2 w-full sm:w-auto shrink-0">

@@ -21,6 +21,7 @@ import {
   Download,
   Activity,
   FileCheck2,
+  FileText,
   Wrench,
   X,
 } from 'lucide-react';
@@ -55,6 +56,7 @@ const NAV_GROUPS = [
     items: [
       { name: 'Vehicle Khata', shortName: 'Inventory', path: '/inventory', Icon: Car, role: 'ADMIN' },
       { name: 'Daily Expenses', shortName: 'Expenses', path: '/expenses', Icon: Receipt },
+      { name: 'Bill Desk', shortName: 'Bills', path: '/bill-desk', Icon: FileText },
       { name: 'Agreements Hub', shortName: 'Agreements', path: '/agreements', Icon: FileCheck2, role: 'ADMIN' },
     ],
   },
@@ -251,6 +253,7 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
     if (role === 'STAFF') {
       return [
         { name: 'Expenses', shortName: 'Expenses', path: '/expenses', Icon: Receipt },
+        { name: 'Bills', shortName: 'Bills', path: '/bill-desk', Icon: FileText },
         { name: 'Ledger', shortName: 'Ledger', path: '/staff-ledger', Icon: BookOpen },
       ];
     }

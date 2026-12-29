@@ -48,7 +48,7 @@ export default async function UsersPage() {
 
       <Card
         title="Add New User"
-        subtitle="Staff accounts are restricted to Daily Expenses & My Ledger only."
+        subtitle="Staff accounts can access Daily Expenses, Bill Desk (no profit/bank/delete access) & My Ledger."
       >
         <form action={createUser} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 lg:items-end">
           <div>

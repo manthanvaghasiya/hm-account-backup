@@ -82,7 +82,7 @@ export function getDealerSignMode(overrideMode = null) {
 }
 
 function deepFindValue(obj, keys, depth = 0) {
-  if (!obj || typeof obj !== 'object' || depth > 5) return null;
+  if (!obj || typeof obj !== 'object' || depth > 6) return null;
   for (const key of keys) {
     if (obj[key] !== undefined && obj[key] !== null && obj[key] !== '') {
       return obj[key];
@@ -121,9 +121,12 @@ async function recoverLeegalitySignUrl(base, authToken, documentId) {
     const d = data?.data || data || {};
     const inv = d.invitations || d.invitees || [];
     for (const item of Array.isArray(inv) ? inv : [inv]) {
-      const candidate = safeHttpsUrl(item?.request || item?.signUrl || item?.signingUrl || item?.url);
+      const candidate = safeHttpsUrl(
+        item?.request || item?.signUrl || item?.signURL || item?.signingUrl || item?.url || item?.link
+      );
       if (candidate) return candidate;
     }
+    return safeHttpsUrl(deepFindValue(data, ['signUrl', 'signURL', 'signingUrl', 'request']));
   } catch {
     // Recovery is best-effort
   }
@@ -213,8 +216,17 @@ export async function createEmbeddedEsignSession({
       d.documentId || d.documentID || data?.documentId || deepFindValue(data, ['documentId', 'documentID']);
     const firstInvitee = Array.isArray(d.invitees) ? d.invitees[0] : d.invitee;
     let signingUrl =
-      safeHttpsUrl(firstInvitee?.signUrl || firstInvitee?.signingUrl || firstInvitee?.url) ||
-      safeHttpsUrl(deepFindValue(data, ['signUrl', 'signingUrl']));
+      safeHttpsUrl(
+        firstInvitee?.signUrl ||
+          firstInvitee?.signURL ||
+          firstInvitee?.signingUrl ||
+          firstInvitee?.request ||
+          firstInvitee?.url ||
+          firstInvitee?.link ||
+          d.signUrl ||
+          d.signURL ||
+          d.signingUrl
+      ) || safeHttpsUrl(deepFindValue(data, ['signUrl', 'signURL', 'signingUrl']));
 
     // Proven live Leegality fix: recover signUrl via v3.3 details if v3.0 returned documentId only
     if (res.ok && documentId && !signingUrl) {

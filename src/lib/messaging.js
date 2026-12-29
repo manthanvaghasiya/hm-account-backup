@@ -133,6 +133,31 @@ export async function sendMetaWhatsAppDocumentTemplate({
   };
 }
 
+export const DEFAULT_SIGNED_TEMPLATES = Object.freeze({
+  PURCHASE: 'purchase_signed_document_v2',
+  SALE: 'sell_signed_document_v2',
+});
+
+export const LEGACY_SIGNED_TEMPLATES = Object.freeze({
+  PURCHASE: 'signed_document',
+  SALE: 'sell_signed_document',
+});
+
+/**
+ * Returns ordered, deduplicated WhatsApp template name candidates for signed agreements:
+ * 1) explicit override / env var, 2) professional v2 default, 3) legacy fallback.
+ * Uses env-only config with zero hardcoded IDs or phone numbers.
+ */
+export function resolveSignedDocumentTemplateCandidates(eventType, explicitName = null) {
+  const key = String(eventType || '').toUpperCase() === 'SALE' ? 'SALE' : 'PURCHASE';
+  const envKey = WHATSAPP_TEMPLATE_ENV_MAP[key];
+  const fromEnv = envKey ? String(process.env[envKey] || '').trim() : '';
+  const list = [explicitName, fromEnv, DEFAULT_SIGNED_TEMPLATES[key], LEGACY_SIGNED_TEMPLATES[key]]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean);
+  return [...new Set(list)];
+}
+
 export function resolveWhatsAppTemplateName(eventType, explicitName = null) {
   if (explicitName) return String(explicitName).trim();
   const envKey = WHATSAPP_TEMPLATE_ENV_MAP[String(eventType || '').toUpperCase()];

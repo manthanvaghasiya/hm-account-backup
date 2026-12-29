@@ -385,7 +385,7 @@ export async function addVehicle(formData) {
       }
     }
 
-    const partnerAccountId = formData.get('partnerAccountId');
+    const partnerAccountId = (formData.get('partnerAccountId') || '').toString().trim() || null;
     const partnerInvestment = toDecimal(formData.get('partnerInvestment')).toNumber();
     const profitSharePercentage = toDecimal(formData.get('profitSharePercentage')).toNumber();
 
@@ -396,13 +396,31 @@ export async function addVehicle(formData) {
     const partnerPaid2Amount = toDecimal(formData.get('partnerPaid2Amount')).toNumber();
     const partnerPayment2Mode = formData.get('partnerPayment2Mode') || null;
     const partnerPayment2AccountId = formData.get('partnerPayment2AccountId') || null;
-    
+
+    if (partnerInvestment < 0 || partnerPaid1Amount < 0 || partnerPaid2Amount < 0) {
+      return { success: false, error: 'Partner investment and payment amounts cannot be negative.' };
+    }
+    if (partnerInvestment > 0 && !partnerAccountId) {
+      return { success: false, error: 'Please select a Partner Account when entering a Partner Investment amount.' };
+    }
     const partnerTotalPaid = math.add(partnerPaid1Amount, partnerPaid2Amount);
+    if (!isLegacy && partnerInvestment > 0 && partnerTotalPaid > partnerInvestment) {
+      return { success: false, error: 'Partner paid amount cannot be greater than the Partner Investment amount.' };
+    }
+
+    for (const p of firmPayments) {
+      const amt = toDecimal(p?.amount).toNumber();
+      if (!Number.isFinite(amt) || amt < 0) {
+        return { success: false, error: 'Firm payment amounts must be zero or positive numbers.' };
+      }
+      p.amount = amt;
+    }
 
     const payableAccountId = formData.get('payableAccountId');
-    
+
     const firmPaymentsTotal = math.sum(firmPayments.map(p => p.amount));
-    const totalPaidOrInvested = math.add(firmPaymentsTotal, partnerInvestment);
+    const effectivePartnerInvestment = partnerAccountId ? partnerInvestment : 0;
+    const totalPaidOrInvested = math.add(firmPaymentsTotal, effectivePartnerInvestment);
     if (totalPaidOrInvested > purchasePrice) {
       return { success: false, error: 'Your payment amount cannot be greater than your expense amount (purchase price).' };
     }
@@ -468,7 +486,7 @@ export async function addVehicle(formData) {
 
     let createdVehicleId = null;
     await prisma.$transaction(async (tx) => {
-      // Authoritative race-safe duplicate IN_STOCK check inside transaction
+      // Authoritative race-safe duplicate check inside transaction (both registered & unregistered)
       if (normalizedRegTarget) {
         try {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'hm_reg_' + normalizedRegTarget}))`;
@@ -479,6 +497,26 @@ export async function addVehicle(formData) {
         });
         if (inStockRegsLocked.some((v) => normalizeRegistration(v.registration) === normalizedRegTarget)) {
           throw new Error('This registration number is already in stock.');
+        }
+      } else {
+        const dupKey = `hm_unreg_${make.toLowerCase()}|${model.toLowerCase()}|${purchasePrice}|${(sellerName || '').trim().toLowerCase()}`;
+        try {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${dupKey}))`;
+        } catch {}
+        const sixtySecsAgo = new Date(Date.now() - 60_000);
+        const recentSame = await tx.vehicle.findFirst({
+          where: {
+            status: 'IN_STOCK',
+            registration: null,
+            make: { equals: make, mode: 'insensitive' },
+            model: { equals: model, mode: 'insensitive' },
+            purchasePrice,
+            createdAt: { gte: sixtySecsAgo },
+          },
+          select: { id: true },
+        });
+        if (recentSame) {
+          throw new Error('This exact unregistered vehicle was just saved moments ago. Duplicate blocked.');
         }
       }
 
@@ -614,7 +652,7 @@ export async function addVehicle(formData) {
         }
 
 
-        // Record the actual payment received from the partner to the firm's cash/bank (Suppress for legacy cars)
+        // Record the actual payment received from the partner & pass-through debit to seller (Suppress BOTH for legacy cars)
         if (!isLegacy) {
           if (partnerPayment1Mode && partnerPayment1AccountId && partnerPaid1Amount > 0) {
             await tx.transaction.create({
@@ -644,7 +682,6 @@ export async function addVehicle(formData) {
               }
             });
           }
-        }
 
           // And since this capital was used to buy the car, it passes through to the seller
           if (partnerPayment1Mode && partnerPayment1AccountId && partnerPaid1Amount > 0) {
@@ -675,6 +712,7 @@ export async function addVehicle(formData) {
               }
             });
           }
+        }
         }
     });
 
@@ -748,18 +786,19 @@ export async function payVehiclePendingBalance(formData) {
       } catch {}
       const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
       if (!vehicle) throw new Error('Vehicle not found');
-      if (vehicle.status === 'SOLD') {
-        throw new Error('This vehicle has already been marked as SOLD. Cannot process duplicate sale.');
+      const currentPending = toDecimal(vehicle.purchasePendingBalance).toNumber();
+      if (currentPending <= 0) {
+        throw new Error('This vehicle has no pending purchase balance left to pay.');
       }
-      if (Number(vehicle.purchasePendingBalance) < amount) {
-        throw new Error('Payment exceeds pending balance');
+      if (currentPending < amount) {
+        throw new Error(`Payment (₹${amount.toLocaleString('en-IN')}) exceeds pending purchase balance (₹${currentPending.toLocaleString('en-IN')}).`);
       }
 
-      // Update vehicle pending balance
+      // Update vehicle pending balance (exact Decimal subtraction; allowed even if car is already SOLD)
       await tx.vehicle.update({
         where: { id: vehicleId },
         data: {
-          purchasePendingBalance: Number(vehicle.purchasePendingBalance) - amount
+          purchasePendingBalance: Math.max(0, math.sub(currentPending, amount))
         }
       });
 
@@ -847,7 +886,7 @@ export async function sellVehicle(formData) {
     } = parsed;
     await assertDayNotLocked(saleDate);
     const newSaleDocs = safeParseJsonArray(formData.get('uploadedDocsJson'));
-    const extraReceivedDocs = safeParseJsonArray(formData.get('receivedDocsJson'));
+    const extraReceivedDocs = sanitizeReceivedDocs(safeParseJsonArray(formData.get('receivedDocsJson')), { allowLegacyMarkers: false });
 
     // Dynamic Payments
     const paymentModes = formData.getAll('paymentModes');
@@ -862,10 +901,21 @@ export async function sellVehicle(formData) {
       const mode = paymentModes[i];
       const accountId = paymentAccountIds[i];
       const amount = toDecimal(paymentAmounts[i]).toNumber();
-      const dateStr = paymentDates[i];
+      if (!Number.isFinite(amount) || amount < 0) {
+        return { success: false, error: `Payment #${i + 1} amount cannot be negative.` };
+      }
+      const dateStr = (paymentDates[i] || '').toString().trim();
       const date = dateStr ? new Date(dateStr + 'T00:00:00.000Z') : saleDate;
+      if (Number.isNaN(date.getTime())) {
+        return { success: false, error: `Payment #${i + 1} has an invalid date.` };
+      }
+
+      if (amount > 0 && (!mode || !accountId)) {
+        return { success: false, error: `Please select Mode and Account for Payment #${i + 1}.` };
+      }
 
       if (mode && accountId && amount > 0) {
+        await assertDayNotLocked(date);
         totalPaid = math.add(totalPaid, amount);
         payments.push({ mode, accountId, amount, date });
       }
@@ -892,6 +942,9 @@ export async function sellVehicle(formData) {
     let recAccountSummary = null;
 
     await prisma.$transaction(async (tx) => {
+      try {
+        await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE`;
+      } catch {}
       // Get the vehicle with its expenses and partnerships to calculate profit and payouts
       const vehicle = await tx.vehicle.findUnique({
         where: { id: vehicleId },
@@ -1038,11 +1091,12 @@ export async function sellVehicle(formData) {
       const activeTokensToForfeit = vehicle.tokens.filter(t => t.status === 'ACTIVE' && t.id !== appliedTokenId);
       
       for (const tokenToForfeit of activeTokensToForfeit) {
-        // 1. Update status to FORFEITED
-        await tx.vehicleToken.update({
-          where: { id: tokenToForfeit.id },
+        // 1. Update status to FORFEITED atomically (skips safely if refunded concurrently)
+        const forfeited = await tx.vehicleToken.updateMany({
+          where: { id: tokenToForfeit.id, vehicleId, status: 'ACTIVE' },
           data: { status: 'FORFEITED' }
         });
+        if (forfeited.count !== 1) continue;
 
         // 2. Record it as an INCOME Expense (100% firm profit)
         await tx.expense.create({
@@ -1054,7 +1108,7 @@ export async function sellVehicle(formData) {
             // DO NOT link to vehicleId, so it stays 100% firm profit
             status: 'APPROVED',
             requestedAccountId: tokenToForfeit.paymentAccountId,
-            requestedMode: tokenToForfeit.paymentMode,
+            requestedMode: tokenToForfeit.paymentMode === 'SPLIT' ? 'CASH' : tokenToForfeit.paymentMode,
             customerName: tokenToForfeit.customerName,
             customerMobile: tokenToForfeit.customerMobile,
           }
@@ -1137,6 +1191,10 @@ export async function updateVehicleSaleAction(formData) {
     }
 
     const newSaleDate = new Date(newSaleDateStr + 'T00:00:00.000Z');
+    if (Number.isNaN(newSaleDate.getTime())) {
+      return { success: false, error: 'Invalid sale date.' };
+    }
+    await assertDayNotLocked(newSaleDate);
 
     await prisma.$transaction(async (tx) => {
       try {
@@ -1145,6 +1203,9 @@ export async function updateVehicleSaleAction(formData) {
       const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
       if (!vehicle || vehicle.status !== 'SOLD') {
         throw new Error('Sold vehicle not found');
+      }
+      if (vehicle.saleDate) {
+        await assertDayNotLocked(vehicle.saleDate, tx);
       }
 
       // Lock partyType once a finalized SALE legal agreement exists
@@ -1304,24 +1365,28 @@ export async function payPartnerPendingInvestment(formData) {
     if (!targetAcc) throw new Error('Target receiving account not found');
 
     await prisma.$transaction(async (tx) => {
+      await assertDayNotLocked(new Date(), tx);
+      try {
+        await tx.$queryRaw`SELECT id FROM "Partnership" WHERE id = ${partnershipId} FOR UPDATE`;
+      } catch {}
       const partnership = await tx.partnership.findUnique({ 
         where: { id: partnershipId },
         include: { vehicle: true, partnerAccount: true }
       });
       if (!partnership) throw new Error('Partnership not found');
       
-      const remainingUnpaid = Number(partnership.investmentAmount) - Number(partnership.paidAmount);
+      const remainingUnpaid = math.sub(partnership.investmentAmount, partnership.paidAmount);
       if (remainingUnpaid < amount) {
         throw new Error('Payment exceeds the pending unpaid investment balance');
       }
 
       // Update partnership paid amount
-      const newPaidAmount = Number(partnership.paidAmount) + amount;
+      const newPaidAmount = math.add(partnership.paidAmount, amount);
       await tx.partnership.update({
         where: { id: partnershipId },
         data: {
           paidAmount: newPaidAmount,
-          isInvestmentPaid: newPaidAmount >= Number(partnership.investmentAmount)
+          isInvestmentPaid: newPaidAmount >= toDecimal(partnership.investmentAmount).toNumber()
         }
       });
 
@@ -1539,9 +1604,11 @@ export async function editVehicleAdvanced(formData) {
       return { success: false, error: 'Legacy expenses must be zero or positive' };
     }
     
-    // Parse Date
-    const purchaseDateRaw = formData.get('purchaseDate');
-    const purchaseDate = purchaseDateRaw ? new Date(purchaseDateRaw) : undefined;
+    // Parse Date (safe YYYY-MM-DD UTC midnight parsing)
+    const purchaseDateRaw = formData.get('purchaseDate')?.toString().trim();
+    const purchaseDate = purchaseDateRaw
+      ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(purchaseDateRaw) ? `${purchaseDateRaw}T00:00:00.000Z` : purchaseDateRaw)
+      : undefined;
     if (purchaseDate && Number.isNaN(purchaseDate.getTime())) {
       return { success: false, error: 'Invalid purchase date' };
     }
@@ -1551,11 +1618,18 @@ export async function editVehicleAdvanced(formData) {
     }
 
     await prisma.$transaction(async (tx) => {
+      try {
+        await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE`;
+      } catch {}
       const existing = await tx.vehicle.findUnique({ 
         where: { id: vehicleId }
       });
       
       if (!existing) throw new Error('Vehicle not found');
+      if (!existing.isLegacy && purchaseDate && purchaseDate.getTime() !== existing.purchaseDate.getTime()) {
+        await assertDayNotLocked(existing.purchaseDate, tx);
+        await assertDayNotLocked(purchaseDate, tx);
+      }
 
       // Lock purchasePartyType once a finalized PURCHASE legal agreement exists
       if (purchasePartyType && purchasePartyType !== existing.purchasePartyType) {
@@ -1576,6 +1650,11 @@ export async function editVehicleAdvanced(formData) {
 
       if (registration && existing.status === 'IN_STOCK') {
         const normalizedTarget = normalizeRegKey(registration);
+        if (normalizedTarget) {
+          try {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'hm_reg_' + normalizedTarget}))`;
+          } catch {}
+        }
         const otherInStock = await tx.vehicle.findMany({
           where: {
             id: { not: vehicleId },
@@ -2255,12 +2334,12 @@ export async function lookupRepeatRegistration(registration) {
 export async function getVehicleCyclesByRegistration(registration, excludeVehicleId = null) {
   try {
     await requireAdmin();
-    const cleanReg = String(registration || '').trim().toUpperCase();
-    if (!cleanReg) return { success: true, cycles: [] };
+    const normalizedTarget = normalizeRegistration(registration);
+    if (!normalizedTarget) return { success: true, cycles: [] };
 
-    const rows = await prisma.vehicle.findMany({
+    const candidates = await prisma.vehicle.findMany({
       where: {
-        registration: { equals: cleanReg, mode: 'insensitive' },
+        registration: { not: null },
         ...(excludeVehicleId ? { id: { not: excludeVehicleId } } : {}),
       },
       orderBy: { createdAt: 'desc' },
@@ -2273,6 +2352,7 @@ export async function getVehicleCyclesByRegistration(registration, excludeVehicl
         agreements: { orderBy: { createdAt: 'desc' } },
       },
     });
+    const rows = candidates.filter((v) => normalizeRegistration(v.registration) === normalizedTarget);
 
     return {
       success: true,

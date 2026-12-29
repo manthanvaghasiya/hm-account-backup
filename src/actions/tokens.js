@@ -96,19 +96,8 @@ export async function addToken(formData) {
       include: { tokens: { where: { status: 'ACTIVE' } } }
     });
     if (!vehicle) return { success: false, error: 'Vehicle not found' };
-
-    // Prevent accidental immediate double submission (within 30 seconds)
-    const thirtySecsAgo = new Date(Date.now() - 30000);
-    const recentDuplicate = await prisma.vehicleToken.findFirst({
-      where: {
-        vehicleId,
-        amount: totalAmount,
-        customerName: { equals: customerName, mode: 'insensitive' },
-        createdAt: { gte: thirtySecsAgo }
-      }
-    });
-    if (recentDuplicate) {
-      return { success: false, error: 'A duplicate token was just submitted for this vehicle moments ago.' };
+    if (vehicle.status === 'SOLD') {
+      return { success: false, error: 'Cannot add a booking token to a vehicle that is already SOLD.' };
     }
 
     // Check if vehicle already has active booking tokens
@@ -130,14 +119,39 @@ export async function addToken(formData) {
     }
 
     const token = await prisma.$transaction(async (tx) => {
+      // Serialize concurrent token submissions on the same vehicle (4G double-tap guard)
+      try {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'hm_tok_' + vehicleId}))`;
+        await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE`;
+      } catch {}
+
+      const freshVehicle = await tx.vehicle.findUnique({ where: { id: vehicleId }, select: { status: true } });
+      if (!freshVehicle || freshVehicle.status === 'SOLD') {
+        throw new Error('Cannot add a booking token to a vehicle that is already SOLD.');
+      }
+
+      const thirtySecsAgo = new Date(Date.now() - 30000);
+      const recentDuplicate = await tx.vehicleToken.findFirst({
+        where: {
+          vehicleId,
+          amount: totalAmount,
+          customerName: { equals: customerName, mode: 'insensitive' },
+          createdAt: { gte: thirtySecsAgo }
+        }
+      });
+      if (recentDuplicate) {
+        throw new Error('A duplicate token was just submitted for this vehicle moments ago.');
+      }
+
       // If user chose to override/replace existing active tokens:
       if (overrideExisting && existingActiveTokens.length > 0) {
         for (const oldToken of existingActiveTokens) {
-          // Forfeit old token to preserve accounting history or mark as superseded
-          await tx.vehicleToken.update({
-            where: { id: oldToken.id },
+          // Forfeit old token atomically to preserve accounting history
+          const forfeited = await tx.vehicleToken.updateMany({
+            where: { id: oldToken.id, status: 'ACTIVE' },
             data: { status: 'FORFEITED' }
           });
+          if (forfeited.count !== 1) continue;
           await tx.expense.create({
             data: {
               amount: oldToken.amount,

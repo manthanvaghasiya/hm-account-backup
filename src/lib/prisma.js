@@ -4,9 +4,10 @@ import { Pool } from 'pg';
 
 const prismaClientSingleton = () => {
   const isLocal = process.env.DATABASE_URL?.includes('localhost') || process.env.DATABASE_URL?.includes('127.0.0.1');
+  const rejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true';
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: isLocal ? false : { rejectUnauthorized: false },
+    ssl: isLocal ? false : { rejectUnauthorized },
     max: 12,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 15000,

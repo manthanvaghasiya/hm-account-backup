@@ -2,7 +2,7 @@
 
 
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 import {
 
@@ -183,7 +183,7 @@ export default function HealthDashboard() {
 
 
 
-  const loadHealthData = async (showToast = false) => {
+  const loadHealthData = useCallback(async (showToast = false) => {
 
     try {
 
@@ -215,7 +215,7 @@ export default function HealthDashboard() {
 
     }
 
-  };
+  }, [selectedYear, selectedMonth]);
 
 
 
@@ -223,7 +223,7 @@ export default function HealthDashboard() {
 
     loadHealthData();
 
-  }, [selectedYear, selectedMonth]);
+  }, [loadHealthData]);
 
 
 

@@ -166,15 +166,26 @@ export default function SellVehicleModal({ inStock, accounts }) {
         if (!d || typeof d !== 'object') return;
         const hasUseful = Boolean(d.selectedVehicleId || d.customerName || d.salePrice);
         if (!hasUseful) return;
-        if (d.selectedVehicleId && inStock.some((v) => v.id === d.selectedVehicleId)) {
-          setSelectedVehicleId(d.selectedVehicleId);
+        const matchedCar = d.selectedVehicleId ? inStock.find((v) => v.id === d.selectedVehicleId) : null;
+        if (matchedCar) {
+          setSelectedVehicleId(matchedCar.id);
+          if (
+            d.appliedTokenId &&
+            (matchedCar.tokens || []).some((t) => t.id === d.appliedTokenId && t.status === 'ACTIVE')
+          ) {
+            setAppliedTokenId(d.appliedTokenId);
+          }
         }
-        if (d.appliedTokenId) setAppliedTokenId(d.appliedTokenId);
         if (d.customerName) setCustomerName(d.customerName);
         if (d.customerMobile) setCustomerMobile(d.customerMobile);
         if (d.salePartyType) setSalePartyType(d.salePartyType);
         if (d.salePrice) setSalePrice(d.salePrice);
         if (d.saleDate) setSaleDate(d.saleDate);
+        if (Array.isArray(d.payments) && d.payments.length > 0) {
+          setPayments(d.payments);
+        }
+        if (d.receivableAccountId) setReceivableAccountId(d.receivableAccountId);
+        if (d.receivablePaymentMode) setReceivablePaymentMode(d.receivablePaymentMode);
         if (d.buyerAddress) setBuyerAddress(d.buyerAddress);
         if (d.buyerCity) setBuyerCity(d.buyerCity);
         if (d.aadhaarLast4) setAadhaarLast4(String(d.aadhaarLast4).replace(/\D/g, '').slice(0, 4));
@@ -207,6 +218,9 @@ export default function SellVehicleModal({ inStock, accounts }) {
             salePartyType,
             salePrice,
             saleDate,
+            payments,
+            receivableAccountId,
+            receivablePaymentMode,
             buyerAddress,
             buyerCity,
             aadhaarLast4,
@@ -230,6 +244,9 @@ export default function SellVehicleModal({ inStock, accounts }) {
     salePartyType,
     salePrice,
     saleDate,
+    payments,
+    receivableAccountId,
+    receivablePaymentMode,
     buyerAddress,
     buyerCity,
     aadhaarLast4,
@@ -396,6 +413,14 @@ export default function SellVehicleModal({ inStock, accounts }) {
       toast.error('Please enter a valid 10-digit External Seller Mobile Number (or leave blank).');
       return false;
     }
+    if (aadhaarLast4 && !/^\d{4}$/.test(aadhaarLast4)) {
+      toast.error('Buyer Aadhaar Last 4 must be exactly 4 digits (never enter full 12-digit Aadhaar).');
+      return false;
+    }
+    if (panLast4 && !/^[A-Z0-9]{4}$/.test(panLast4)) {
+      toast.error('Buyer PAN Last 4 must be exactly 4 letters/digits.');
+      return false;
+    }
     if (overpaidAmount > 0) {
       toast.error('Total payments (including token) cannot exceed the Sale Price.');
       return false;
@@ -500,7 +525,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
       if (receivablePaymentMode) formData.set('receivablePaymentMode', receivablePaymentMode);
     }
     payments.forEach((p) => {
-      formData.append('paymentDates', p.date || getLocalDateString());
+      formData.append('paymentDates', p.date || saleDate || getLocalDateString());
       formData.append('paymentModes', p.mode || '');
       formData.append('paymentAccountIds', p.accountId || '');
       formData.append('paymentAmounts', p.amount || '0');
@@ -512,6 +537,10 @@ export default function SellVehicleModal({ inStock, accounts }) {
     try {
       const res = await sellVehicle(formData);
       if (res?.success) {
+        // Clear saved draft immediately once DB save succeeds so closing/refreshing on Step 3 never restores a sold car
+        try { localStorage.removeItem('sellVehicleDraft'); } catch {}
+        setDraftRestored(false);
+        setDraftSavedAt(null);
         toast.success('Vehicle sold successfully!');
 
         // Prepare optional Loan / Udhari receipt modal data
@@ -784,10 +813,6 @@ export default function SellVehicleModal({ inStock, accounts }) {
                                     setSalePrice(handleAmountFormat(token.agreedSalePrice));
                                   }
                                 }
-                              } else {
-                                setCustomerName('');
-                                setCustomerMobile('');
-                                setSalePrice('');
                               }
                             }}
                             className="w-full p-3.5 rounded-xl border border-blue-200 bg-blue-50/50 shadow-inner text-sm font-bold text-blue-900 outline-none focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/15 transition-all appearance-none"

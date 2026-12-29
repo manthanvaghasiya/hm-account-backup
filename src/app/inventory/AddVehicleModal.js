@@ -615,6 +615,14 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     if (!isLegacy) {
       const p1Amt = parseFloat((partnerPaid1Amount || '0').replace(/,/g, '')) || 0;
       const p2Amt = parseFloat((partnerPaid2Amount || '0').replace(/,/g, '')) || 0;
+      if (p1Amt < 0 || p2Amt < 0) {
+        toast.error('Partner payment amounts cannot be negative.');
+        return false;
+      }
+      if (pInv > 0 && p1Amt + p2Amt > pInv) {
+        toast.error(`Partner paid total (₹${(p1Amt + p2Amt).toLocaleString('en-IN')}) cannot exceed Partner Investment (₹${pInv.toLocaleString('en-IN')}).`);
+        return false;
+      }
       if ((p1Amt > 0 || partnerPayment1Mode) && !partnerPayment1AccountId) {
         toast.error('Please select an account for Partner Payment 1.');
         return false;
@@ -900,6 +908,10 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         }
         setError(msg);
       } else {
+        // Clear saved draft immediately once DB save succeeds so closing/refreshing on Step 3 never restores a saved car
+        try { localStorage.removeItem('addVehicleDraft'); } catch {}
+        setDraftRestored(false);
+        setDraftSavedAt(null);
         toast.success('Vehicle added successfully!');
         const createdVehicle = result?.vehicle;
         const shouldAutoPdf =

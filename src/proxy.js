@@ -72,8 +72,25 @@ export async function proxy(request) {
   }
 
   // Read session cookie
+  const isApiRoute = pathname.startsWith('/api/');
+  const unauthorizedApi = (clearCookie = false) => {
+    const res = NextResponse.json(
+      { error: 'Unauthorized: Please log in again.' },
+      {
+        status: 401,
+        headers: {
+          'Cache-Control': 'no-store, private',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      }
+    );
+    if (clearCookie) res.cookies.delete('session');
+    return res;
+  };
+
   const sessionCookie = request.cookies.get('session')?.value;
   if (!sessionCookie) {
+    if (isApiRoute) return unauthorizedApi(false);
     const loginUrl = new URL('/login', request.url);
     return NextResponse.redirect(loginUrl);
   }
@@ -85,7 +102,8 @@ export async function proxy(request) {
     });
     sessionPayload = payload;
   } catch (err) {
-    // Invalid or expired token -> redirect to login and clear cookie
+    // Invalid or expired token -> 401 JSON for APIs, redirect to login for pages
+    if (isApiRoute) return unauthorizedApi(true);
     const loginUrl = new URL('/login', request.url);
     const response = NextResponse.redirect(loginUrl);
     response.cookies.delete('session');
@@ -93,6 +111,7 @@ export async function proxy(request) {
   }
 
   if (!sessionPayload || !sessionPayload.userId) {
+    if (isApiRoute) return unauthorizedApi(false);
     const loginUrl = new URL('/login', request.url);
     return NextResponse.redirect(loginUrl);
   }
@@ -102,6 +121,20 @@ export async function proxy(request) {
     if (sessionPayload.role !== 'ADMIN') {
       return NextResponse.redirect(new URL('/expenses', request.url));
     }
+  }
+
+  // Restrict ADMIN-only APIs from STAFF with clean 403 JSON
+  if (isApiRoute && sessionPayload.role !== 'ADMIN') {
+    return NextResponse.json(
+      { error: 'Forbidden: Admin access required.' },
+      {
+        status: 403,
+        headers: {
+          'Cache-Control': 'no-store, private',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      }
+    );
   }
 
   // Restrict ADMIN-only sections from STAFF

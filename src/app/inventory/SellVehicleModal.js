@@ -78,6 +78,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
   const [showBillBookFields, setShowBillBookFields] = useState(false);
   const [buyerAddress, setBuyerAddress] = useState('');
   const [buyerCity, setBuyerCity] = useState('');
+  const [aadhaarLast4, setAadhaarLast4] = useState('');
+  const [panLast4, setPanLast4] = useState('');
   const [useExternalSeller, setUseExternalSeller] = useState(false);
   const [externalSellerName, setExternalSellerName] = useState('');
   const [externalSellerMobile, setExternalSellerMobile] = useState('');
@@ -175,6 +177,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
         if (d.saleDate) setSaleDate(d.saleDate);
         if (d.buyerAddress) setBuyerAddress(d.buyerAddress);
         if (d.buyerCity) setBuyerCity(d.buyerCity);
+        if (d.aadhaarLast4) setAadhaarLast4(String(d.aadhaarLast4).replace(/\D/g, '').slice(0, 4));
+        if (d.panLast4) setPanLast4(String(d.panLast4).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4));
         if (d.vehicleColor) setVehicleColor(d.vehicleColor);
         if (d.chassisNumber) { setChassisNumber(d.chassisNumber); setChassisAsPerRc(false); }
         if (d.engineNumber) { setEngineNumber(d.engineNumber); setEngineAsPerRc(false); }
@@ -205,6 +209,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
             saleDate,
             buyerAddress,
             buyerCity,
+            aadhaarLast4,
+            panLast4,
             vehicleColor,
             chassisNumber,
             engineNumber,
@@ -226,6 +232,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
     saleDate,
     buyerAddress,
     buyerCity,
+    aadhaarLast4,
+    panLast4,
     vehicleColor,
     chassisNumber,
     engineNumber,
@@ -311,6 +319,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
       deliveryTime: (deliveryTime || handoverTime || '').trim(),
       commissionAmount: billCommissionNum > 0 ? billCommissionNum : 0,
       balanceDueDays: balanceDueDays.replace(/[^\d]/g, '').slice(0, 3),
+      aadhaarLast4: aadhaarLast4.replace(/\D/g, '').slice(-4),
+      panLast4: panLast4.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-4),
       useEnglishFallback: Boolean(useEnglishFallback),
     },
   });
@@ -326,6 +336,8 @@ export default function SellVehicleModal({ inStock, accounts }) {
     setShowBillBookFields(false);
     setBuyerAddress('');
     setBuyerCity('');
+    setAadhaarLast4('');
+    setPanLast4('');
     setUseExternalSeller(false);
     setExternalSellerName('');
     setExternalSellerMobile('');
@@ -899,6 +911,44 @@ export default function SellVehicleModal({ inStock, accounts }) {
                                 />
                               </div>
                             </div>
+
+                            {/* Masked KYC Last-4 (Zero Raw 12-Digit Gov IDs) */}
+                            <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1.5 block tracking-wider">
+                                  Buyer Aadhaar Last 4
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  maxLength={4}
+                                  value={aadhaarLast4}
+                                  onChange={(e) => setAadhaarLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                  placeholder="1234"
+                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-rose-400 focus:bg-white transition-all min-h-[40px] tracking-widest"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1.5 block tracking-wider">
+                                  Buyer PAN Last 4
+                                </label>
+                                <input
+                                  type="text"
+                                  maxLength={4}
+                                  value={panLast4}
+                                  onChange={(e) => setPanLast4(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
+                                  placeholder="123F"
+                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold uppercase text-slate-800 outline-none focus:border-rose-400 focus:bg-white transition-all min-h-[40px] tracking-widest"
+                                />
+                              </div>
+                            </div>
+                            {(aadhaarLast4 || panLast4) && (
+                              <div className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                                Masked preview: {aadhaarLast4 ? `Aadhaar XXXX-XXXX-${aadhaarLast4}` : ''}
+                                {aadhaarLast4 && panLast4 ? ' · ' : ''}
+                                {panLast4 ? `PAN XXXXXX${panLast4}` : ''} (Only last 4 saved — full IDs never stored)
+                              </div>
+                            )}
 
                             {/* Handover Time & Auto Day of Week */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

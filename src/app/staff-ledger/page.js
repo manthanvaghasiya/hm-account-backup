@@ -134,6 +134,19 @@ export default async function StaffLedgerPage() {
       });
     }
 
+    // Fetch only names for accounts explicitly referenced in this staff member's splits (no balances or unrelated accounts leaked)
+    const referencedAccountIds = Array.from(new Set(
+      baseTransactions.flatMap((t) =>
+        (t.splits || []).map((s) => s.accountId).filter(Boolean)
+      )
+    ));
+    const accounts = referencedAccountIds.length > 0
+      ? await prisma.account.findMany({
+          where: { id: { in: referencedAccountIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+
     const allTransactions = baseTransactions.sort((a, b) => new Date(b.date) - new Date(a.date));
 
     // Calculate totals using splits

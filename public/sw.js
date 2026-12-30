@@ -1,6 +1,6 @@
 // Hariram Motors Accounting ERP — Self-Owned Turbopack-Safe Service Worker
 // Bump CACHE_VERSION on releases when shell assets change.
-const CACHE_VERSION = 'hm-erp-v1';
+const CACHE_VERSION = 'hm-erp-v2';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const OFFLINE_URL = '/~offline';
 

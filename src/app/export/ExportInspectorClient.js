@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useDeferredValue } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import {
   ArrowLeft, Calendar, Search, FileSpreadsheet, FileText, FileDown,
   RefreshCw, Loader2, Car,
@@ -12,11 +13,7 @@ import {
 import toast from 'react-hot-toast';
 import { getExportData } from '@/actions/export';
 import { attachVehicleToExpense } from '@/actions/expenses';
-import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import ThemeToggle from '@/components/ThemeToggle';
-import VehicleDetailsModal from '@/app/inventory/VehicleDetailsModal';
 import { computeExportMetrics, computeFilteredTxMetrics, sanitizeSpreadsheetCell } from './exportMetrics';
 import { exportFilteredVehiclesReport, exportFilteredExpensesReport, exportFilteredAccountsReport, exportFilteredTransactionsReport } from './exportGenerators';
 import {
@@ -24,6 +21,8 @@ import {
   buildMessageLogExportRows,
   downloadCsvFromRows,
 } from './exportFormatters';
+
+const VehicleDetailsModal = dynamic(() => import('@/app/inventory/VehicleDetailsModal'), { ssr: false });
 
 export default function ExportInspectorClient({ initialData, initialStartDate, initialEndDate }) {
   const [startDate, setStartDate] = useState(initialStartDate);
@@ -39,6 +38,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
   // Transaction Filters
   const [txSearch, setTxSearch] = useState('');
+  const deferredTxSearch = useDeferredValue(txSearch);
   const [txFlowFilter, setTxFlowFilter] = useState('ALL'); // 'ALL' | 'CREDIT' | 'DEBIT' | 'CASH' | 'BANK'
   const [txAccountFilter, setTxAccountFilter] = useState('ALL');
   const [txCategoryFilter, setTxCategoryFilter] = useState('ALL');
@@ -46,10 +46,12 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
 
   // Vehicle Filters
   const [vehicleSearch, setVehicleSearch] = useState('');
+  const deferredVehicleSearch = useDeferredValue(vehicleSearch);
   const [vehicleStatusFilter, setVehicleStatusFilter] = useState('ALL'); // 'ALL' | 'IN_STOCK' | 'SOLD'
 
   // Expense Filters
   const [expenseSearch, setExpenseSearch] = useState('');
+  const deferredExpenseSearch = useDeferredValue(expenseSearch);
   const [expenseTypeFilter, setExpenseTypeFilter] = useState('ALL');
 
   // Inspection Modal & Vehicle Attachment
@@ -224,8 +226,8 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     }
 
     // Search query
-    if (txSearch.trim()) {
-      const q = txSearch.toLowerCase();
+    if (deferredTxSearch.trim()) {
+      const q = deferredTxSearch.toLowerCase();
       list = list.filter(t =>
         t.description?.toLowerCase().includes(q) ||
         t.account?.name?.toLowerCase().includes(q) ||
@@ -252,7 +254,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     });
 
     return list;
-  }, [data, txFlowFilter, txAccountFilter, txCategoryFilter, txSearch, txSortBy]);
+  }, [data, txFlowFilter, txAccountFilter, txCategoryFilter, deferredTxSearch, txSortBy]);
 
   const filteredTxMetrics = useMemo(
     () => computeFilteredTxMetrics(filteredTransactions),
@@ -268,7 +270,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     return data.accounts.find(a => a.id === txAccountFilter) || null;
   }, [txAccountFilter, data?.accounts]);
 
-  const exportFilteredTransactions = (formatType = 'excel') => {
+  const exportFilteredTransactions = async (formatType = 'excel') => {
     if (!filteredTransactions || filteredTransactions.length === 0) {
       toast.error('No transactions match the current filter.');
       return;
@@ -282,7 +284,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         ? `HariramCars_${selectedAccountObj.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_${flowTag}_${startDate}_to_${endDate}`
         : `HariramCars_Transactions_${flowTag}_${startDate}_to_${endDate}`;
 
-      const count = exportFilteredTransactionsReport({
+      const count = await exportFilteredTransactionsReport({
         transactions: filteredTransactions,
         txMetrics: filteredTxMetrics,
         title,
@@ -306,13 +308,13 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     return 'Period Activity Vehicles';
   };
 
-  const exportFilteredVehiclesView = (formatType = 'excel') => {
+  const exportFilteredVehiclesView = async (formatType = 'excel') => {
     if (!filteredVehicles || filteredVehicles.length === 0) {
       toast.error('No vehicles match the selected filter.');
       return;
     }
     try {
-      const count = exportFilteredVehiclesReport({
+      const count = await exportFilteredVehiclesReport({
         vehicles: filteredVehicles,
         metrics: filteredVehiclesMetrics,
         filterLabel: getVehicleFilterLabel(),
@@ -327,14 +329,14 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     }
   };
 
-  const exportFilteredExpensesView = (formatType = 'excel') => {
+  const exportFilteredExpensesView = async (formatType = 'excel') => {
     if (!filteredExpenses || filteredExpenses.length === 0) {
       toast.error('No expense vouchers match the selected filter.');
       return;
     }
     try {
       const label = expenseTypeFilter === 'CAR_EXPENSE' ? 'Car Repairs & Expenses' : expenseTypeFilter === 'OFFICE_EXPENSE' ? 'Office Expenses' : expenseTypeFilter === 'INCOME' ? 'Other Income' : 'All Expense Vouchers';
-      const count = exportFilteredExpensesReport({
+      const count = await exportFilteredExpensesReport({
         expenses: filteredExpenses,
         totalAmount: filteredExpensesTotal,
         filterLabel: label,
@@ -378,8 +380,8 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
       list = [...(data?.vehicles || [])];
     }
 
-    if (vehicleSearch.trim()) {
-      const q = vehicleSearch.toLowerCase();
+    if (deferredVehicleSearch.trim()) {
+      const q = deferredVehicleSearch.toLowerCase();
       list = list.filter(v =>
         v.make?.toLowerCase().includes(q) ||
         v.model?.toLowerCase().includes(q) ||
@@ -390,7 +392,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     }
 
     return list;
-  }, [data, presentInStockVehicles, allPresentVehicles, vehicleStatusFilter, vehicleSearch]);
+  }, [data, presentInStockVehicles, allPresentVehicles, vehicleStatusFilter, deferredVehicleSearch]);
 
   // Filtered Expenses
   const filteredExpenses = useMemo(() => {
@@ -401,8 +403,8 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
       list = list.filter(e => e.expenseType === expenseTypeFilter);
     }
 
-    if (expenseSearch.trim()) {
-      const q = expenseSearch.toLowerCase();
+    if (deferredExpenseSearch.trim()) {
+      const q = deferredExpenseSearch.toLowerCase();
       list = list.filter(e =>
         e.description?.toLowerCase().includes(q) ||
         e.amount?.toString().includes(q) ||
@@ -413,7 +415,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     }
 
     return list;
-  }, [data, expenseTypeFilter, expenseSearch]);
+  }, [data, expenseTypeFilter, deferredExpenseSearch]);
 
   // Filtered Vehicles Summary Metrics
   const filteredVehiclesMetrics = useMemo(() => {
@@ -467,15 +469,15 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
     const isFullAudit = forceFullAudit === true;
     if (!isFullAudit) {
       if (activeTab === 'TRANSACTIONS') {
-        exportFilteredTransactions(format);
+        await exportFilteredTransactions(format);
         return;
       }
       if (activeTab === 'VEHICLES') {
-        exportFilteredVehiclesView(format);
+        await exportFilteredVehiclesView(format);
         return;
       }
       if (activeTab === 'EXPENSES') {
-        exportFilteredExpensesView(format);
+        await exportFilteredExpensesView(format);
         return;
       }
       if (activeTab === 'ACCOUNTS') {
@@ -483,7 +485,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
           toast.error('No accounts to export.');
           return;
         }
-        exportFilteredAccountsReport({ accounts: data.accounts, startDate, endDate, format });
+        await exportFilteredAccountsReport({ accounts: data.accounts, startDate, endDate, format });
         toast.success(`${format.toUpperCase()} downloaded (${data.accounts.length} accounts)`);
         return;
       }
@@ -579,6 +581,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
       const fileName = `HariramCars_Audit_${startDate}_to_${endDate}`;
 
       if (format === 'excel') {
+        const XLSX = await import('xlsx');
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryData), "Executive Summary");
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(txData), "Transactions Register");
@@ -588,6 +591,7 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         XLSX.writeFile(wb, `${fileName}.xlsx`);
 
       } else if (format === 'csv') {
+        const XLSX = await import('xlsx');
         const txSheet = XLSX.utils.json_to_sheet(txData);
         const csvString = XLSX.utils.sheet_to_csv(txSheet);
         const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
@@ -599,6 +603,10 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
       } else if (format === 'pdf') {
+        const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+          import('jspdf'),
+          import('jspdf-autotable'),
+        ]);
         const doc = new jsPDF('landscape');
 
         // Brand Header
@@ -1215,9 +1223,9 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                 <button
                   type="button"
                   disabled={!data?.agreements?.length}
-                  onClick={() => {
+                  onClick={async () => {
                     const rows = buildAgreementExportRows(data?.agreements || []);
-                    downloadCsvFromRows(rows, `HariramCars_Agreements_Audit_${startDate}_to_${endDate}`);
+                    await downloadCsvFromRows(rows, `HariramCars_Agreements_Audit_${startDate}_to_${endDate}`);
                     toast.success(`Exported ${rows.length} agreement audit row(s)`);
                   }}
                   title="Download non-sensitive VehicleAgreement audit summary CSV"
@@ -1229,9 +1237,9 @@ export default function ExportInspectorClient({ initialData, initialStartDate, i
                 <button
                   type="button"
                   disabled={!data?.messageLogs?.length}
-                  onClick={() => {
+                  onClick={async () => {
                     const rows = buildMessageLogExportRows(data?.messageLogs || []);
-                    downloadCsvFromRows(rows, `HariramCars_MessageLogs_Audit_${startDate}_to_${endDate}`);
+                    await downloadCsvFromRows(rows, `HariramCars_MessageLogs_Audit_${startDate}_to_${endDate}`);
                     toast.success(`Exported ${rows.length} message log row(s)`);
                   }}
                   title="Download non-sensitive MessageLog delivery audit CSV (masked mobiles)"

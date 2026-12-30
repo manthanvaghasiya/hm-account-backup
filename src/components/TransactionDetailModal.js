@@ -91,12 +91,27 @@ export default function TransactionDetailModal({
     sourceDisplay = 'MARKET PLACE';
   }
 
-  const copyDescription = () => {
-    if (transaction.description) {
-      navigator.clipboard.writeText(transaction.description);
+  const copyDescription = async () => {
+    if (!transaction.description) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(transaction.description);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = transaction.description;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
       setCopied(true);
       toast.success('Description copied to clipboard');
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error('Could not copy description on this browser.');
     }
   };
 

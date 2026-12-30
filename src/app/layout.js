@@ -1,8 +1,11 @@
+import { Suspense } from "react";
 import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Sidebar from "@/components/Sidebar";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import TopBar from "@/components/TopBar";
+import RouteProgressBar from "@/components/RouteProgressBar";
+import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 import { getSession } from "@/lib/session";
 import ToastProvider from "@/components/ToastProvider";
 import NetworkStatusBanner from "@/components/NetworkStatusBanner";
@@ -30,8 +33,6 @@ export const viewport = {
   ],
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1, // Prevents iOS auto-zoom on inputs
-  userScalable: false,
   viewportFit: 'cover',
 };
 
@@ -92,6 +93,9 @@ export default async function RootLayout({ children }) {
                   if (meta) {
                     meta.setAttribute('content', isDark ? '#0b0f17' : '#f6f7f9');
                   }
+                  if (localStorage.getItem('hm_text_scale') === 'large') {
+                    document.documentElement.setAttribute('data-text-scale', 'large');
+                  }
                 } catch(e) {}
               })();
             `
@@ -99,6 +103,10 @@ export default async function RootLayout({ children }) {
         />
       </head>
       <body className="flex flex-col lg:flex-row min-h-[100svh] lg:h-screen w-full max-w-full overflow-x-clip lg:overflow-hidden text-[var(--erp-text-primary)] m-0 relative bg-[var(--erp-canvas)] transition-colors duration-200">
+        <Suspense fallback={null}>
+          <RouteProgressBar />
+        </Suspense>
+        <ServiceWorkerRegister />
         <ToastProvider />
         <NetworkStatusBanner />
         <Sidebar session={session} initialMonth={initialMonth} initialCollapsed={initialSidebarCollapsed} />

@@ -3,6 +3,7 @@
 import crypto from 'crypto';
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { getCachedVehicleModels } from '@/lib/cachedRefs';
 import { requireAuth } from '@/lib/authGuard';
 import { generateAgreementPdfBuffer } from '@/lib/pdfAgreement';
 import { logAuditEvent, logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
@@ -81,10 +82,7 @@ export async function getBillDeskData() {
         registration: true,
       },
     }),
-    prisma.vehicleModel.findMany({
-      orderBy: [{ make: 'asc' }, { model: 'asc' }],
-      select: { id: true, make: true, model: true },
-    }),
+    getCachedVehicleModels(),
     prisma.auditLog
       .findMany({
         where: {

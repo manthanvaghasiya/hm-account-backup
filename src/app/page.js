@@ -19,7 +19,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { PageHeader, Card, KpiCard, StatusBadge, EmptyState } from '@/components/ui';
-import DashboardSnapshotChart from './DashboardSnapshotChart';
+import DashboardSnapshotChartLazy from './DashboardSnapshotChartLazy';
 
 export default async function Home() {
   const session = await getSession();
@@ -279,7 +279,7 @@ export default async function Home() {
             </Link>
           }
         >
-          <DashboardSnapshotChart
+          <DashboardSnapshotChartLazy
             grossProfit={totalCarProfit}
             partnerPayouts={totalPartnerPayouts}
             carExpenses={totalCarExpenses}

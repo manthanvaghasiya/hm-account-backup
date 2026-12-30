@@ -65,6 +65,8 @@ model Vehicle {
   @@index([status, saleDate])
   @@index([status, purchaseDate])
   @@index([status, createdAt])
+  @@index([purchasePartyType, purchaseDate])
+  @@index([status, salePartyType, saleDate])
   @@index([payableAccountId])
   @@index([receivableAccountId])
 }
@@ -90,6 +92,7 @@ model Expense {
   @@index([date])
   @@index([status])
   @@index([status, date])
+  @@index([status, expenseType, date])
   @@index([vehicleId])
   @@index([vehicleId, date])
   @@index([expenseType, date])
@@ -112,6 +115,7 @@ model Partnership {
 
   @@index([vehicleId])
   @@index([partnerAccountId])
+  @@index([partnerAccountId, vehicleId])
 }
 
 model Transaction {
@@ -134,9 +138,11 @@ model Transaction {
   @@index([type])
   @@index([referenceId])
   @@index([referenceId, category])
+  @@index([category, referenceId])
   @@index([category])
   @@index([category, date])
   @@index([accountId, date])
+  @@index([accountId, type, date])
 }
 
 model User {
@@ -230,6 +236,7 @@ model VehicleToken {
   @@index([vehicleId, status])
   @@index([status])
   @@index([status, date])
+  @@index([partyType, date])
 }
 
 enum TokenStatus {
@@ -307,6 +314,7 @@ model VehicleAgreement {
   @@index([status])
   @@index([status, createdAt])
   @@index([status, updatedAt])
+  @@index([partyType, createdAt])
   @@index([createdAt])
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useDeferredValue } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
@@ -13,8 +13,10 @@ import {
   LayoutGrid,
   List,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { usePreferences, recordRecentVehicle, hapticTap } from '@/lib/usePreferences';
 import SoldHistoryClientList from './SoldHistoryClientList';
 import { generateVehicleAgreement } from '@/actions/agreements';
 import { Card, EmptyState } from '@/components/ui';
@@ -52,16 +54,42 @@ export default function InventoryClientList({
   esignMeter = null,
 }) {
   const router = useRouter();
+  const [prefs, updatePrefs] = usePreferences();
   const [selectedCar, setSelectedCar] = useState(initialSelectedCar);
   const [receivingTokenCar, setReceivingTokenCar] = useState(null);
   const [previewAgreement, setPreviewAgreement] = useState(null);
   const [previewVehicleLabel, setPreviewVehicleLabel] = useState('');
   const [openingAgreementCarId, setOpeningAgreementCarId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState(
-    VALID_FILTERS.has(initialFilter) ? initialFilter : 'ALL'
-  );
-  const [viewMode, setViewMode] = useState('TABLE'); // 'TABLE' | 'GRID' (desktop)
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState(() => {
+    if (VALID_FILTERS.has(initialFilter) && initialFilter !== 'ALL') return initialFilter;
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = window.sessionStorage.getItem('hm_inv_filter');
+        if (saved && VALID_FILTERS.has(saved)) return saved;
+      } catch {}
+    }
+    return VALID_FILTERS.has(initialFilter) ? initialFilter : 'ALL';
+  });
+  const viewMode = prefs.inventoryViewMode === 'GRID' ? 'GRID' : 'TABLE';
+  const setViewMode = (mode) => {
+    hapticTap(8);
+    updatePrefs({ inventoryViewMode: mode === 'GRID' ? 'GRID' : 'TABLE' });
+  };
+  const openCarDetails = (car) => {
+    hapticTap(6);
+    if (car) recordRecentVehicle(car);
+    setSelectedCar(car);
+  };
+  const handleManualRefresh = () => {
+    if (isRefreshing) return;
+    hapticTap(8);
+    setIsRefreshing(true);
+    router.refresh();
+    setTimeout(() => setIsRefreshing(false), 650);
+  };
   const [showEsignMeter, setShowEsignMeter] = useState(false);
 
   const handleOpenVehicleAgreement = async (e, car) => {
@@ -130,8 +158,8 @@ export default function InventoryClientList({
       filtered = filtered.filter((car) => car.purchasePartyType === 'DEALER');
     }
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    if (deferredSearchQuery.trim()) {
+      const q = deferredSearchQuery.toLowerCase();
       const qClean = q.replace(/[^a-z0-9]/g, '');
       filtered = filtered.filter((car) => {
         const regClean = String(car.registration || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -146,7 +174,7 @@ export default function InventoryClientList({
       });
     }
     return filtered;
-  }, [inStock, searchQuery, statusFilter]);
+  }, [inStock, deferredSearchQuery, statusFilter]);
 
   const filterOptions = [
     { id: 'ALL', label: 'All Stock', count: filterCounts.ALL, tone: 'accent' },
@@ -214,6 +242,17 @@ export default function InventoryClientList({
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Subtle mobile/tablet pull-to-refresh substitute */}
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              aria-label="Refresh stock list"
+              title="Refresh stock"
+              className="md:hidden w-9 h-9 rounded-xl bg-[var(--erp-surface)] border border-[var(--erp-border)] text-[var(--erp-text-secondary)] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+            >
+              <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-[var(--erp-accent)]' : ''} />
+            </button>
+
             {/* Compact Desktop View Toggle */}
             {statusFilter !== 'SOLD' && (
               <div
@@ -344,7 +383,11 @@ export default function InventoryClientList({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setStatusFilter(opt.id)}
+                    onClick={() => {
+                      hapticTap(6);
+                      setStatusFilter(opt.id);
+                      try { window.sessionStorage.setItem('hm_inv_filter', opt.id); } catch {}
+                    }}
                     className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-all cursor-pointer shrink-0 ${active
                         ? 'bg-[var(--erp-accent)] text-white dark:text-[#0b0f17] border-[var(--erp-accent)] shadow-2xs'
                         : 'bg-[var(--erp-surface)] text-[var(--erp-text-secondary)] border-[var(--erp-border)] hover:border-[var(--erp-border-strong)] hover:text-[var(--erp-text-primary)]'
@@ -377,6 +420,23 @@ export default function InventoryClientList({
               icon={CarFront}
               title="No matching vehicles"
               description="Try clearing your search query or switching to All Stock."
+              action={
+                (searchQuery.trim() !== '' || statusFilter !== 'ALL') ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticTap(8);
+                      setSearchQuery('');
+                      setStatusFilter('ALL');
+                      try { window.sessionStorage.removeItem('hm_inv_filter'); } catch {}
+                    }}
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--erp-accent)] text-white dark:text-[#0b0f17] text-xs font-semibold hover:bg-[var(--erp-accent-hover)] transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                    Reset Filters
+                  </button>
+                ) : null
+              }
             />
           </div>
         ) : (
@@ -411,7 +471,7 @@ export default function InventoryClientList({
                 return (
                   <div
                     key={car.id}
-                    onClick={() => setSelectedCar(car)}
+                    onClick={() => openCarDetails(car)}
                     className="relative overflow-hidden bg-[var(--erp-surface)] border border-[var(--erp-border)]/90 active:border-[var(--erp-accent-border)] rounded-[20px] p-3.5 pl-4 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06)] dark:shadow-[0_4px_16px_-4px_rgba(0,0,0,0.45)] flex flex-col gap-2.5 cursor-pointer transition-transform duration-150 active:scale-[0.985]"
                   >
                     {/* Left Status Rail (Flutter Material 3 feel) */}
@@ -532,7 +592,7 @@ export default function InventoryClientList({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedCar(car);
+                          openCarDetails(car);
                         }}
                         className="h-10 px-3.5 rounded-xl bg-[var(--erp-surface-subtle)] hover:bg-[var(--erp-accent-soft)] text-[var(--erp-text-primary)] hover:text-[var(--erp-accent)] text-xs font-bold inline-flex items-center gap-0.5 shrink-0 cursor-pointer transition-colors"
                       >
@@ -583,7 +643,7 @@ export default function InventoryClientList({
                       return (
                         <tr
                           key={car.id}
-                          onClick={() => setSelectedCar(car)}
+                          onClick={() => openCarDetails(car)}
                           className="group hover:bg-[var(--erp-accent-soft)]/35 transition-colors cursor-pointer"
                         >
                           {/* Col 1: Crisp 2-line Vehicle Identity */}

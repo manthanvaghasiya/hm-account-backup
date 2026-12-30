@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import {
   PlusCircle,
   X,
@@ -23,7 +24,6 @@ import toast from 'react-hot-toast';
 import PartyTypeToggle from '@/components/PartyTypeToggle';
 import DocumentUploader from '@/components/DocumentUploader';
 import DealProgressStepper from '@/components/DealProgressStepper';
-import RcPhotoScanner from '@/components/RcPhotoScanner';
 import { cleanupPendingUploads } from '@/lib/shareHelper';
 import { generateVehicleAgreement } from '@/actions/agreements';
 import {
@@ -33,7 +33,9 @@ import {
 } from '@/actions/inventory';
 import { getWeekdayInfo } from '@/lib/saleBillBookLayout';
 import { parseRcText } from '@/lib/rcParser';
-import AgreementPreviewModal from './AgreementPreviewModal';
+
+const RcPhotoScanner = dynamic(() => import('@/components/RcPhotoScanner'), { ssr: false });
+const AgreementPreviewModal = dynamic(() => import('./AgreementPreviewModal'), { ssr: false });
 
 function getLocalDateString() {
   const d = new Date();
@@ -77,8 +79,8 @@ const REQUIRED_DOCS = [
 
 const REG_REGEX = /^[A-Za-z]{2}[ -]?[0-9]{2}[ -]?[A-Za-z]{0,3}[ -]?[0-9]{4}(?:[ -]?[A-Za-z0-9()\-]+)?$/;
 
-export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAction }) {
-  const [isOpen, setIsOpen] = useState(false);
+export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAction, initialOpen = false }) {
+  const [isOpen, setIsOpen] = useState(Boolean(initialOpen));
   const mounted = useSyncExternalStore(
     () => () => { },
     () => true,

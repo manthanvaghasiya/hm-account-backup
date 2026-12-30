@@ -10,7 +10,7 @@ import { assertDayNotLocked } from '@/lib/dailyClosing';
 
 export async function getAccountsList() {
   try {
-    await requireAuth();
+    await requireAdmin();
     const accounts = await prisma.account.findMany({
       orderBy: { createdAt: 'asc' },
     });

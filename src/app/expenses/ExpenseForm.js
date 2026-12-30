@@ -15,6 +15,9 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
 import { checkDuplicateExpense } from '@/actions/tools';
+import { writePreferences, hapticTap } from '@/lib/usePreferences';
+
+const EXPENSE_DRAFT_KEY = 'hm_expense_draft_v1';
 
 function ExpenseSubmitButton({ txType, expenseSubType }) {
   const { pending } = useFormStatus();
@@ -96,6 +99,8 @@ export default function ExpenseForm({
   const [description, setDescription] = useState('');
   const [entryDate, setEntryDate] = useState(getLocalDateString);
   const [duplicateMatches, setDuplicateMatches] = useState([]);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const draftLoadedRef = useRef(false);
   const dupCheckSeqRef = useRef(0);
   const [usageStats, setUsageStats] = useState(() => {
     const merged = {
@@ -241,6 +246,50 @@ export default function ExpenseForm({
 
   // Income State (Mirrors Sell Vehicle)
   const [amount, setAmount] = useState('');
+
+  // Restore saved Expense draft once on client mount (non-blocking deferred timer)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(EXPENSE_DRAFT_KEY);
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (d && (d.amount || d.description)) {
+            if (d.txType === 'INCOME' || d.txType === 'EXPENSE') setTxType(d.txType);
+            if (d.expenseSubType === 'OFFICE_EXPENSE' || d.expenseSubType === 'CAR_EXPENSE') {
+              setExpenseSubType(d.expenseSubType);
+            }
+            if (typeof d.description === 'string') setDescription(d.description);
+            if (typeof d.amount === 'string') setAmount(d.amount);
+            if (typeof d.entryDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.entryDate)) {
+              setEntryDate(d.entryDate);
+            }
+            setDraftRestored(true);
+          }
+        }
+      } catch {}
+      draftLoadedRef.current = true;
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Auto-save draft on edit (debounced 400ms; excludes sensitive IDs/photos)
+  useEffect(() => {
+    if (!draftLoadedRef.current || txType === 'TRANSFER') return;
+    const t = setTimeout(() => {
+      try {
+        if (!amount && !description.trim()) {
+          localStorage.removeItem(EXPENSE_DRAFT_KEY);
+          return;
+        }
+        localStorage.setItem(
+          EXPENSE_DRAFT_KEY,
+          JSON.stringify({ txType, expenseSubType, description, amount, entryDate, savedAt: Date.now() })
+        );
+      } catch {}
+    }, 400);
+    return () => clearTimeout(t);
+  }, [txType, expenseSubType, description, amount, entryDate]);
   const handleAmountFormat = (val) => {
     if (!val) return '';
     let lowerVal = val.toString().toLowerCase();
@@ -335,8 +384,12 @@ export default function ExpenseForm({
       // Auto-select CASH account when mode changes to CASH
       if (field === 'mode' && value === 'CASH') {
         updated.accountId = cashAccount?.id || '';
+        writePreferences({ lastPaymentMode: 'CASH', lastPaymentAccountId: updated.accountId });
       } else if (field === 'mode' && value !== 'CASH') {
         updated.accountId = ''; // Reset so user picks bank account
+        writePreferences({ lastPaymentMode: value === 'BANK' ? 'BANK' : '', lastPaymentAccountId: '' });
+      } else if (field === 'accountId' && value) {
+        writePreferences({ lastPaymentAccountId: value });
       }
       return updated;
     }));
@@ -403,6 +456,9 @@ export default function ExpenseForm({
         } else {
           toast.success('Income added successfully!');
           trackWordUsage(finalExpenseType, description);
+          hapticTap(10);
+          try { localStorage.removeItem(EXPENSE_DRAFT_KEY); } catch {}
+          setDraftRestored(false);
           setAmount('');
           setDescription('');
           setMode('');
@@ -420,6 +476,9 @@ export default function ExpenseForm({
         } else {
           toast.success('Added successfully!');
           trackWordUsage(finalExpenseType, description);
+          hapticTap(10);
+          try { localStorage.removeItem(EXPENSE_DRAFT_KEY); } catch {}
+          setDraftRestored(false);
           setAmount('');
           setDescription('');
           setMode('');
@@ -546,6 +605,25 @@ export default function ExpenseForm({
       {txType !== 'TRANSFER' && (
         <form id="expense-form" action={handleExpenseSubmit} className="flex flex-col gap-4">
           <input type="hidden" name="expenseType" value={finalExpenseType} />
+          {draftRestored && (
+            <div className="rounded-xl px-3 py-2 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 flex items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200">
+              <span className="font-semibold">Draft restored — pick up where you left off</span>
+              <button
+                type="button"
+                onClick={() => {
+                  try { localStorage.removeItem(EXPENSE_DRAFT_KEY); } catch {}
+                  setDraftRestored(false);
+                  setAmount('');
+                  setDescription('');
+                  setEntryDate(getLocalDateString());
+                  setDuplicateMatches([]);
+                }}
+                className="font-bold underline hover:opacity-80 cursor-pointer shrink-0"
+              >
+                Clear
+              </button>
+            </div>
+          )}
 
           {finalExpenseType === 'CAR_EXPENSE' && (
             <div className="bg-indigo-50/50 p-4 rounded-lg border border-indigo-100 flex flex-col gap-2">

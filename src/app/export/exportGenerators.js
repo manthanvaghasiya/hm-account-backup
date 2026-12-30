@@ -1,6 +1,3 @@
-import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import {
   buildTxExportRows,
   buildVehicleExportRows,
@@ -8,6 +5,18 @@ import {
   buildAccountExportRows,
   downloadCsvFromRows
 } from './exportFormatters';
+
+async function loadXlsx() {
+  return import('xlsx');
+}
+
+async function loadPdfLibs() {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
+  return { jsPDF, autoTable };
+}
 
 function safePdfText(val, fallback = '-') {
   if (val === null || val === undefined) return fallback;
@@ -64,17 +73,18 @@ function addPdfFooters(doc) {
   }
 }
 
-export function exportFilteredVehiclesReport({ vehicles, metrics, filterLabel, startDate, endDate, format }) {
+export async function exportFilteredVehiclesReport({ vehicles, metrics, filterLabel, startDate, endDate, format }) {
   const rows = buildVehicleExportRows(vehicles);
   const safeSlug = filterLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
   const fileName = `HariramCars_${safeSlug}_${startDate}_to_${endDate}`;
 
   if (format === 'csv') {
-    downloadCsvFromRows(rows, fileName);
+    await downloadCsvFromRows(rows, fileName);
     return rows.length;
   }
 
   if (format === 'excel') {
+    const XLSX = await loadXlsx();
     const summary = [
       { 'Metric': 'Report View', 'Details': `Vehicles Report - ${filterLabel}` },
       { 'Metric': 'Date Range', 'Details': `${startDate} to ${endDate}` },
@@ -95,6 +105,7 @@ export function exportFilteredVehiclesReport({ vehicles, metrics, filterLabel, s
     return rows.length;
   }
 
+  const { jsPDF, autoTable } = await loadPdfLibs();
   const doc = new jsPDF('landscape');
   addPdfHeader(doc, `VEHICLES - ${filterLabel}`, `Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, [
     { text: `Vehicles: ${vehicles.length} (Sold: ${metrics.soldCount})` },
@@ -132,17 +143,18 @@ export function exportFilteredVehiclesReport({ vehicles, metrics, filterLabel, s
   return rows.length;
 }
 
-export function exportFilteredExpensesReport({ expenses, totalAmount, filterLabel, startDate, endDate, format }) {
+export async function exportFilteredExpensesReport({ expenses, totalAmount, filterLabel, startDate, endDate, format }) {
   const rows = buildExpenseExportRows(expenses);
   const safeSlug = filterLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
   const fileName = `HariramCars_${safeSlug}_${startDate}_to_${endDate}`;
 
   if (format === 'csv') {
-    downloadCsvFromRows(rows, fileName);
+    await downloadCsvFromRows(rows, fileName);
     return rows.length;
   }
 
   if (format === 'excel') {
+    const XLSX = await loadXlsx();
     const summary = [
       { 'Metric': 'Report View', 'Details': `Expense Vouchers - ${filterLabel}` },
       { 'Metric': 'Date Range', 'Details': `${startDate} to ${endDate}` },
@@ -156,6 +168,7 @@ export function exportFilteredExpensesReport({ expenses, totalAmount, filterLabe
     return rows.length;
   }
 
+  const { jsPDF, autoTable } = await loadPdfLibs();
   const doc = new jsPDF('landscape');
   addPdfHeader(doc, `EXPENSES - ${filterLabel}`, `Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, [
     { text: `Total Vouchers: ${expenses.length}` },
@@ -185,21 +198,23 @@ export function exportFilteredExpensesReport({ expenses, totalAmount, filterLabe
   return rows.length;
 }
 
-export function exportFilteredAccountsReport({ accounts, startDate, endDate, format }) {
+export async function exportFilteredAccountsReport({ accounts, startDate, endDate, format }) {
   const rows = buildAccountExportRows(accounts);
   const fileName = `HariramCars_Accounts_Summary_${startDate}_to_${endDate}`;
 
   if (format === 'csv') {
-    downloadCsvFromRows(rows, fileName);
+    await downloadCsvFromRows(rows, fileName);
     return rows.length;
   }
   if (format === 'excel') {
+    const XLSX = await loadXlsx();
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Master Accounts');
     XLSX.writeFile(wb, `${fileName}.xlsx`);
     return rows.length;
   }
 
+  const { jsPDF, autoTable } = await loadPdfLibs();
   const doc = new jsPDF('landscape');
   addPdfHeader(doc, 'MASTER ACCOUNTS SUMMARY', `Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, [
     { text: `Total Accounts: ${accounts.length}` }
@@ -229,15 +244,16 @@ export function exportFilteredAccountsReport({ accounts, startDate, endDate, for
   return rows.length;
 }
 
-export function exportFilteredTransactionsReport({ transactions, txMetrics, title, fileName, startDate, endDate, selectedAccountObj, format }) {
+export async function exportFilteredTransactionsReport({ transactions, txMetrics, title, fileName, startDate, endDate, selectedAccountObj, format }) {
   const rows = buildTxExportRows(transactions, selectedAccountObj);
 
   if (format === 'csv') {
-    downloadCsvFromRows(rows, fileName);
+    await downloadCsvFromRows(rows, fileName);
     return rows.length;
   }
 
   if (format === 'excel') {
+    const XLSX = await loadXlsx();
     const summary = [
       { 'Metric': 'Report Title', 'Details': title },
       { 'Metric': 'Firm Name', 'Details': 'HARIRAM CARS' },
@@ -256,6 +272,7 @@ export function exportFilteredTransactionsReport({ transactions, txMetrics, titl
     return rows.length;
   }
 
+  const { jsPDF, autoTable } = await loadPdfLibs();
   const doc = new jsPDF('landscape');
   addPdfHeader(doc, title, `Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString('en-GB')}`, [
     { text: `Total Records: ${transactions.length}` },

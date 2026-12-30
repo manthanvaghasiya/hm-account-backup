@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { shareDocumentWithFallback } from '@/lib/shareHelper';
+import { usePreferences, hapticTap } from '@/lib/usePreferences';
 import { uploadDocumentToCloud } from '@/lib/uploadClient';
 import {
   generateVehicleAgreement,
@@ -73,7 +74,12 @@ export default function AgreementPreviewModal({
   const [isSendingConfirm, setIsSendingConfirm] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [cacheBust, setCacheBust] = useState(0);
-  const [msgLang, setMsgLang] = useState('EN'); // 'EN' | 'GU'
+  const [prefs, updatePrefs] = usePreferences();
+  const msgLang = prefs.waLang === 'GU' ? 'GU' : 'EN';
+  const setMsgLang = (nextLang) => {
+    hapticTap(8);
+    updatePrefs({ waLang: nextLang === 'GU' ? 'GU' : 'EN' });
+  };
   const [qrState, setQrState] = useState({ url: '', dataUrl: '' });
   const [showQr, setShowQr] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);

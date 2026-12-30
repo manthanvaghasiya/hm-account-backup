@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useDeferredValue } from 'react';
+import dynamic from 'next/dynamic';
 import { Building2, Car, ArrowDownRight, ArrowUpRight, TrendingUp, Receipt, Wallet, BookOpen, Search, X, CheckCircle2, ChevronDown, Clock, MessageSquare, Share2 } from 'lucide-react';
 import TransactionActions from '../expenses/TransactionActions';
-import TransactionDetailModal from '@/components/TransactionDetailModal';
 import { updateExpense, deleteExpense } from '@/actions/expenses';
 import { openWhatsAppQuery } from '@/lib/shareHelper';
+
+const TransactionDetailModal = dynamic(() => import('@/components/TransactionDetailModal'), { ssr: false });
 
 const formatDate = (dateVal) => {
   if (!dateVal) return '';
@@ -94,6 +96,7 @@ const PaymentSource = ({ source, accounts, inline = false }) => {
 export default function LedgerTabs({ income, expenses, totalIncome, totalExpenses, accounts = [], vehicles = [], soldVehicles = [] }) {
   const [activeTab, setActiveTab] = useState('INCOME');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [filterType, setFilterType] = useState('ALL');
   const [showCarMarginBreakdown, setShowCarMarginBreakdown] = useState(false);
   const [selectedTx, setSelectedTx] = useState(null);
@@ -154,8 +157,8 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
     }
 
     // Apply Text Search
-    if (searchQuery.trim() !== '') {
-      const q = searchQuery.toLowerCase().trim();
+    if (deferredSearchQuery.trim() !== '') {
+      const q = deferredSearchQuery.toLowerCase().trim();
       filtered = filtered.filter(item => {
         const descMatch = item.description?.toLowerCase().includes(q);
         const recipientMatch = item.recipient?.toLowerCase().includes(q);
@@ -173,8 +176,8 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
     return filtered;
   };
 
-  const filteredIncome = useMemo(() => applyFilters(income), [income, filterType, searchQuery]);
-  const filteredExpenses = useMemo(() => applyFilters(expenses), [expenses, filterType, searchQuery]);
+  const filteredIncome = useMemo(() => applyFilters(income), [income, filterType, deferredSearchQuery]);
+  const filteredExpenses = useMemo(() => applyFilters(expenses), [expenses, filterType, deferredSearchQuery]);
 
   const netProfit = totalIncome - totalExpenses;
 

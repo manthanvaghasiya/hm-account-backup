@@ -55,7 +55,8 @@ export async function getExportData(startDateStr, endDateStr) {
       prisma.transaction.findMany({
         where: dateFilter ? { date: dateFilter } : undefined,
         include: { account: true },
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        take: 5000,
       }),
       prisma.vehicle.findMany({
         include: {
@@ -65,7 +66,8 @@ export async function getExportData(startDateStr, endDateStr) {
           payableAccount: true,
           receivableAccount: true
         },
-        orderBy: { createdAt: 'desc' }
+        orderBy: { createdAt: 'desc' },
+        take: 2000,
       }),
       prisma.account.findMany({ orderBy: { type: 'asc' } }),
       prisma.expense.findMany({
@@ -74,7 +76,8 @@ export async function getExportData(startDateStr, endDateStr) {
           ...(dateFilter ? { date: dateFilter } : {})
         },
         include: { vehicle: true, submittedBy: true },
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        take: 5000,
       }),
       prisma.vehicleAgreement.findMany({
         where: dateFilter ? { createdAt: dateFilter } : undefined,

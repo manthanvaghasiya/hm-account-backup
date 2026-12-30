@@ -47,7 +47,7 @@ export default function NetworkStatusBanner() {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed top-3 left-1/2 -translate-x-1/2 z-[100020] px-3.5 py-1.5 rounded-full shadow-md border backdrop-blur-xl flex items-center gap-2 text-xs font-semibold transition-all fade-in-up max-w-[calc(100vw-24px)] ${
+      className={`no-print fixed top-3 left-1/2 -translate-x-1/2 z-[100020] px-3.5 py-1.5 rounded-full shadow-md border backdrop-blur-xl flex items-center gap-2 text-xs font-semibold transition-all fade-in-up max-w-[calc(100vw-24px)] ${
         isOffline
           ? 'bg-[var(--erp-surface-elevated)]/95 border-[var(--erp-danger-border)] text-[var(--erp-danger)]'
           : 'bg-[var(--erp-surface-elevated)]/95 border-[var(--erp-success-border)] text-[var(--erp-success)]'

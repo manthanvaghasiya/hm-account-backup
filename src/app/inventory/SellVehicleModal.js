@@ -1,18 +1,20 @@
 'use client';
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import { PlusCircle, Trash2, HandCoins, X, Check, ArrowRight, ArrowLeft, FileText, Fingerprint, CheckCircle2, RefreshCw, ChevronDown, ChevronUp, ScrollText, CalendarClock } from 'lucide-react';
 import { sellVehicle } from '@/actions/inventory';
 import toast from 'react-hot-toast';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
-import TransactionReceiptModal from '@/components/TransactionReceiptModal';
 import PartyTypeToggle from '@/components/PartyTypeToggle';
 import DocumentUploader from '@/components/DocumentUploader';
 import DealProgressStepper from '@/components/DealProgressStepper';
 import { cleanupPendingUploads } from '@/lib/shareHelper';
 import { generateVehicleAgreement } from '@/actions/agreements';
 import { getWeekdayInfo } from '@/lib/saleBillBookLayout';
-import AgreementPreviewModal from './AgreementPreviewModal';
+
+const TransactionReceiptModal = dynamic(() => import('@/components/TransactionReceiptModal'), { ssr: false });
+const AgreementPreviewModal = dynamic(() => import('./AgreementPreviewModal'), { ssr: false });
 
 function getLocalDateString() {
   const d = new Date();
@@ -46,8 +48,8 @@ function computeDueDateInfo(baseDateStr, dueDaysStr) {
   };
 }
 
-export default function SellVehicleModal({ inStock, accounts }) {
-  const [isOpen, setIsOpen] = useState(false);
+export default function SellVehicleModal({ inStock, accounts, initialOpen = false }) {
+  const [isOpen, setIsOpen] = useState(Boolean(initialOpen));
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,

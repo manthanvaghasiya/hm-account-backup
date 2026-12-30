@@ -11,7 +11,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import PendingPayablesModal from './PendingPayablesModal';
-import ProfitCharts from './ProfitCharts';
+import ProfitChartsLazy from './ProfitChartsLazy';
 import VehiclesSoldTable from './VehiclesSoldTable';
 import FoundersUpadModal from './FoundersUpadModal';
 import EditPartnersModal from './EditPartnersModal';
@@ -300,7 +300,7 @@ export default async function ProfitDashboard() {
             </div>
           </div>
 
-          <ProfitCharts data={data} />
+          <ProfitChartsLazy data={data} />
         </Card>
       </div>
 

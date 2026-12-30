@@ -24,25 +24,28 @@ const ADMIN_ROUTES = [
 export async function proxy(request) {
   const { pathname } = request.nextUrl;
 
-  // Always allow public routes and assets
+  // Always allow public routes and non-API static assets
+  const isApiPath = pathname.startsWith('/api/');
   if (
     pathname === '/login' ||
     pathname === '/agree' ||
-    pathname.startsWith('/api/agree') ||
+    pathname === '/api/agree' ||
     pathname === '/~offline' ||
     pathname.startsWith('/store') ||
-    pathname.startsWith('/api/ping') ||
-    pathname.startsWith('/api/esign/webhook') ||
-    pathname === '/favicon.ico' ||
-    pathname === '/manifest.webmanifest' ||
-    pathname === '/sw.js' ||
-    pathname.startsWith('/workbox-') ||
-    pathname.startsWith('/icons') ||
-    pathname === '/icon.svg' ||
-    pathname === '/icon-192.png' ||
-    pathname === '/icon-512.png' ||
-    pathname === '/apple-icon.png' ||
-    /\.(?:svg|png|jpg|jpeg|gif|webp|ico|json|woff2?|ttf|css|js|map)$/i.test(pathname)
+    pathname === '/api/ping' ||
+    pathname === '/api/esign/webhook' ||
+    (!isApiPath && (
+      pathname === '/favicon.ico' ||
+      pathname === '/manifest.webmanifest' ||
+      pathname === '/sw.js' ||
+      pathname.startsWith('/workbox-') ||
+      pathname.startsWith('/icons') ||
+      pathname === '/icon.svg' ||
+      pathname === '/icon-192.png' ||
+      pathname === '/icon-512.png' ||
+      pathname === '/apple-icon.png' ||
+      /\.(?:svg|png|jpg|jpeg|gif|webp|ico|json|woff2?|ttf|css|js|map)$/i.test(pathname)
+    ))
   ) {
     // If user visits /login, check if they explicitly want to switch accounts or view login
     if (pathname === '/login') {
@@ -149,11 +152,10 @@ export async function proxy(request) {
 export const config = {
   matcher: [
     /*
-     * Match all request paths except:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - static assets (.svg, .png, .ico, .webmanifest, .js, .json, etc.)
+     * Always run on /api/* (even if a path ends in a static extension).
+     * Match all other request paths except _next/static, _next/image, and static assets.
      */
+    '/api/:path*',
     '/((?!_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|sw\\.js|workbox-.*|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|json|woff2?|ttf|css|js|map)$).*)',
   ],
 };

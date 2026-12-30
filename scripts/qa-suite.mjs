@@ -766,4 +766,44 @@ await test('Hybrid merge: RC OCR parser, doc PDF sequencer, Drive folder matcher
   assert.ok(schema.includes('model DailyClosing') && schema.includes('model AuditLog'), 'Schema must declare DailyClosing & AuditLog');
 });
 
+await test('ASVS L2 security regression: consent token, proxy exact matches, agree rate limit, Drive HTTPS & RBAC', async () => {
+  const { signTermsConsentToken, verifyTermsConsentToken } = await imp('src/lib/consentToken.js');
+  const { token } = signTermsConsentToken('agr-test-123', 24);
+  assert.equal(verifyTermsConsentToken(token).valid, true);
+  assert.equal(verifyTermsConsentToken(token).agreementId, 'agr-test-123');
+  assert.equal(verifyTermsConsentToken(`${token}x`).valid, false, 'Tampered consent signature must fail');
+  assert.equal(verifyTermsConsentToken('not.a.valid.token').valid, false, 'Malformed consent token must fail');
+  const expired = signTermsConsentToken('agr-exp-1', -1);
+  // Safe floor is 1h in signTermsConsentToken; craft an expired payload signed with dev secret instead
+  const { default: nodeCrypto } = await import('crypto');
+  const expPayload = Buffer.from(JSON.stringify({ aid: 'agr-exp-1', exp: Date.now() - 5000, v: 1 })).toString('base64url');
+  const devSecret = process.env.JWT_SECRET_KEY || 'super-secret-key-for-development-mode-only';
+  const expSig = nodeCrypto.createHmac('sha256', devSecret).update(`terms-consent:v1:${expPayload}`).digest('base64url');
+  assert.equal(verifyTermsConsentToken(`${expPayload}.${expSig}`).reason, 'EXPIRED', 'Expired token must return EXPIRED');
+  assert.ok(expired.token.includes('.'));
+
+  const proxySrc = fs.readFileSync(path.join(ROOT, 'src/proxy.js'), 'utf8');
+  assert.ok(proxySrc.includes("pathname === '/api/agree'"), 'proxy.js must exact-match /api/agree');
+  assert.ok(proxySrc.includes("pathname === '/api/ping'"), 'proxy.js must exact-match /api/ping');
+  assert.ok(proxySrc.includes("pathname === '/api/esign/webhook'"), 'proxy.js must exact-match /api/esign/webhook');
+  assert.ok(proxySrc.includes('!isApiPath'), 'proxy.js must block static-extension bypass under /api/');
+  assert.ok(proxySrc.includes("'/api/:path*'"), 'proxy.js matcher must always include /api/:path*');
+
+  const agreeSrc = fs.readFileSync(path.join(ROOT, 'src/app/api/agree/route.js'), 'utf8');
+  assert.ok(agreeSrc.includes('isAgreeRateLimited') && agreeSrc.includes('429'), '/api/agree must enforce 429 rate limiting');
+  assert.ok(agreeSrc.includes('FOR UPDATE'), '/api/agree POST must lock row for idempotent consent');
+  assert.ok(agreeSrc.includes('X-Content-Type-Options'), '/api/agree must send nosniff');
+
+  const accountsSrc = fs.readFileSync(path.join(ROOT, 'src/actions/accounts.js'), 'utf8');
+  const listFn = accountsSrc.slice(accountsSrc.indexOf('export async function getAccountsList'), accountsSrc.indexOf('export async function updatePartners'));
+  assert.ok(listFn.includes('requireAdmin()'), 'getAccountsList must enforce requireAdmin()');
+
+  const driveSrc = fs.readFileSync(path.join(ROOT, 'src/lib/googleDrive.js'), 'utf8');
+  assert.ok(driveSrc.includes('must use HTTPS'), 'googleDrive.js must reject non-HTTPS Apps Script URLs');
+  assert.ok(driveSrc.includes('assertSafeDriveId'), 'googleDrive.js must validate Drive resource IDs');
+
+  const nextCfg = fs.readFileSync(path.join(ROOT, 'next.config.mjs'), 'utf8');
+  assert.ok(nextCfg.includes('agree|esign|bill-desk|tools'), 'PWA NetworkOnly regex must cover sensitive routes');
+});
+
 console.log(`\nALL ${passed.length} QA PASS 1 CHECKS PASSED.`);

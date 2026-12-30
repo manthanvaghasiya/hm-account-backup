@@ -237,9 +237,21 @@ export async function getAllIncome(year, month) {
       }
     });
 
-    const allTokens = await prisma.vehicleToken.findMany({
-      select: { id: true, status: true }
-    });
+    const tokenRefIds = Array.from(
+      new Set(
+        transactionsRaw
+          .filter((t) => t.description?.startsWith('Token Received:') && t.referenceId)
+          .map((t) => t.referenceId)
+      )
+    );
+    const tokenStatusRows =
+      tokenRefIds.length > 0
+        ? await prisma.vehicleToken.findMany({
+            where: { id: { in: tokenRefIds } },
+            select: { id: true, status: true },
+          })
+        : [];
+    const tokenStatusMap = new Map(tokenStatusRows.map((tk) => [tk.id, tk.status]));
 
     const income = transactionsRaw.map(t => {
       let finalAmount = Number(t.amount);
@@ -261,7 +273,7 @@ export async function getAllIncome(year, month) {
         accountType: t.account ? t.account.type : null,
         rawCategory: t.category,
         isForfeitedToken: t.description?.startsWith('Token Received:') 
-                          ? (allTokens.find(token => token.id === t.referenceId)?.status === 'FORFEITED') 
+                          ? (tokenStatusMap.get(t.referenceId) === 'FORFEITED') 
                           : false,
         account: t.account ? {
           ...t.account,

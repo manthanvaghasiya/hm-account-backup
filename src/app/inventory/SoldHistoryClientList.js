@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useDeferredValue } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { History, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
@@ -19,6 +19,7 @@ export default function SoldHistoryClientList({ sold, accounts = [], embedded = 
   const router = useRouter();
   const [selectedCar, setSelectedCar] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [selectedMake, setSelectedMake] = useState('ALL');
   const [page, setPage] = useState(1);
   const [receiptData, setReceiptData] = useState(null);
@@ -102,7 +103,7 @@ export default function SoldHistoryClientList({ sold, accounts = [], embedded = 
     if (selectedMake !== 'ALL') {
       list = list.filter((c) => String(c.make || '').trim() === selectedMake);
     }
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     if (q) {
       const qClean = q.replace(/[^a-z0-9]/g, '');
       list = list.filter((c) => {
@@ -119,7 +120,7 @@ export default function SoldHistoryClientList({ sold, accounts = [], embedded = 
       });
     }
     return list;
-  }, [sold, selectedMake, searchQuery]);
+  }, [sold, selectedMake, deferredSearchQuery]);
 
   const rawTotal = sold?.length || 0;
   const totalItems = filteredSold.length;

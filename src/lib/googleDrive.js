@@ -70,6 +70,9 @@ function variantName(fileName) {
 // stale, oversized or non-HARIRAM-DATA requests.
 async function appsScriptCall(action, payload, timeoutMs = 30000) {
   const { url, secret } = appsScriptEnv();
+  if (!/^https:\/\//i.test(url)) {
+    throw new Error('Google Drive Apps Script URL must use HTTPS.');
+  }
   const ts = String(Date.now());
   const body = JSON.stringify({ action, ts, ...payload });
   const signature = crypto.createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex');
@@ -107,6 +110,12 @@ async function accessToken() {
   return data.access_token;
 }
 const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+function assertSafeDriveId(id) {
+  if (typeof id !== 'string' || (id !== 'root' && !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+    throw new Error('Google Drive returned an invalid resource identifier.');
+  }
+  return id;
+}
 async function api(token, path, opts = {}) {
   const r = await fetch(`https://www.googleapis.com/drive/v3/${path}`, {
     ...opts,
@@ -117,7 +126,8 @@ async function api(token, path, opts = {}) {
   return r.json();
 }
 async function findChild(token, parentId, name, folderOnly = false) {
-  const q = `name='${esc(name)}' and '${parentId}' in parents and trashed=false${folderOnly ? " and mimeType='application/vnd.google-apps.folder'" : ''}`;
+  const safeParent = assertSafeDriveId(parentId);
+  const q = `name='${esc(name)}' and '${safeParent}' in parents and trashed=false${folderOnly ? " and mimeType='application/vnd.google-apps.folder'" : ''}`;
   // Oldest first: if duplicate names ever exist, every caller resolves the
   // same node instead of whichever Drive happens to return first.
   const d = await api(token, `files?q=${encodeURIComponent(q)}&fields=files(id,name,size,mimeType)&orderBy=createdTime&pageSize=10`);
@@ -144,9 +154,10 @@ async function removeCreatedEmptyFolders(token, createdIds) {
   // Deepest first; only folders this call created, and only while empty.
   for (const id of [...createdIds].reverse()) {
     try {
-      const d = await api(token, `files?q=${encodeURIComponent(`'${id}' in parents and trashed=false`)}&fields=files(id)&pageSize=1`);
+      const safeId = assertSafeDriveId(id);
+      const d = await api(token, `files?q=${encodeURIComponent(`'${safeId}' in parents and trashed=false`)}&fields=files(id)&pageSize=1`);
       if (!(d.files || []).length) {
-        await api(token, `files/${id}`, { method: 'PATCH', body: JSON.stringify({ trashed: true }) });
+        await api(token, `files/${safeId}`, { method: 'PATCH', body: JSON.stringify({ trashed: true }) });
       }
     } catch { /* best-effort cleanup; never mask the upload result */ }
   }
@@ -161,8 +172,9 @@ async function findFolder(token, parts) {
   return parent;
 }
 async function downloadById(token, fileId, expectedSize) {
+  const safeFileId = assertSafeDriveId(fileId);
   if (Number(expectedSize) > 25 * 1024 * 1024) throw new Error('Google Drive file is too large to download.');
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${safeFileId}?alt=media`, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(30000),
   });

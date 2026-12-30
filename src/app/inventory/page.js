@@ -2,13 +2,13 @@ import { getInventory, addVehicle } from '@/actions/inventory';
 import { getAccounts } from '@/actions/rojmel';
 import prisma from '@/lib/prisma';
 import { CarFront, History, CheckCircle2 } from 'lucide-react';
-import AddVehicleModal from './AddVehicleModal';
-import SellVehicleModal from './SellVehicleModal';
+import { LazyAddVehicleButton, LazySellVehicleButton } from './LazyInventoryActions';
 import TopTokenButton from './TopTokenButton';
 import InventoryClientList from './InventoryClientList';
 
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
+import { getCachedVehicleModels } from '@/lib/cachedRefs';
 import { redirect } from 'next/navigation';
 import { getEffectiveGlobalMonth, getIstMonthBounds } from '@/lib/monthHelper';
 import { PageHeader, KpiCard } from '@/components/ui';
@@ -38,9 +38,7 @@ export default async function InventoryPage({ searchParams }) {
   const [{ inStock, sold, allCurrentStock }, { accounts }, vehicleModels, monthAgreements, dealerBuyCnt, dealerSellCnt, dealerTokCnt] = await Promise.all([
     getInventory(year, month),
     getAccounts(),
-    prisma.vehicleModel.findMany({
-      orderBy: [{ make: 'asc' }, { model: 'asc' }]
-    }),
+    getCachedVehicleModels(),
     prisma.vehicleAgreement.findMany({
       where: { createdAt: { gte: meterStart, lte: meterEnd } },
       select: { partyType: true, status: true, esignProvider: true },
@@ -213,9 +211,9 @@ export default async function InventoryPage({ searchParams }) {
         icon={CarFront}
         actions={
           <div className="grid grid-cols-3 gap-2 w-full sm:flex sm:items-center sm:gap-2.5 sm:w-auto shrink-0">
-            <SellVehicleModal inStock={sellStock} accounts={accounts || []} />
+            <LazySellVehicleButton inStock={sellStock} accounts={accounts || []} />
             <TopTokenButton inStock={inStock} accounts={accounts || []} />
-            <AddVehicleModal accounts={accounts || []} vehicleModels={vehicleModels || []} addVehicleAction={addVehicle} />
+            <LazyAddVehicleButton accounts={accounts || []} vehicleModels={vehicleModels || []} addVehicleAction={addVehicle} />
           </div>
         }
       />

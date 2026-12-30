@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Search } from 'lucide-react';
+import { usePreferences, hapticTap } from '@/lib/usePreferences';
 import GlobalMonthSelector from './GlobalMonthSelector';
 import GlobalQuickSearch from './GlobalQuickSearch';
 import ThemeToggle from './ThemeToggle';
@@ -61,6 +62,13 @@ function parseInitialMonth(initialMonth) {
 export default function TopBar({ session, initialMonth }) {
   const pathname = usePathname();
   const [globalMonth, setGlobalMonth] = useState(() => parseInitialMonth(initialMonth));
+  const [prefs, updatePrefs] = usePreferences();
+  const isLargeText = prefs.textScale === 'large';
+
+  const toggleTextScale = useCallback(() => {
+    hapticTap(8);
+    updatePrefs({ textScale: isLargeText ? 'normal' : 'large' });
+  }, [isLargeText, updatePrefs]);
 
   useEffect(() => {
     const onMonthSync = (e) => {
@@ -179,6 +187,21 @@ export default function TopBar({ session, initialMonth }) {
             onChangeMonth={handleMonthChange}
           />
         </div>
+
+        <button
+          type="button"
+          onClick={toggleTextScale}
+          aria-pressed={isLargeText}
+          aria-label={isLargeText ? 'Switch to normal text size' : 'Switch to larger text size'}
+          title={isLargeText ? 'Text size: Large (tap for Normal)' : 'Text size: Normal (tap for Large)'}
+          className={`w-11 h-11 md:w-8 md:h-8 rounded-xl md:rounded-lg flex items-center justify-center border text-[11px] font-black tracking-tight transition-all active:scale-95 cursor-pointer shrink-0 ${
+            isLargeText
+              ? 'bg-[var(--erp-accent-soft)] border-[var(--erp-accent-border)] text-[var(--erp-accent)]'
+              : 'bg-[var(--erp-surface-subtle)] border-[var(--erp-border)] text-[var(--erp-text-secondary)] hover:text-[var(--erp-text-primary)]'
+          }`}
+        >
+          {isLargeText ? 'A+' : 'A'}
+        </button>
 
         <ThemeToggle compact={true} className="!w-11 !h-11 md:!w-8 md:!h-8 !rounded-xl md:!rounded-lg" />
       </div>

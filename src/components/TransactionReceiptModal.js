@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { updateAccountPhone } from '@/actions/accounts';
+import { usePreferences, hapticTap } from '@/lib/usePreferences';
 import { sendTransactionReceiptNotification } from '@/actions/agreements';
 
 export default function TransactionReceiptModal({
@@ -33,7 +34,12 @@ export default function TransactionReceiptModal({
   const [isSavingPhone, setIsSavingPhone] = useState(false);
   const [phoneSaved, setPhoneSaved] = useState(false);
   const [isDispatching, setIsDispatching] = useState(false);
-  const [msgLang, setMsgLang] = useState('EN'); // 'EN' | 'GU'
+  const [prefs, updatePrefs] = usePreferences();
+  const msgLang = prefs.waLang === 'GU' ? 'GU' : 'EN';
+  const setMsgLang = (nextLang) => {
+    hapticTap(8);
+    updatePrefs({ waLang: nextLang === 'GU' ? 'GU' : 'EN' });
+  };
 
   useEffect(() => {
     setMounted(true);

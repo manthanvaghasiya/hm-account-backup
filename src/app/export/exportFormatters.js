@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import { sanitizeSpreadsheetCell } from './exportMetrics.js';
 
 export function formatExportDate(dateVal) {
@@ -113,7 +112,8 @@ export function buildAccountExportRows(accounts) {
   }));
 }
 
-export function downloadCsvFromRows(rows, fileName) {
+export async function downloadCsvFromRows(rows, fileName) {
+  const XLSX = await import('xlsx');
   const sheet = XLSX.utils.json_to_sheet(rows);
   const csvString = `\uFEFF${XLSX.utils.sheet_to_csv(sheet)}`;
   const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });

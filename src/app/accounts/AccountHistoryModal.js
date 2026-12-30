@@ -2,17 +2,16 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import { X, ArrowUpRight, ArrowDownRight, Clock, FileText, Trash2, MessageSquare, Car, HandCoins, CheckCircle2, FileSpreadsheet, FileDown, Download } from 'lucide-react';
 import { getAccountTransactions } from '@/actions/accounts';
 import { deleteExpense } from '@/actions/expenses';
 import toast from 'react-hot-toast';
-import TransactionReceiptModal from '@/components/TransactionReceiptModal';
-import SettleCustomerPendingModal from '@/components/SettleCustomerPendingModal';
 import EditAccountPhoneModal from './EditAccountPhoneModal';
 import { openWhatsAppQuery } from '@/lib/shareHelper';
-import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+
+const TransactionReceiptModal = dynamic(() => import('@/components/TransactionReceiptModal'), { ssr: false });
+const SettleCustomerPendingModal = dynamic(() => import('@/components/SettleCustomerPendingModal'), { ssr: false });
 
 export default function AccountHistoryModal({ account, filterVehicle, children, ledgerAccounts = [], selectedYear, selectedMonth }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -153,7 +152,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
     };
   }, [displayTxs]);
 
-  const handleExportStatement = (exportFormat = 'excel') => {
+  const handleExportStatement = async (exportFormat = 'excel') => {
     if (!displayTxs || displayTxs.length === 0) {
       toast.error('No transactions available to export.');
       return;
@@ -187,6 +186,7 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
       }));
 
       if (exportFormat === 'excel') {
+        const XLSX = await import('xlsx');
         const summary = [
           { 'Statement Summary': 'Firm Name', 'Details': 'HARIRAM CARS' },
           { 'Statement Summary': 'Account Name', 'Details': accName },
@@ -210,6 +210,10 @@ export default function AccountHistoryModal({ account, filterVehicle, children, 
         toast.success(`Excel statement downloaded: ${accName}`);
 
       } else if (exportFormat === 'pdf') {
+        const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+          import('jspdf'),
+          import('jspdf-autotable'),
+        ]);
         const doc = new jsPDF('portrait');
 
         // Brand Header

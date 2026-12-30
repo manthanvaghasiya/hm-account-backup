@@ -1,7 +1,7 @@
 'use server';
 
 import prisma from '@/lib/prisma';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import { requireAuth, requireAdmin } from '@/lib/authGuard';
 
 export async function getVehicleModels() {
@@ -46,8 +46,10 @@ export async function addBrandModels(formData) {
       }
     });
 
+    updateTag('vehicle-models');
     revalidatePath('/users');
     revalidatePath('/inventory');
+    revalidatePath('/bill-desk');
     return { success: true };
   } catch (error) {
     console.error('Failed to add brand models:', error);
@@ -97,8 +99,10 @@ export async function updateBrandModels(formData) {
       }
     });
 
+    updateTag('vehicle-models');
     revalidatePath('/users');
     revalidatePath('/inventory');
+    revalidatePath('/bill-desk');
     return { success: true };
   } catch (error) {
     console.error('Failed to update brand models:', error);
@@ -116,8 +120,10 @@ export async function deleteBrand(formData) {
       where: { make }
     });
 
+    updateTag('vehicle-models');
     revalidatePath('/users');
     revalidatePath('/inventory');
+    revalidatePath('/bill-desk');
     return { success: true };
   } catch (error) {
     console.error('Failed to delete brand:', error);

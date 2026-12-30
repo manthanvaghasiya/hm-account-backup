@@ -24,6 +24,37 @@ function getAgreementPublicSummary(agreement) {
   };
 }
 
+const RATE_WINDOW_MS = 60_000;
+const agreeRateBuckets = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of agreeRateBuckets.entries()) {
+    if (now - v.start > RATE_WINDOW_MS) agreeRateBuckets.delete(k);
+  }
+}, 5 * 60_000).unref?.();
+
+function isAgreeRateLimited(bucketKey, maxReq) {
+  const now = Date.now();
+  const entry = agreeRateBuckets.get(bucketKey);
+  if (!entry || now - entry.start > RATE_WINDOW_MS) {
+    agreeRateBuckets.set(bucketKey, { start: now, count: 1 });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > maxReq;
+}
+
+function agreeJson(data, status = 200, extraHeaders = {}) {
+  return NextResponse.json(data, {
+    status,
+    headers: {
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...extraHeaders,
+    },
+  });
+}
+
 function getClientIpHash(request) {
   const forwarded = request.headers.get('x-forwarded-for') || '';
   const ip = forwarded.split(',')[0].trim() || request.headers.get('x-real-ip') || 'unknown';
@@ -36,6 +67,15 @@ function getClientIpHash(request) {
  * No mobile numbers, no addresses, no Aadhaar/PAN, no financial account data exposed.
  */
 export async function GET(request) {
+  const ipHash = getClientIpHash(request);
+  if (isAgreeRateLimited(`get:${ipHash}`, 20)) {
+    return agreeJson(
+      { ok: false, error: 'Too many requests. Please wait a minute and try again.' },
+      429,
+      { 'Retry-After': '60' }
+    );
+  }
+
   const token = new URL(request.url).searchParams.get('token') || '';
   const check = verifyTermsConsentToken(token);
   if (!check.valid) {
@@ -44,7 +84,7 @@ export async function GET(request) {
       check.reason === 'EXPIRED'
         ? 'This consent link has expired. Please request a fresh link from Hariram Motors.'
         : 'Invalid consent link. Please open the link sent by Hariram Motors.';
-    return NextResponse.json({ ok: false, error, reason: check.reason }, { status });
+    return agreeJson({ ok: false, error, reason: check.reason }, status);
   }
 
   try {
@@ -68,29 +108,35 @@ export async function GET(request) {
       },
     });
     if (!agreement) {
-      return NextResponse.json({ ok: false, error: 'Agreement not found.' }, { status: 404 });
+      return agreeJson({ ok: false, error: 'Agreement not found.' }, 404);
     }
-    return NextResponse.json(
-      { ok: true, summary: getAgreementPublicSummary(agreement) },
-      { headers: { 'Cache-Control': 'private, no-store' } }
-    );
+    return agreeJson({ ok: true, summary: getAgreementPublicSummary(agreement) }, 200);
   } catch (err) {
     console.error('agree GET error:', err?.message);
-    return NextResponse.json({ ok: false, error: 'Unable to load agreement terms right now.' }, { status: 500 });
+    return agreeJson({ ok: false, error: 'Unable to load agreement terms right now.' }, 500);
   }
 }
 
 /**
  * POST /api/agree
  * Records verified customer consent into PostgreSQL (VehicleAgreement.auditTrail.termsConsent + AuditLog).
- * Idempotent: clicking twice keeps the original agreedAt timestamp.
+ * Idempotent & concurrency-safe: locks the agreement row so double-taps keep the original agreedAt timestamp.
  */
 export async function POST(request) {
+  const ipHash = getClientIpHash(request);
+  if (isAgreeRateLimited(`post:${ipHash}`, 10)) {
+    return agreeJson(
+      { ok: false, error: 'Too many attempts. Please wait a minute and try again.' },
+      429,
+      { 'Retry-After': '60' }
+    );
+  }
+
   let body;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ ok: false, error: 'Invalid request body.' }, { status: 400 });
+    return agreeJson({ ok: false, error: 'Invalid request body.' }, 400);
   }
 
   const token = String(body?.token || '');
@@ -101,62 +147,78 @@ export async function POST(request) {
       check.reason === 'EXPIRED'
         ? 'This consent link has expired. Please request a fresh link from Hariram Motors.'
         : 'Invalid consent link.';
-    return NextResponse.json({ ok: false, error, reason: check.reason }, { status });
+    return agreeJson({ ok: false, error, reason: check.reason }, status);
   }
 
   try {
-    const agreement = await prisma.vehicleAgreement.findUnique({
-      where: { id: check.agreementId },
-      select: {
-        id: true,
-        agreementType: true,
-        status: true,
-        signerName: true,
-        dealAmount: true,
-        auditTrail: true,
-        vehicle: {
-          select: { make: true, model: true, year: true, registration: true },
+    const userAgent = String(request.headers.get('user-agent') || '').slice(0, 180);
+    const txResult = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "VehicleAgreement" WHERE "id" = ${check.agreementId} FOR UPDATE`;
+      const agreement = await tx.vehicleAgreement.findUnique({
+        where: { id: check.agreementId },
+        select: {
+          id: true,
+          agreementType: true,
+          status: true,
+          signerName: true,
+          dealAmount: true,
+          auditTrail: true,
+          vehicle: {
+            select: { make: true, model: true, year: true, registration: true },
+          },
         },
-      },
+      });
+      if (!agreement) return { notFound: true };
+
+      const prevTrail =
+        agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
+          ? agreement.auditTrail
+          : {};
+
+      if (prevTrail.termsConsent?.agreed) {
+        return {
+          alreadyAgreed: true,
+          agreedAt: prevTrail.termsConsent.agreedAt,
+        };
+      }
+
+      const agreedAt = new Date().toISOString();
+      const termsConsent = {
+        agreed: true,
+        agreedAt,
+        ipHash,
+        userAgent,
+        method: 'HMAC_SIGNED_CONSENT_LINK',
+        version: 1,
+      };
+
+      await tx.vehicleAgreement.update({
+        where: { id: agreement.id },
+        data: {
+          auditTrail: {
+            ...prevTrail,
+            termsConsent,
+          },
+        },
+      });
+
+      return { alreadyAgreed: false, agreedAt, agreement };
     });
-    if (!agreement) {
-      return NextResponse.json({ ok: false, error: 'Agreement not found.' }, { status: 404 });
+
+    if (txResult.notFound) {
+      return agreeJson({ ok: false, error: 'Agreement not found.' }, 404);
     }
 
-    const prevTrail =
-      agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
-        ? agreement.auditTrail
-        : {};
-
-    if (prevTrail.termsConsent?.agreed) {
-      return NextResponse.json({
+    if (txResult.alreadyAgreed) {
+      return agreeJson({
         ok: true,
         agreed: true,
         alreadyAgreed: true,
-        agreedAt: prevTrail.termsConsent.agreedAt,
+        agreedAt: txResult.agreedAt,
       });
     }
 
-    const agreedAt = new Date().toISOString();
-    const userAgent = String(request.headers.get('user-agent') || '').slice(0, 180);
-    const termsConsent = {
-      agreed: true,
-      agreedAt,
-      ipHash: getClientIpHash(request),
-      userAgent,
-      method: 'HMAC_SIGNED_CONSENT_LINK',
-      version: 1,
-    };
-
-    await prisma.vehicleAgreement.update({
-      where: { id: agreement.id },
-      data: {
-        auditTrail: {
-          ...prevTrail,
-          termsConsent,
-        },
-      },
-    });
+    const { agreement, agreedAt } = txResult;
 
     await prisma.auditLog
       .create({
@@ -181,9 +243,9 @@ export async function POST(request) {
       },
     });
 
-    return NextResponse.json({ ok: true, agreed: true, agreedAt });
+    return agreeJson({ ok: true, agreed: true, agreedAt });
   } catch (err) {
     console.error('agree POST error:', err?.message);
-    return NextResponse.json({ ok: false, error: 'Could not record agreement. Please try again.' }, { status: 500 });
+    return agreeJson({ ok: false, error: 'Could not record agreement. Please try again.' }, 500);
   }
 }

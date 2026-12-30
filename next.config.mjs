@@ -41,6 +41,28 @@ const nextConfig = {
 
     return [
       {
+        source: '/sw.js',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'no-store, no-cache, must-revalidate, max-age=0',
+          },
+          {
+            key: 'Service-Worker-Allowed',
+            value: '/',
+          },
+        ],
+      },
+      {
+        source: '/:path(icon.*|apple-icon.*|hariram-mark.*|without_background_logo.*)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=2592000, stale-while-revalidate=86400',
+          },
+        ],
+      },
+      {
         source: '/:path*',
         headers: [
           {
@@ -83,7 +105,7 @@ const withPWA = withPWAInit({
     disableDevLogs: true,
     runtimeCaching: [
       {
-        urlPattern: /^https?:\/\/[^/]+\/(?:api|agreements|esign)(?:\/.*)?$/i,
+        urlPattern: /^https?:\/\/[^/]+\/(?:api|agreements|agree|esign|bill-desk|tools)(?:\/.*)?$/i,
         handler: 'NetworkOnly',
         options: {
           cacheName: 'hariram-private-network-only',

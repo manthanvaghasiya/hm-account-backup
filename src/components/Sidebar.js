@@ -313,6 +313,7 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
                   <Link
                     key={item.path}
                     href={item.path}
+                    prefetch={true}
                     onMouseEnter={(e) => handleTooltipEnter(e, fullLabel, active ? 'Active' : group.label)}
                     onMouseLeave={handleTooltipLeave}
                     onFocus={(e) => handleTooltipEnter(e, fullLabel, active ? 'Active' : group.label)}

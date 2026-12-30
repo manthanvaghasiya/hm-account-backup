@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   FileText,
   Printer,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { createStaffBillPdf } from '@/actions/billDesk';
+import { usePreferences, hapticTap } from '@/lib/usePreferences';
 import { parseRcText } from '@/lib/rcParser';
 import { PageHeader, Card } from '@/components/ui';
 
@@ -31,6 +32,8 @@ function nowTime() {
 }
 
 export default function BillDeskClient({ inStockCars = [], vehicleModels = [], initialRecentBills = [], currentUser }) {
+  const [prefs, updatePrefs] = usePreferences();
+  const waLang = prefs.waLang === 'GU' ? 'GU' : 'EN';
   const [agreementType, setAgreementType] = useState('SALE');
   const [partyType, setPartyType] = useState('CUSTOMER');
   const [selectedCarId, setSelectedCarId] = useState('');
@@ -64,6 +67,16 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedPdf, setGeneratedPdf] = useState(null); // { billRef, fileName, blobUrl, pendingAmount }
   const [recentBills, setRecentBills] = useState(initialRecentBills);
+
+  // Revoke active PDF blob URL on unmount or replacement (prevents low-RAM Android tab crashes)
+  useEffect(() => {
+    const activeUrl = generatedPdf?.blobUrl;
+    return () => {
+      if (activeUrl) {
+        try { URL.revokeObjectURL(activeUrl); } catch {}
+      }
+    };
+  }, [generatedPdf?.blobUrl]);
 
   const makes = useMemo(() => Array.from(new Set(vehicleModels.map((m) => m.make))), [vehicleModels]);
   const modelsForMake = useMemo(
@@ -172,6 +185,7 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
         },
         ...prev.slice(0, 11),
       ]);
+      hapticTap(12);
       toast.success(`${agreementType === 'PURCHASE' ? 'Buy' : 'Sell'} Bill PDF ready (${res.billRef})!`);
     } finally {
       setIsGenerating(false);
@@ -200,8 +214,12 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
 
   const handleShareWa = () => {
     if (!generatedPdf) return;
+    hapticTap(8);
     const mob = String(partyMobile || '').replace(/\D/g, '').slice(-10);
-    const msg = `Namaste ${partyName}, Hariram Motors ${agreementType === 'PURCHASE' ? 'Purchase' : 'Sale'} Bill (${generatedPdf.billRef}) for ${make} ${model} (${registration.toUpperCase()}) — Deal Amount: Rs.${totalNum.toLocaleString('en-IN')}${generatedPdf.pendingAmount > 0 ? `, Balance: Rs.${generatedPdf.pendingAmount.toLocaleString('en-IN')}` : ''}.`;
+    const isPurchase = agreementType === 'PURCHASE';
+    const msg = waLang === 'GU'
+      ? `નમસ્તે ${partyName}, હરિરામ મોટર્સ ${isPurchase ? 'ખરીદી' : 'વેચાણ'} બિલ (${generatedPdf.billRef}) — ${make} ${model} (${registration.toUpperCase()}) • સોદાની રકમ: ₹${totalNum.toLocaleString('en-IN')}${generatedPdf.pendingAmount > 0 ? ` • બાકી રકમ: ₹${generatedPdf.pendingAmount.toLocaleString('en-IN')}` : ''}. આભાર!`
+      : `Namaste ${partyName}, Hariram Motors ${isPurchase ? 'Purchase' : 'Sale'} Bill (${generatedPdf.billRef}) for ${make} ${model} (${registration.toUpperCase()}) — Deal Amount: ₹${totalNum.toLocaleString('en-IN')}${generatedPdf.pendingAmount > 0 ? `, Balance: ₹${generatedPdf.pendingAmount.toLocaleString('en-IN')}` : ''}.`;
     const url = mob.length === 10
       ? `https://wa.me/91${mob}?text=${encodeURIComponent(msg)}`
       : `https://wa.me/?text=${encodeURIComponent(msg)}`;
@@ -534,8 +552,27 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
                 <a href={generatedPdf.blobUrl} download={generatedPdf.fileName} className="w-full h-10 rounded-xl border border-[var(--erp-border)] text-xs font-bold flex items-center justify-center gap-2">
                   <Download size={14} /> Download PDF
                 </a>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--erp-text-muted)]">WhatsApp Language</span>
+                  <div className="inline-flex rounded-lg bg-[var(--erp-surface-subtle)] p-0.5 border border-[var(--erp-border)]">
+                    <button
+                      type="button"
+                      onClick={() => { hapticTap(6); updatePrefs({ waLang: 'EN' }); }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${waLang === 'EN' ? 'bg-[var(--erp-surface)] text-[var(--erp-text-primary)] shadow-2xs' : 'text-[var(--erp-text-muted)]'}`}
+                    >
+                      EN
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { hapticTap(6); updatePrefs({ waLang: 'GU' }); }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${waLang === 'GU' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-[var(--erp-text-muted)]'}`}
+                    >
+                      ગુજરાતી
+                    </button>
+                  </div>
+                </div>
                 <button type="button" onClick={handleShareWa} className="w-full h-10 rounded-xl bg-[#25D366] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
-                  <MessageSquare size={14} /> Share Summary on WhatsApp
+                  <MessageSquare size={14} /> Share Summary on WhatsApp ({waLang === 'GU' ? 'ગુજરાતી' : 'EN'})
                 </button>
                 <p className="m-0 text-[10px] text-[var(--erp-text-muted)] leading-relaxed">
                   Note: Ledger & stock entries are finalized by Admin later. This bill is permanently recorded in the Audit Log under <strong>{currentUser?.username}</strong>.

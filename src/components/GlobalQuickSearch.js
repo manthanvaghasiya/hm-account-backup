@@ -21,8 +21,10 @@ import {
   Download,
   Activity,
   CornerDownLeft,
+  Clock,
 } from 'lucide-react';
 import { quickSearchVehicles } from '@/actions/search';
+import { usePreferences, recordRecentVehicle, hapticTap } from '@/lib/usePreferences';
 
 const QUICK_LINKS = [
   { label: 'Profit Dashboard', hint: 'Overview', href: '/profit', Icon: LayoutDashboard },
@@ -45,6 +47,8 @@ export default function GlobalQuickSearch({
   const router = useRouter();
   const inputRef = useRef(null);
   const mounted = useSyncExternalStore(emptySubscribe, getClientSnapshot, getServerSnapshot);
+  const [prefs] = usePreferences();
+  const recentVehicles = useMemo(() => prefs.recentVehicles || [], [prefs.recentVehicles]);
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -147,21 +151,26 @@ export default function GlobalQuickSearch({
 
   const flatItems = useMemo(() => {
     if (isEmptyQuery) {
-      return QUICK_LINKS.map((item) => ({ kind: 'link', ...item }));
+      return [
+        ...recentVehicles.map((v) => ({ kind: 'vehicle', ...v })),
+        ...QUICK_LINKS.map((item) => ({ kind: 'link', ...item })),
+      ];
     }
     return [
       ...inStockResults.map((v) => ({ kind: 'vehicle', ...v })),
       ...soldResults.map((v) => ({ kind: 'vehicle', ...v })),
     ];
-  }, [isEmptyQuery, inStockResults, soldResults]);
+  }, [isEmptyQuery, recentVehicles, inStockResults, soldResults]);
 
   const handleActivate = useCallback(
     (item) => {
       if (!item) return;
+      hapticTap(8);
       closePalette();
       if (item.kind === 'link') {
         router.push(item.href);
       } else {
+        recordRecentVehicle(item);
         router.push(`/inventory?vehicleId=${encodeURIComponent(item.id)}`);
       }
     },
@@ -273,19 +282,53 @@ export default function GlobalQuickSearch({
               {/* Body */}
               <div className="max-h-[60vh] overflow-y-auto p-2.5 space-y-3">
                 {isEmptyQuery ? (
-                  <div>
+                  <div className="space-y-3">
+                    {recentVehicles.length > 0 && (
+                      <div>
+                        <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--erp-text-muted)] flex items-center gap-1.5">
+                          <Clock size={11} />
+                          Recent Cars
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          {recentVehicles.map((v, idx) => (
+                            <button
+                              key={`recent-${v.id}`}
+                              type="button"
+                              onClick={() => handleActivate({ kind: 'vehicle', ...v })}
+                              className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+                                activeIndex === idx
+                                  ? 'bg-[var(--erp-accent-soft)] text-[var(--erp-accent)]'
+                                  : 'hover:bg-[var(--erp-surface-subtle)] text-[var(--erp-text-primary)]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <CarFront size={15} className="text-[var(--erp-accent)] shrink-0" />
+                                <span className="text-xs font-semibold truncate">
+                                  {v.make} {v.model}{v.year ? ` (${v.year})` : ''}
+                                </span>
+                              </div>
+                              <span className="num text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-[var(--erp-surface)] border border-[var(--erp-border)] text-[var(--erp-text-secondary)] shrink-0">
+                                {v.registration || 'UNREG'}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <div>
                     <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--erp-text-muted)]">
                       Quick Navigation
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                       {QUICK_LINKS.map((item, idx) => {
                         const Icon = item.Icon;
-                        const isActive = activeIndex === idx;
+                        const flatIdx = recentVehicles.length + idx;
+                        const isActive = activeIndex === flatIdx;
                         return (
                           <button
                             key={item.href}
                             type="button"
-                            onMouseEnter={() => setActiveIndex(idx)}
+                            onMouseEnter={() => setActiveIndex(flatIdx)}
                             onClick={() => handleActivate({ kind: 'link', ...item })}
                             className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 transition-colors cursor-pointer border ${
                               isActive
@@ -308,6 +351,7 @@ export default function GlobalQuickSearch({
                           </button>
                         );
                       })}
+                    </div>
                     </div>
                   </div>
                 ) : !isSearching && results.length === 0 ? (

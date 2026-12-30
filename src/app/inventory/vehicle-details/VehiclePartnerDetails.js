@@ -41,17 +41,17 @@ export default function VehiclePartnerDetails({
           const isPayingThis = payingPartnerId === p.id;
           
           return (
-            <div key={p.id} className="bg-purple-50/50 border border-purple-100 rounded-xl p-4 flex flex-col gap-3">
-              <div className="flex justify-between items-start">
-                <div>
-                  <div className="font-bold text-purple-900">{p.partnerAccount?.name || 'Unknown Partner'}</div>
-                  <div className="text-xs font-medium text-purple-600 mt-0.5">
+            <div key={p.id} className="bg-purple-50/50 border border-purple-100 rounded-xl p-3.5 sm:p-4 flex flex-col gap-3 min-w-0 overflow-hidden">
+              <div className="flex justify-between items-start gap-2 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-purple-900 break-words">{p.partnerAccount?.name || 'Unknown Partner'}</div>
+                  <div className="num text-xs font-medium text-purple-600 mt-0.5">
                     {Number(p.profitSharePercentage)}% Profit Share
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="text-right shrink-0">
                   <div className="text-[9px] font-bold text-purple-400 uppercase tracking-wider">Invested</div>
-                  <div className="font-bold text-sm text-purple-700">₹{invested.toLocaleString('en-IN')}</div>
+                  <div className="num font-bold text-sm text-purple-700 whitespace-nowrap">₹{invested.toLocaleString('en-IN')}</div>
                 </div>
               </div>
 
@@ -66,7 +66,7 @@ export default function VehiclePartnerDetails({
 
               {unpaid > 0 && car.status !== 'SOLD' && (
                 <div className="mt-2 pt-3 border-t border-purple-100 flex flex-col gap-2">
-                  <div className="flex justify-between items-center">
+                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
                     <div>
                       <div className="text-[10px] font-bold text-purple-600 uppercase tracking-wider">Partner Capital Due</div>
                       <div className="text-[9px] text-purple-400">પાર્ટનર પાસેથી મૂડી લેવાની બાકી</div>
@@ -75,13 +75,13 @@ export default function VehiclePartnerDetails({
                       <button 
                         type="button"
                         onClick={() => { setPayingPartnerId(p.id); setPartnerAmount(unpaid.toString()); }}
-                        className="text-[10px] font-bold bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border border-emerald-300 px-3 py-1.5 rounded-md transition-colors flex items-center gap-1 cursor-pointer"
+                        className="w-full sm:w-auto min-h-[36px] text-[11px] font-bold bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border border-emerald-300 px-3 py-1.5 rounded-md transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                       >
                         + Receive Capital (મૂડી મેળવો)
                       </button>
                     )}
                   </div>
-                  <div className="text-sm font-black text-purple-700">₹{unpaid.toLocaleString('en-IN')}</div>
+                  <div className="num text-sm font-black text-purple-700">₹{unpaid.toLocaleString('en-IN')}</div>
                   
                   {isPayingThis && (
                     <form onSubmit={(e) => handlePayPartnerPending(e, p.id)} className="flex flex-col gap-3 mt-2 bg-purple-50 p-3 rounded-lg border border-purple-200">

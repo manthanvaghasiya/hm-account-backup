@@ -105,6 +105,22 @@ export default function VehicleDetailsModal({
     tokensState
   } = state;
 
+  useEffect(() => {
+    if (!isOpen || !mounted) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !showReceiptModal && !showSettleModal) {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, mounted, showReceiptModal, showSettleModal, onClose]);
+
   if (!isOpen || !car) {
     if (showReceiptModal && receiptData) {
       return (
@@ -127,14 +143,14 @@ export default function VehicleDetailsModal({
     <>
       {createPortal(
         <div 
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-end z-[9999] transition-all"
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-end z-[9999] transition-all overflow-hidden"
           onClick={onClose}
         >
           <div 
             role="dialog"
             aria-modal="true"
             aria-label="Vehicle details"
-            className="bg-slate-50 w-full max-w-md sm:max-w-lg h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200"
+            className="bg-slate-50 w-full max-w-full sm:max-w-lg h-full h-[100dvh] shadow-2xl flex flex-col overflow-x-hidden animate-in slide-in-from-right duration-300 border-l border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <VehicleModalHeader
@@ -210,7 +226,7 @@ export default function VehicleDetailsModal({
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:p-6 space-y-4 sm:space-y-6 pb-[max(env(safe-area-inset-bottom,0px),20px)]">
+            <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3.5 py-4 sm:p-6 space-y-4 sm:space-y-5 pb-[max(env(safe-area-inset-bottom,0px),24px)]">
               {isEditMode && !isReadOnlyCycle ? (
                 <VehicleEditForm
                   car={activeCar}

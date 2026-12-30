@@ -208,16 +208,16 @@ export default function VehicleRepairsAndDocs({
     }
   };
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-5 min-w-0">
       {/* Document Verification */}
-      <div>
-        <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
-          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2 m-0">
-            <FolderCheck size={14} /> Document Verification
+      <div className="min-w-0">
+        <div className="flex items-center justify-between mb-2.5 gap-2 flex-wrap">
+          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 m-0">
+            <FolderCheck size={14} className="shrink-0" /> Document Verification
           </h3>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {car.purchasePartyType && (
-              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border whitespace-nowrap ${
                 car.purchasePartyType === 'DEALER'
                   ? 'bg-amber-50 text-amber-700 border-amber-200'
                   : 'bg-indigo-50 text-indigo-700 border-indigo-200'
@@ -226,7 +226,7 @@ export default function VehicleRepairsAndDocs({
               </span>
             )}
             {car.salePartyType && (
-              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border whitespace-nowrap ${
                 car.salePartyType === 'DEALER'
                   ? 'bg-amber-50 text-amber-700 border-amber-200'
                   : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -234,13 +234,13 @@ export default function VehicleRepairsAndDocs({
                 Sale: {car.salePartyType}
               </span>
             )}
-            <div className="text-[10px] font-bold uppercase tracking-widest bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">
+            <div className="num text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full whitespace-nowrap">
               {cleanReceivedDocs.length} / {REQUIRED_DOCS.length} Received
             </div>
           </div>
         </div>
         
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5 overflow-hidden">
           {REQUIRED_DOCS.map(doc => {
             const isReceived = cleanReceivedDocs.includes(doc);
             return (
@@ -248,14 +248,14 @@ export default function VehicleRepairsAndDocs({
                 key={doc}
                 type="button"
                 onClick={() => toggleDocument(doc)}
-                className={`flex items-center justify-between p-3 rounded-lg border transition-all text-left ${
+                className={`flex items-center justify-between gap-2 min-w-0 min-h-[44px] px-2.5 sm:px-3 py-2.5 rounded-lg border transition-all text-left cursor-pointer active:scale-[0.98] ${
                   isReceived 
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-inner' 
-                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <span className="text-xs font-bold tracking-tight">{doc}</span>
-                <div className={`w-4 h-4 rounded-full flex items-center justify-center border ${
+                <span className="text-[11px] sm:text-xs font-bold tracking-tight truncate">{doc}</span>
+                <div className={`w-4 h-4 shrink-0 rounded-full flex items-center justify-center border ${
                   isReceived ? 'bg-emerald-500 border-emerald-600 text-white' : 'border-slate-300 bg-white'
                 }`}>
                   {isReceived && <CheckCircle2 size={10} strokeWidth={4} />}
@@ -268,7 +268,7 @@ export default function VehicleRepairsAndDocs({
 
       {/* Read-only compatibility view for any legacy Dec 20 metadata markers in existing DB rows */}
       {legacyMarkers.hasAny && (
-        <div className="bg-amber-50/70 rounded-xl border border-amber-200/80 p-3.5 flex flex-col gap-1">
+        <div className="bg-amber-50/70 rounded-xl border border-amber-200/80 p-3.5 flex flex-col gap-1 min-w-0 overflow-hidden break-words">
           <h4 className="text-[10px] font-black text-amber-800 uppercase tracking-wider m-0">
             Legacy {legacyMarkers.purchaseFrom === 'Dealer' ? 'Dealer / Broker' : 'Seller'} Record
           </h4>
@@ -298,16 +298,17 @@ export default function VehicleRepairsAndDocs({
       )}
 
       {/* Cloud Uploaded Documents */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2 m-0">
-            <CloudUpload size={14} /> Uploaded KYC &amp; Vehicle Files
+      <div className="min-w-0">
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-2.5">
+          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 m-0 min-w-0">
+            <CloudUpload size={14} className="shrink-0" />
+            <span className="truncate">Uploaded KYC &amp; Vehicle Files</span>
           </h3>
-          <span className="text-[10px] font-bold uppercase tracking-widest bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full">
+          <span className="num shrink-0 text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full border border-indigo-100">
             {uploadState.active > 0 ? `Uploading ${uploadState.active}...` : `${uploadedDocs.length} Files`}
           </span>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-4 overflow-hidden min-w-0">
           <DocumentUploader
             vehicleId={car.id}
             documents={uploadedDocs}
@@ -325,22 +326,22 @@ export default function VehicleRepairsAndDocs({
       </div>
 
       {/* Complete RTO Packet (Merged PDF) */}
-      <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 flex items-center justify-between gap-3 flex-wrap">
-        <div className="min-w-0">
+      <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0 overflow-hidden">
+        <div className="min-w-0 flex-1">
           <h3 className="text-xs font-black text-indigo-950 uppercase tracking-wider m-0 flex items-center gap-1.5">
             <FileArchive size={14} className="text-indigo-600 shrink-0" />
-            Complete RTO Packet (PDF)
+            <span>Complete RTO Packet (PDF)</span>
           </h3>
-          <p className="text-[11px] text-indigo-800 m-0 mt-0.5">
+          <p className="text-[11px] text-indigo-800 m-0 mt-1 leading-relaxed break-words">
             1-Click merged PDF: Cover sheet + signed agreement + all KYC/RC photos &amp; PDFs.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
           <a
             href={`/api/vehicles/${car.id}/dossier?download=1`}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap active:scale-[0.98]"
           >
-            <Download size={12} />
+            <Download size={13} className="shrink-0" />
             <span>Download</span>
           </a>
           <button
@@ -356,37 +357,37 @@ export default function VehicleRepairsAndDocs({
                 onCopiedFallback: () => toast.success('RTO Dossier link copied & opened WhatsApp'),
               })
             }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-3 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap active:scale-[0.98]"
           >
-            <Share2 size={12} />
+            <Share2 size={13} className="shrink-0" />
             <span>1-Tap Share</span>
           </button>
         </div>
       </div>
 
       {/* Optional Google Drive Backup Mirror */}
-      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3 flex-wrap">
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0 overflow-hidden">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider m-0 flex items-center gap-1.5">
               <Cloud size={14} className="text-sky-600 shrink-0" />
-              Google Drive Mirror
+              <span>Google Drive Mirror</span>
             </h3>
             {activeDriveSync?.ok ? (
-              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                 Mirrored ({activeDriveSync.count} doc{activeDriveSync.count === 1 ? '' : 's'})
               </span>
             ) : activeDriveSync?.ok === false ? (
-              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
                 Not Synced
               </span>
             ) : (
-              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-white text-slate-500 border border-slate-200">
+              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-white text-slate-500 border border-slate-200 whitespace-nowrap">
                 Optional Backup
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-500 m-0 mt-0.5 truncate" title={activeDriveSync?.path || activeDriveSync?.error || ''}>
+          <p className="text-[11px] text-slate-500 m-0 mt-1 leading-relaxed break-words">
             {activeDriveSync?.ok
               ? `Saved to ${activeDriveSync.path}`
               : activeDriveSync?.error
@@ -405,27 +406,27 @@ export default function VehicleRepairsAndDocs({
                 ? 'Upload at least 1 photo document first'
                 : 'Mirror vehicle image docs into Google Drive'
           }
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold shadow-2xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto h-10 sm:h-9 px-3 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold shadow-2xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 whitespace-nowrap active:scale-[0.98]"
         >
-          {isMirroringDrive ? <Loader2 size={12} className="animate-spin" /> : <Cloud size={12} />}
+          {isMirroringDrive ? <Loader2 size={13} className="animate-spin shrink-0" /> : <Cloud size={13} className="shrink-0" />}
           <span>{isMirroringDrive ? 'Syncing...' : 'Mirror to Drive'}</span>
         </button>
       </div>
 
       {/* 1-Tap Multi-Doc Share Packet */}
       {packetCandidates.length > 0 && (
-        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div>
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 sm:p-4 flex flex-col gap-3 min-w-0 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div className="min-w-0">
               <h3 className="text-xs font-black text-emerald-900 uppercase tracking-wider m-0 flex items-center gap-1.5">
-                <Share2 size={13} className="text-emerald-600" />
-                1-Tap Multi-Doc Share Packet
+                <Share2 size={13} className="text-emerald-600 shrink-0" />
+                <span>1-Tap Multi-Doc Share Packet</span>
               </h3>
-              <p className="text-[11px] text-emerald-700 m-0 mt-0.5">
+              <p className="text-[11px] text-emerald-700 m-0 mt-0.5 leading-relaxed">
                 Select RC, KYC photos &amp; signed PDFs to share together in one tap.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
               <button
                 type="button"
                 onClick={() =>
@@ -435,7 +436,7 @@ export default function VehicleRepairsAndDocs({
                       : packetCandidates.map((c) => c.id)
                   )
                 }
-                className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 bg-white border border-emerald-200 px-2.5 py-1.5 rounded-lg cursor-pointer"
+                className="flex-1 sm:flex-initial h-9 text-[11px] font-bold text-emerald-800 hover:text-emerald-950 bg-white border border-emerald-200 px-2.5 rounded-lg cursor-pointer whitespace-nowrap"
               >
                 {selectedPacketIds.length === packetCandidates.length ? 'Clear All' : 'Select All'}
               </button>
@@ -443,10 +444,10 @@ export default function VehicleRepairsAndDocs({
                 type="button"
                 disabled={isSharingPacket || selectedPacketIds.length === 0}
                 onClick={handleSharePacket}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                className="flex-1 sm:flex-initial h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
-                {isSharingPacket ? <Loader2 size={12} className="animate-spin" /> : <Share2 size={12} />}
-                <span>Share Packet ({selectedPacketIds.length})</span>
+                {isSharingPacket ? <Loader2 size={12} className="animate-spin shrink-0" /> : <Share2 size={12} className="shrink-0" />}
+                <span>Share ({selectedPacketIds.length})</span>
               </button>
             </div>
           </div>
@@ -479,19 +480,19 @@ export default function VehicleRepairsAndDocs({
       )}
 
       {/* PDF Agreements & 1-Click Print */}
-      <div>
-        <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
-          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2 m-0">
-            <FileText size={14} /> PDF Agreements &amp; Print
+      <div className="min-w-0">
+        <div className="flex items-center justify-between mb-2.5 gap-2 flex-wrap">
+          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 m-0">
+            <FileText size={14} className="shrink-0" /> PDF Agreements &amp; Print
           </h3>
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               disabled={Boolean(generatingType)}
               onClick={() => handleGenerate('PURCHASE')}
-              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center gap-1 transition-colors disabled:opacity-60"
+              className="min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center gap-1 transition-colors disabled:opacity-60 cursor-pointer whitespace-nowrap"
             >
-              {generatingType === 'PURCHASE' ? <Loader2 size={11} className="animate-spin" /> : <FilePlus2 size={11} />}
+              {generatingType === 'PURCHASE' ? <Loader2 size={12} className="animate-spin" /> : <FilePlus2 size={12} />}
               Purchase PDF
             </button>
             {car?.status === 'SOLD' && (
@@ -499,9 +500,9 @@ export default function VehicleRepairsAndDocs({
                 type="button"
                 disabled={Boolean(generatingType)}
                 onClick={() => handleGenerate('SALE')}
-                className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center gap-1 transition-colors disabled:opacity-60"
+                className="min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center gap-1 transition-colors disabled:opacity-60 cursor-pointer whitespace-nowrap"
               >
-                {generatingType === 'SALE' ? <Loader2 size={11} className="animate-spin" /> : <FilePlus2 size={11} />}
+                {generatingType === 'SALE' ? <Loader2 size={12} className="animate-spin" /> : <FilePlus2 size={12} />}
                 Sale PDF
               </button>
             )}
@@ -510,9 +511,9 @@ export default function VehicleRepairsAndDocs({
                 type="button"
                 disabled={Boolean(generatingType)}
                 onClick={() => handleGenerate('BOOKING_TOKEN')}
-                className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center gap-1 transition-colors disabled:opacity-60"
+                className="min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center gap-1 transition-colors disabled:opacity-60 cursor-pointer whitespace-nowrap"
               >
-                {generatingType === 'BOOKING_TOKEN' ? <Loader2 size={11} className="animate-spin" /> : <FilePlus2 size={11} />}
+                {generatingType === 'BOOKING_TOKEN' ? <Loader2 size={12} className="animate-spin" /> : <FilePlus2 size={12} />}
                 Token PDF
               </button>
             )}
@@ -521,21 +522,21 @@ export default function VehicleRepairsAndDocs({
 
         {agreements.length === 0 ? (
           <div className="bg-slate-50 border border-slate-200 border-dashed rounded-xl p-4 text-center text-xs font-medium text-slate-500">
-            No PDF agreements generated yet. Click a button above to generate &amp; print.
+            No PDF agreements generated yet. Tap a button above to generate &amp; print.
           </div>
         ) : (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
             {agreements.map((agr) => {
               const timeline = buildAgreementTimeline(agr);
               return (
-              <div key={agr.id} className="p-3.5 flex flex-col gap-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
+              <div key={agr.id} className="p-3.5 flex flex-col gap-2.5 min-w-0">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 min-w-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-bold text-xs text-slate-800">
                         {AGREEMENT_LABEL[agr.agreementType] || agr.agreementType}
                       </span>
-                      <span className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full border ${
+                      <span className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full border whitespace-nowrap ${
                         ['COMPLETED', 'OFFLINE_SIGNED'].includes(agr.status)
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : agr.status === 'PENDING_SIGN'
@@ -545,35 +546,35 @@ export default function VehicleRepairsAndDocs({
                         {agr.status?.replace('_', ' ')}
                       </span>
                       {!['COMPLETED', 'OFFLINE_SIGNED'].includes(agr.status) && agr.auditTrail?.outdated && (
-                        <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                        <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap">
                           Outdated Draft
                         </span>
                       )}
                       {agr.maskedAadhaar && (
-                        <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                        <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 whitespace-nowrap">
                           {agr.maskedAadhaar}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                    <div className="num text-[11px] text-slate-500 break-words mt-0.5">
                       {agr.signerName} · ₹{Number(agr.dealAmount || 0).toLocaleString('en-IN')}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setPreviewAgreement(agr)}
-                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors"
+                    className="w-full sm:w-auto shrink-0 h-9 flex items-center justify-center gap-1.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Printer size={12} />
+                    <Printer size={12} className="shrink-0" />
                     View / Print
                   </button>
                 </div>
 
                 {timeline.length > 0 && (
-                  <div className="pl-3 ml-1 border-l-2 border-slate-200 space-y-1">
+                  <div className="pl-3 ml-1 border-l-2 border-slate-200 space-y-1.5 min-w-0">
                     {timeline.map((ev, eIdx) => (
-                      <div key={eIdx} className="flex items-center justify-between gap-2 text-[10px]">
-                        <span className={`font-semibold flex items-center gap-1.5 ${
+                      <div key={eIdx} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] min-w-0">
+                        <span className={`font-semibold flex items-start gap-1.5 min-w-0 break-words ${
                           ev.tone === 'emerald'
                             ? 'text-emerald-700'
                             : ev.tone === 'indigo'
@@ -630,36 +631,36 @@ export default function VehicleRepairsAndDocs({
         ) : (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
             {car.isLegacy && legacyRepairs > 0 && (
-              <div className="p-4 flex justify-between items-center bg-amber-50/30">
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 bg-amber-100 text-amber-600 rounded-md">
+              <div className="p-3.5 sm:p-4 flex justify-between items-center gap-3 bg-amber-50/30 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-1.5 bg-amber-100 text-amber-600 rounded-md shrink-0">
                     <FileText size={14} />
                   </div>
-                  <div>
-                    <div className="font-bold text-sm text-slate-700">Legacy Repairs</div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-slate-700 truncate">Legacy Repairs</div>
                     <div className="text-xs text-slate-500">Imported total</div>
                   </div>
                 </div>
-                <div className="font-bold text-sm text-amber-600">
+                <div className="num font-bold text-sm text-amber-600 whitespace-nowrap shrink-0">
                   ₹{legacyRepairs.toLocaleString('en-IN')}
                 </div>
               </div>
             )}
             
             {car.expenses?.map(exp => (
-              <div key={exp.id} className="p-4 flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 bg-red-50 text-red-500 rounded-md">
+              <div key={exp.id} className="p-3.5 sm:p-4 flex justify-between items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="p-1.5 bg-red-50 text-red-500 rounded-md shrink-0">
                     <Wrench size={14} />
                   </div>
-                  <div>
-                    <div className="font-bold text-sm text-slate-700">{exp.description || 'Repair Expense'}</div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-slate-700 break-words">{exp.description || 'Repair Expense'}</div>
+                    <div className="num text-[10px] text-slate-400 mt-0.5">
                       {new Date(exp.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </div>
                   </div>
                 </div>
-                <div className="font-bold text-sm text-red-500">
+                <div className="num font-bold text-sm text-red-500 whitespace-nowrap shrink-0">
                   ₹{Number(exp.amount).toLocaleString('en-IN')}
                 </div>
               </div>

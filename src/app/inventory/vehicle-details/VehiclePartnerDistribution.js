@@ -84,35 +84,35 @@ export default function VehiclePartnerDistribution({
           const isPayingThis = payingProfitId === p.id;
           
           return (
-            <div key={i} className="flex flex-col gap-2 bg-indigo-900/50 p-3 rounded-lg border border-indigo-800/30">
-              <div className="flex justify-between items-start text-xs">
-                <div>
-                  <span className="font-bold text-indigo-200">{p.partnerAccount?.name}</span>
-                  <span className="text-indigo-400 ml-1">({Number(p.profitSharePercentage)}%)</span>
+            <div key={i} className="flex flex-col gap-2 bg-indigo-900/50 p-3 rounded-lg border border-indigo-800/30 min-w-0 overflow-hidden">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1.5 text-xs min-w-0">
+                <div className="min-w-0">
+                  <span className="font-bold text-indigo-200 break-words">{p.partnerAccount?.name}</span>
+                  <span className="num text-indigo-400 ml-1 whitespace-nowrap">({Number(p.profitSharePercentage)}%)</span>
                 </div>
-                <div className="text-right flex flex-col items-end gap-1">
-                  <span className="font-bold text-purple-300 text-sm">₹{totalPayout.toLocaleString('en-IN')}</span>
-                  <span className="text-[9px] text-indigo-400 font-medium">
+                <div className="text-left sm:text-right flex flex-col items-start sm:items-end gap-1 min-w-0">
+                  <span className="num font-bold text-purple-300 text-sm whitespace-nowrap">₹{totalPayout.toLocaleString('en-IN')}</span>
+                  <span className="num text-[9px] text-indigo-400 font-medium leading-snug">
                     (₹{capitalInvested.toLocaleString('en-IN')} Capital + ₹{partnerProfit.toLocaleString('en-IN')} Profit)
                   </span>
-                  <div className="mt-1 flex flex-wrap items-center justify-end gap-1.5">
+                  <div className="mt-1 flex flex-wrap items-center justify-start sm:justify-end gap-1.5 w-full sm:w-auto">
                     {isFullySettled ? (
-                      <span className="text-[9px] font-bold text-emerald-400/90 bg-emerald-400/10 px-2 py-0.5 rounded-sm uppercase tracking-widest flex items-center gap-1">
-                        <CheckCircle2 size={11} /> Fully Paid ₹{actualPaid.toLocaleString('en-IN')}
+                      <span className="num text-[9px] font-bold text-emerald-400/90 bg-emerald-400/10 px-2 py-0.5 rounded-sm uppercase tracking-widest flex items-center gap-1 whitespace-nowrap">
+                        <CheckCircle2 size={11} className="shrink-0" /> Fully Paid ₹{actualPaid.toLocaleString('en-IN')}
                       </span>
                     ) : isPartiallySettled ? (
                       <>
-                        <span className="text-[9px] font-bold text-emerald-400/90 bg-emerald-400/10 px-1.5 py-0.5 rounded-sm uppercase tracking-wider">
+                        <span className="num text-[9px] font-bold text-emerald-400/90 bg-emerald-400/10 px-1.5 py-0.5 rounded-sm uppercase tracking-wider whitespace-nowrap">
                           Paid ₹{actualPaid.toLocaleString('en-IN')}
                         </span>
-                        <span className="text-[9px] font-bold text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-sm uppercase tracking-wider">
+                        <span className="num text-[9px] font-bold text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-sm uppercase tracking-wider whitespace-nowrap">
                           Pending ₹{remainingDue.toLocaleString('en-IN')}
                         </span>
                       </>
                     ) : null}
 
                     {!isPayingThis && (
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <button 
                           type="button"
                           onClick={() => {
@@ -120,7 +120,7 @@ export default function VehiclePartnerDistribution({
                             setProfitPaymentAmount(remainingDue > 0 ? remainingDue.toString() : '');
                             setIsFullSettlement(isFullySettled);
                           }}
-                          className="text-[9px] font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 rounded-sm uppercase tracking-wider transition-colors shadow-sm cursor-pointer"
+                          className="min-h-[32px] text-[10px] font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 rounded-md uppercase tracking-wider transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                         >
                           Pay Settlement
                         </button>
@@ -129,7 +129,7 @@ export default function VehiclePartnerDistribution({
                             type="button"
                             onClick={() => handleMarkSettled(p.id)}
                             disabled={settlingPartnershipId === p.id}
-                            className="text-[9px] font-bold text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/50 px-2 py-1 rounded-sm transition-colors cursor-pointer"
+                            className="min-h-[32px] text-[10px] font-bold text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/50 px-2 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap"
                             title="Mark as fully settled with no further balance due"
                           >
                             {settlingPartnershipId === p.id ? '...' : '✓ Settle in Full'}
@@ -147,20 +147,20 @@ export default function VehiclePartnerDistribution({
                   <span className="text-[9px] font-bold text-indigo-300 uppercase tracking-wider">Payments Made ({partnerAllPayments.length}):</span>
                   <div className="flex flex-col gap-1 max-h-36 overflow-y-auto pr-1">
                     {partnerAllPayments.map((pt, pIdx) => (
-                      <div key={pt.id || pIdx} className="flex justify-between items-center text-[10px] text-indigo-200 bg-indigo-950/60 px-2 py-1 rounded border border-indigo-800/30">
-                        <span className="flex items-center gap-1.5">
-                          <span className={`w-1.5 h-1.5 rounded-full ${pt.isCapital ? 'bg-purple-400' : 'bg-emerald-400'}`}></span>
-                          <span className="font-medium">
+                      <div key={pt.id || pIdx} className="flex justify-between items-center gap-2 text-[10px] text-indigo-200 bg-indigo-950/60 px-2 py-1.5 rounded border border-indigo-800/30 min-w-0">
+                        <span className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${pt.isCapital ? 'bg-purple-400' : 'bg-emerald-400'}`}></span>
+                          <span className="font-medium truncate">
                             {pt.accountName || pt.transactionMode || 'Payment'}
                             {pt.isCapital ? ' Payment' : ''}
                           </span>
                           {pt.date && (
-                            <span className="text-indigo-400 text-[9px]">
+                            <span className="num text-indigo-400 text-[9px] whitespace-nowrap">
                               • {new Date(pt.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                             </span>
                           )}
                         </span>
-                        <span className="font-bold text-emerald-300 font-mono">₹{Number(pt.amount).toLocaleString('en-IN')}</span>
+                        <span className="num font-bold text-emerald-300 font-mono whitespace-nowrap shrink-0">₹{Number(pt.amount).toLocaleString('en-IN')}</span>
                       </div>
                     ))}
                   </div>
@@ -223,10 +223,10 @@ export default function VehiclePartnerDistribution({
                     if (!isNaN(amt) && amt > 0) {
                       const remainingAfter = Math.max(0, Math.round(((remainingDue > 0 ? remainingDue : 0) - amt) * 100) / 100);
                       return (
-                        <div className="text-[10px] text-indigo-200 bg-indigo-950/70 p-2 rounded-md border border-indigo-800 flex justify-between items-center">
-                          <span>Paying: <strong className="text-emerald-400 font-bold">₹{amt.toLocaleString('en-IN')}</strong></span>
+                        <div className="text-[10px] text-indigo-200 bg-indigo-950/70 p-2 rounded-md border border-indigo-800 flex flex-wrap justify-between items-center gap-2">
+                          <span>Paying: <strong className="num text-emerald-400 font-bold whitespace-nowrap">₹{amt.toLocaleString('en-IN')}</strong></span>
                           {remainingDue > 0 && (
-                            <span>Pending After: <strong className={remainingAfter > 0 ? "text-amber-400 font-bold" : "text-emerald-400 font-bold"}>₹{remainingAfter.toLocaleString('en-IN')}</strong></span>
+                            <span>Pending After: <strong className={`num whitespace-nowrap ${remainingAfter > 0 ? "text-amber-400 font-bold" : "text-emerald-400 font-bold"}`}>₹{remainingAfter.toLocaleString('en-IN')}</strong></span>
                           )}
                         </div>
                       );

@@ -97,16 +97,16 @@ export default function VehicleTokensTracker({
                   onCancel={() => setEditingToken(null)}
                 />
               ) : (
-                <div className={`p-4 flex flex-col gap-3 ${token.status === 'FORFEITED' ? 'bg-red-50/30' : token.status === 'APPLIED' ? 'bg-emerald-50/30' : 'bg-blue-50/30'}`}>
+                <div className={`p-3.5 sm:p-4 flex flex-col gap-3 min-w-0 ${token.status === 'FORFEITED' ? 'bg-red-50/30' : token.status === 'APPLIED' ? 'bg-emerald-50/30' : 'bg-blue-50/30'}`}>
                   {/* Top Row: Customer Info & Amount */}
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2.5 min-w-0">
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <div className={`p-2 rounded-lg mt-0.5 shrink-0 ${token.status === 'FORFEITED' ? 'bg-red-100 text-red-600' : token.status === 'APPLIED' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'}`}>
                         <FileText size={16} />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="font-bold text-sm text-slate-800 break-words">{token.customerName}</div>
-                        <div className="text-xs font-medium text-slate-500 mt-0.5">
+                        <div className="num text-xs font-medium text-slate-500 mt-0.5 break-words">
                           {new Date(token.date).toLocaleDateString('en-GB')} {token.customerMobile ? `• ${token.customerMobile}` : ''}
                         </div>
                         <div className="mt-1 flex items-center gap-1.5 flex-wrap">
@@ -136,11 +136,11 @@ export default function VehicleTokensTracker({
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <span className="font-black text-lg text-slate-900 block leading-tight">
+                      <span className="num font-black text-lg text-slate-900 block leading-tight whitespace-nowrap">
                         ₹{Number(token.amount).toLocaleString('en-IN')}
                       </span>
                       {token.agreedSalePrice && (
-                        <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider block mt-0.5">
+                        <span className="num text-[10px] font-bold text-emerald-600 uppercase tracking-wider block mt-0.5 whitespace-nowrap">
                           Sale: ₹{Number(token.agreedSalePrice).toLocaleString('en-IN')}
                         </span>
                       )}
@@ -153,7 +153,7 @@ export default function VehicleTokensTracker({
                       type="button"
                       disabled={loadingTokenId === token.id}
                       onClick={() => handleOpenTokenAgreement(token, tokenAgr, isOutdatedAgr)}
-                      className={`py-1.5 px-2.5 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60 ${
+                      className={`w-full sm:w-auto min-h-[36px] py-1.5 px-3 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60 cursor-pointer whitespace-nowrap ${
                         isOutdatedAgr ? 'bg-amber-600 hover:bg-amber-700' : 'bg-slate-900 hover:bg-slate-800'
                       }`}
                       title={isOutdatedAgr ? 'Token details edited — regenerate Agreement PDF' : 'View Receipt PDF or Resume Aadhaar e-Sign'}

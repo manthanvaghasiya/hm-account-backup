@@ -412,14 +412,15 @@ export default function DocumentUploader({
   const activeUploads = queueItems.filter((it) => it.status === 'queued' || it.status === 'uploading').length;
 
   return (
-    <div className={`flex flex-col gap-3 ${compact ? 'text-xs' : ''}`}>
-      {/* Controls Row */}
-      <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-        <div className="flex items-center gap-2 sm:w-auto">
+    <div className={`flex flex-col gap-3 min-w-0 max-w-full ${compact ? 'text-xs' : ''}`}>
+      {/* Controls Row — stacks cleanly on mobile so nothing ever clips past card edges */}
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 items-stretch sm:items-center min-w-0">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0 w-full sm:w-auto">
           <select
             value={selectedDocType}
             onChange={(e) => setSelectedDocType(e.target.value)}
-            className="flex-1 sm:w-40 p-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 min-h-[40px]"
+            aria-label="Document type"
+            className="w-full sm:w-40 min-w-0 p-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 min-h-[40px]"
           >
             {docTypes.map((dt) => (
               <option key={dt} value={dt}>
@@ -428,52 +429,54 @@ export default function DocumentUploader({
             ))}
           </select>
 
-          {/* Compact Fast / HD compression preset toggle */}
-          <div
-            className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 shrink-0"
-            role="group"
-            aria-label="Image upload quality"
-          >
+          <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+            {/* Compact Fast / HD compression preset toggle */}
+            <div
+              className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 shrink-0"
+              role="group"
+              aria-label="Image upload quality"
+            >
+              <button
+                type="button"
+                onClick={() => setPreset('fast')}
+                title="Fast: 1280px WebP (~100-250 KB, best for 4G)"
+                className={`px-3 sm:px-2 py-1.5 rounded-lg text-[11px] sm:text-[10px] font-black transition-all cursor-pointer min-h-[34px] sm:min-h-0 ${
+                  preset === 'fast'
+                    ? 'bg-white text-emerald-700 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Fast
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreset('hd')}
+                title="HD: 1600px WebP (sharper for tiny print)"
+                className={`px-3 sm:px-2 py-1.5 rounded-lg text-[11px] sm:text-[10px] font-black transition-all cursor-pointer min-h-[34px] sm:min-h-0 ${
+                  preset === 'hd'
+                    ? 'bg-white text-indigo-700 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                HD
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setPreset('fast')}
-              title="Fast: 1280px WebP (~100-250 KB, best for 4G)"
-              className={`px-2 py-1.5 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
-                preset === 'fast'
-                  ? 'bg-white text-emerald-700 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-700'
+              onClick={() => setQualityCheckEnabled((prev) => !prev)}
+              title="Auto quality check: rejects blurry, dark, glared, or cropped RC/KYC photos and safely auto-crops good ones"
+              aria-pressed={qualityCheckEnabled}
+              className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-[10px] font-bold transition-all shrink-0 cursor-pointer min-h-[38px] sm:min-h-[36px] whitespace-nowrap ${
+                qualityCheckEnabled
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-slate-100 border-slate-200 text-slate-500'
               }`}
             >
-              Fast
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreset('hd')}
-              title="HD: 1600px WebP (sharper for tiny print)"
-              className={`px-2 py-1.5 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
-                preset === 'hd'
-                  ? 'bg-white text-indigo-700 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              HD
+              <ShieldCheck size={13} className="shrink-0" />
+              <span>{qualityCheckEnabled ? 'Check On' : 'Check Off'}</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setQualityCheckEnabled((prev) => !prev)}
-            title="Auto quality check: rejects blurry, dark, glared, or cropped RC/KYC photos and safely auto-crops good ones"
-            aria-pressed={qualityCheckEnabled}
-            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border text-[10px] font-bold transition-all shrink-0 cursor-pointer min-h-[36px] ${
-              qualityCheckEnabled
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                : 'bg-slate-100 border-slate-200 text-slate-500'
-            }`}
-          >
-            <ShieldCheck size={12} />
-            <span>{qualityCheckEnabled ? 'Check On' : 'Check Off'}</span>
-          </button>
         </div>
 
         {/* Rear camera capture */}
@@ -496,24 +499,24 @@ export default function DocumentUploader({
           className="hidden"
         />
 
-        <div className="flex-1 grid grid-cols-2 gap-2">
+        <div className="w-full sm:flex-1 sm:min-w-[200px] grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => cameraInputRef.current?.click()}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 font-bold text-xs transition-all min-h-[40px] cursor-pointer"
+            className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 sm:px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 font-bold text-xs transition-all min-h-[42px] cursor-pointer whitespace-nowrap active:scale-[0.98]"
             title={`Open Rear Camera to snap ${selectedDocType}`}
           >
-            <Camera size={15} />
+            <Camera size={15} className="shrink-0" />
             <span>Snap Photo</span>
           </button>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-700 font-bold text-xs transition-all min-h-[40px] cursor-pointer"
+            className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 sm:px-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-700 font-bold text-xs transition-all min-h-[42px] cursor-pointer whitespace-nowrap active:scale-[0.98]"
             title={`Pick images or PDFs for ${selectedDocType}`}
           >
-            <FolderOpen size={14} />
+            <FolderOpen size={14} className="shrink-0" />
             <span>Gallery / PDF</span>
           </button>
         </div>
@@ -640,9 +643,9 @@ export default function DocumentUploader({
             return (
               <div
                 key={doc.fileKey}
-                className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-slate-200 shadow-2xs"
+                className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <div
                     className={`w-10 h-10 rounded-lg overflow-hidden flex items-center justify-center shrink-0 relative ${
                       isPdf

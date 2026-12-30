@@ -55,6 +55,7 @@ const DEFAULT_DOC_TYPES = [
   'NOC',
   'TTO',
   'Other',
+  'Other Document 2',
 ];
 
 const MAX_CONCURRENT_UPLOADS = 3;

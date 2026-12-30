@@ -14,6 +14,7 @@ const PAGE_META = [
   { prefix: '/inventory', section: 'Showroom Deals', title: 'Vehicle Khata' },
   { prefix: '/agreements', section: 'Showroom Deals', title: 'Agreements Hub' },
   { prefix: '/expenses', section: 'Showroom Deals', title: 'Daily Expenses' },
+  { prefix: '/bill-desk', section: 'Showroom Deals', title: 'Bill Desk' },
   { prefix: '/accounts', section: 'Money & Ledgers', title: 'Master Capital' },
   { prefix: '/history', section: 'Money & Ledgers', title: 'Ledger History' },
   { prefix: '/staff-ledger', section: 'Money & Ledgers', title: 'My Ledger' },
@@ -106,22 +107,22 @@ export default function TopBar({ session, initialMonth }) {
   const isStaff = session?.role === 'STAFF';
 
   return (
-    <header className="sticky top-0 z-20 shrink-0 pt-[env(safe-area-inset-top,0px)] bg-[var(--erp-surface)]/95 backdrop-blur-xl border-b border-[var(--erp-border)] no-print">
-      <div className="h-14 px-3 sm:px-6 flex items-center justify-between gap-3">
+    <header className="sticky top-0 z-20 shrink-0 pt-[env(safe-area-inset-top,0px)] bg-[var(--erp-surface)]/95 backdrop-blur-xl border-b border-[var(--erp-border)] no-print erp-fixed-chrome">
+      <div className="h-14 px-3 sm:px-6 flex items-center justify-between gap-2.5">
       {/* Left: Mobile Monogram + Current Page Context */}
       <div className="flex items-center gap-2.5 min-w-0">
         <Link
           href={homePath}
           aria-label="Hariram Motors Home"
-          className="lg:hidden w-9 h-9 rounded-xl bg-gradient-to-br from-[#231a42] via-[#121629] to-[#0b0f17] border border-[#a794eb]/30 flex items-center justify-center shrink-0 shadow-xs p-1 active:scale-95 transition-transform"
+          className="lg:hidden h-9 px-2.5 rounded-xl bg-gradient-to-br from-[#1d1736] via-[#121629] to-[#0b0f17] border border-[#a794eb]/30 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-transform"
         >
           <Image
-            src="/hariram-mark.png"
+            src="/without_background_logo.png"
             alt="Hariram Motors"
-            width={495}
-            height={95}
+            width={600}
+            height={179}
             priority
-            className="w-7 h-auto object-contain"
+            className="h-[21px] w-auto object-contain"
           />
         </Link>
 
@@ -130,7 +131,7 @@ export default function TopBar({ session, initialMonth }) {
             {meta.section}
           </span>
           <span className="hidden sm:inline text-[var(--erp-border-strong)] select-none">/</span>
-          <span className="text-[13px] sm:text-sm font-semibold text-[var(--erp-text-primary)] tracking-[-0.01em] truncate">
+          <span className="text-[12.5px] sm:text-sm font-semibold text-[var(--erp-text-primary)] tracking-[-0.01em] truncate">
             {meta.title}
           </span>
         </div>
@@ -163,9 +164,9 @@ export default function TopBar({ session, initialMonth }) {
               type="button"
               onClick={openSearch}
               aria-label="Search vehicles"
-              className="md:hidden w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-secondary)] hover:text-[var(--erp-accent)] transition-colors cursor-pointer"
+              className="md:hidden w-11 h-11 rounded-xl flex items-center justify-center bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-secondary)] hover:text-[var(--erp-accent)] active:scale-95 transition-transform cursor-pointer"
             >
-              <Search size={16} />
+              <Search size={17} />
             </button>
           </>
         )}
@@ -179,7 +180,7 @@ export default function TopBar({ session, initialMonth }) {
           />
         </div>
 
-        <ThemeToggle compact={true} className="!w-10 !h-10 md:!w-8 md:!h-8 !rounded-xl md:!rounded-lg" />
+        <ThemeToggle compact={true} className="!w-11 !h-11 md:!w-8 md:!h-8 !rounded-xl md:!rounded-lg" />
       </div>
       </div>
 

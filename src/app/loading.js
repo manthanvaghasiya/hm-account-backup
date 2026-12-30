@@ -2,17 +2,23 @@ import { Skeleton, SkeletonKpiRow, SkeletonCardList } from '@/components/ui/Skel
 
 export default function AppLoading() {
   return (
-    <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-2">
-          <Skeleton className="h-7 w-56" />
-          <Skeleton className="h-4 w-72 max-w-full" />
+    <div className="w-full max-w-7xl mx-auto p-3 sm:p-6 lg:p-8 flex flex-col gap-4 sm:gap-5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-44" />
+            <Skeleton className="h-3.5 w-64 max-w-full" />
+          </div>
         </div>
-        <Skeleton className="h-10 w-32 rounded-xl" />
+        <Skeleton className="h-10 w-24 rounded-xl shrink-0" />
       </div>
 
       <SkeletonKpiRow count={4} />
-      <SkeletonCardList count={5} />
+      <div className="rounded-2xl border border-[var(--erp-border)] bg-[var(--erp-surface)] p-4">
+        <Skeleton className="h-44 w-full rounded-xl" />
+      </div>
+      <SkeletonCardList count={4} />
     </div>
   );
 }

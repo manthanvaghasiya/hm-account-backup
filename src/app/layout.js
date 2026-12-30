@@ -1,6 +1,7 @@
 import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Sidebar from "@/components/Sidebar";
+import MobileBottomNav from "@/components/MobileBottomNav";
 import TopBar from "@/components/TopBar";
 import { getSession } from "@/lib/session";
 import ToastProvider from "@/components/ToastProvider";
@@ -97,12 +98,13 @@ export default async function RootLayout({ children }) {
           }}
         />
       </head>
-      <body className="flex flex-col lg:flex-row min-h-[100svh] lg:h-screen w-full overflow-x-clip lg:overflow-hidden text-[var(--erp-text-primary)] m-0 relative bg-[var(--erp-canvas)] transition-colors duration-200">
+      <body className="flex flex-col lg:flex-row min-h-[100svh] lg:h-screen w-full max-w-full overflow-x-clip lg:overflow-hidden text-[var(--erp-text-primary)] m-0 relative bg-[var(--erp-canvas)] transition-colors duration-200">
         <ToastProvider />
         <NetworkStatusBanner />
         <Sidebar session={session} initialMonth={initialMonth} initialCollapsed={initialSidebarCollapsed} />
+        <MobileBottomNav session={session} initialMonth={initialMonth} />
         <div 
-          className="flex-1 min-w-0 flex flex-col overflow-x-clip lg:overflow-y-auto bg-[var(--erp-canvas)] pb-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] lg:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
+          className="flex-1 w-full max-w-full min-w-0 flex flex-col overflow-x-clip lg:overflow-y-auto bg-[var(--erp-canvas)] pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] lg:pb-0 relative scroll-smooth transition-colors duration-200 mobile-safe-main"
         >
           <TopBar session={session} initialMonth={initialMonth} />
           <div className="flex-1 min-w-0">

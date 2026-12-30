@@ -25,7 +25,7 @@ export default function Card({
 
   return (
     <section
-      className={`rounded-2xl surface-card transition-all duration-200 overflow-hidden ${
+      className={`w-full min-w-0 max-w-full rounded-2xl surface-card transition-all duration-200 overflow-hidden ${
         hover
           ? 'hover:border-[var(--erp-border-strong)] hover:-translate-y-[1px] hover:shadow-md'
           : ''

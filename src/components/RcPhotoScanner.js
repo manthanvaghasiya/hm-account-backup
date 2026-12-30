@@ -99,7 +99,13 @@ export default function RcPhotoScanner({
   onDocRemoved,
   uploadedDocs = [],
   disabled = false,
+  rcLocked = false,
+  hardAdd = false,
+  rcUploaded = false,
+  onEnableHardAdd,
+  onDisableHardAdd,
 }) {
+  const [confirmHardAdd, setConfirmHardAdd] = useState(false);
   const [previews, setPreviews] = useState({}); // { 'RC Front': dataUrl, 'RC Back': dataUrl }
   const [docErrors, setDocErrors] = useState({});
   const [docBusy, setDocBusy] = useState({}); // { 'RC Front': 'quality' | 'uploading' | '' }
@@ -318,19 +324,19 @@ export default function RcPhotoScanner({
   const isSavedInCloud = (docType) => uploadedDocs.some((d) => d.docType === docType);
 
   return (
-    <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-white to-violet-50/60 p-3.5 sm:p-4 space-y-3">
+    <div className="rounded-2xl border border-indigo-200 dark:border-indigo-500/35 bg-gradient-to-br from-indigo-50/80 via-white to-violet-50/60 dark:from-[#161e34] dark:via-[#111827] dark:to-[#1d1633] p-3.5 sm:p-4 space-y-3">
       <div className="flex items-start justify-between gap-2 flex-wrap">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-950">
-            <Sparkles size={14} className="text-indigo-600 shrink-0" />
+          <div className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-950 dark:text-indigo-200">
+            <Sparkles size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
             <span>Step 1 · Scan RC Front &amp; Back (Auto-Fill)</span>
           </div>
-          <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
             Upload RC photos from Camera or Gallery. Reads on-device (free &amp; private), straightens sideways cards, auto-fills fields &amp; saves to Cloud Vault.
           </p>
         </div>
         {(previews['RC Front'] || previews['RC Back']) && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 shrink-0">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-200 dark:border-emerald-400/35 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300 shrink-0">
             <CheckCircle2 size={11} />
             {[previews['RC Front'], previews['RC Back']].filter(Boolean).length}/2 RC
           </span>
@@ -347,16 +353,16 @@ export default function RcPhotoScanner({
           return (
             <div
               key={docType}
-              className={`rounded-xl border p-2.5 flex flex-col gap-2 bg-white transition-colors ${
+              className={`rounded-xl border p-2.5 flex flex-col gap-2 bg-white dark:bg-[#0d1322] transition-colors ${
                 err
-                  ? 'border-rose-300 bg-rose-50/40'
+                  ? 'border-rose-300 dark:border-rose-500/50 bg-rose-50/40 dark:bg-rose-950/25'
                   : preview
-                    ? 'border-emerald-200'
-                    : 'border-dashed border-indigo-200'
+                    ? 'border-emerald-200 dark:border-emerald-500/40'
+                    : 'border-dashed border-indigo-200 dark:border-indigo-400/35'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-black uppercase tracking-wider text-slate-700">
+                <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
                   {docType}
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -430,7 +436,7 @@ export default function RcPhotoScanner({
                   type="button"
                   disabled={disabled || Boolean(busy)}
                   onClick={() => cameraRefs.current[docType]?.click()}
-                  className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg border border-emerald-200 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   <Camera size={13} />
                   <span>{preview ? 'Retake' : 'Camera'}</span>
@@ -439,7 +445,7 @@ export default function RcPhotoScanner({
                   type="button"
                   disabled={disabled || Boolean(busy)}
                   onClick={() => galleryRefs.current[docType]?.click()}
-                  className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg border border-indigo-200 dark:border-indigo-500/40 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   <FolderOpen size={13} />
                   <span>Gallery</span>
@@ -455,6 +461,63 @@ export default function RcPhotoScanner({
           );
         })}
       </div>
+
+      {/* RC-First Lock + Hard Add (Manual) Mode Control */}
+      {rcLocked ? (
+        <div className="rounded-xl border border-amber-300 dark:border-amber-500/45 bg-amber-50 dark:bg-amber-950/35 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <p className="m-0 text-[11px] font-bold text-amber-900 dark:text-amber-200 leading-snug">
+            🔒 Upload RC Front &amp; Back first to unlock car fields — or tap <strong>Hard Add</strong> to enter manually.
+          </p>
+          {confirmHardAdd ? (
+            <div className="inline-flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmHardAdd(false);
+                  onEnableHardAdd?.();
+                }}
+                className="text-[11px] font-black text-white bg-amber-600 hover:bg-amber-700 rounded-lg px-2.5 py-1.5 cursor-pointer"
+              >
+                Yes, Unlock Manual
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmHardAdd(false)}
+                className="text-[11px] font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-[#0d1322] border border-slate-300 dark:border-white/15 rounded-lg px-2.5 py-1.5 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmHardAdd(true)}
+              className="shrink-0 text-[11px] font-black text-white bg-amber-600 hover:bg-amber-700 active:scale-[0.98] rounded-lg px-3 py-2 cursor-pointer shadow-xs transition-all"
+            >
+              ✍️ Hard Add (Manual)
+            </button>
+          )}
+        </div>
+      ) : rcUploaded ? (
+        <p className="m-0 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/35 rounded-xl px-3 py-2">
+          ✅ RC Front &amp; Back uploaded — fields unlocked, review details and continue.
+        </p>
+      ) : hardAdd ? (
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/80 dark:bg-emerald-950/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="m-0 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 leading-snug">
+            ✍️ Hard Add mode active — fill car details manually. Upload RC later anytime to merge into the car PDF.
+          </p>
+          {onDisableHardAdd && (
+            <button
+              type="button"
+              onClick={onDisableHardAdd}
+              className="shrink-0 text-[10.5px] font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-[#0d1322] border border-slate-200 dark:border-white/15 rounded-lg px-2.5 py-1 cursor-pointer hover:border-amber-400"
+            >
+              Lock RC
+            </button>
+          )}
+        </div>
+      ) : null}
 
       {/* Live OCR Status Banner */}
       {ocrStatus.state !== 'idle' && (
@@ -482,7 +545,7 @@ export default function RcPhotoScanner({
               {ocrStatus.filled.map((item) => (
                 <span
                   key={item}
-                  className="rounded-md bg-white border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900"
+                  className="rounded-md bg-white dark:bg-[#0d1322] border border-emerald-200 dark:border-emerald-500/40 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900 dark:text-emerald-300"
                 >
                   {item}
                 </span>

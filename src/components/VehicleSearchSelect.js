@@ -37,11 +37,19 @@ export default function VehicleSearchSelect({
   const filteredVehicles = vehicles
     .filter(v => {
       const searchTerm = search.toLowerCase();
+      const searchClean = searchTerm.replace(/[^a-z0-9]/g, '');
       const make = (v.make || '').toLowerCase();
       const model = (v.model || '').toLowerCase();
       const reg = (v.registration || '').toLowerCase();
+      const regClean = reg.replace(/[^a-z0-9]/g, '');
       const year = (v.year ? v.year.toString() : '');
-      return make.includes(searchTerm) || model.includes(searchTerm) || reg.includes(searchTerm) || year.includes(searchTerm);
+      return (
+        make.includes(searchTerm) ||
+        model.includes(searchTerm) ||
+        reg.includes(searchTerm) ||
+        (searchClean.length >= 2 && regClean.includes(searchClean)) ||
+        year.includes(searchTerm)
+      );
     })
     .sort((a, b) => {
       if (a.status !== b.status) {

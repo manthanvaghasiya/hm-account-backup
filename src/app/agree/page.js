@@ -111,7 +111,10 @@ function AgreeContent() {
     : '';
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top,#2e1065,#050510_62%)] text-white flex items-center justify-center p-4 sm:p-6">
+    <main
+      className="min-h-[100dvh] bg-[radial-gradient(circle_at_top,#2e1065,#050510_62%)] text-white flex items-center justify-center p-4 sm:p-6"
+      style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 24px)' }}
+    >
       <div className="w-full max-w-lg rounded-3xl bg-[#0f1024]/95 border border-violet-500/40 shadow-[0_24px_60px_rgba(124,58,237,0.32)] p-6 sm:p-8 flex flex-col gap-5">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center gap-2">

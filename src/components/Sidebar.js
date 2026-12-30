@@ -14,7 +14,6 @@ import {
   Landmark,
   ShieldCheck,
   LogOut,
-  Menu,
   ChevronLeft,
   ChevronRight,
   BookOpen,
@@ -23,7 +22,6 @@ import {
   FileCheck2,
   FileText,
   Wrench,
-  X,
 } from 'lucide-react';
 
 function setBrowserCookie(name, value, maxAgeSeconds) {
@@ -100,10 +98,8 @@ function HariramMonogram() {
 export default function Sidebar({ session, initialMonth, initialCollapsed = false }) {
   const pathname = usePathname();
   const [isDesktopExpanded, setIsDesktopExpanded] = useState(!initialCollapsed);
-  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
   const [hoveredTip, setHoveredTip] = useState(null);
   const sidebarRef = useRef(null);
-  const mobileSheetRef = useRef(null);
 
   const toggleDesktopSidebar = useCallback(() => {
     setHoveredTip(null);
@@ -198,25 +194,6 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
     }
   }, [globalMonth]);
 
-  useEffect(() => {
-    function handleOutsideMobileSheet(event) {
-      if (mobileSheetRef.current && !mobileSheetRef.current.contains(event.target)) {
-        setIsMobileSheetOpen(false);
-      }
-    }
-    const handleKey = (e) => {
-      if (e.key === 'Escape') setIsMobileSheetOpen(false);
-    };
-    if (isMobileSheetOpen) {
-      document.addEventListener('mousedown', handleOutsideMobileSheet);
-      window.addEventListener('keydown', handleKey);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideMobileSheet);
-      window.removeEventListener('keydown', handleKey);
-    };
-  }, [isMobileSheetOpen]);
-
   const role = session?.role;
 
   const visibleGroups = useMemo(() => {
@@ -226,35 +203,6 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
     })).filter((group) => group.items.length > 0);
   }, [role]);
 
-  const flatAllowedItems = useMemo(() => {
-    return visibleGroups.flatMap((group) => group.items);
-  }, [visibleGroups]);
-
-  const mobilePrimaryItems = useMemo(() => {
-    if (role === 'STAFF') {
-      return [
-        { name: 'Expenses', shortName: 'Expenses', path: '/expenses', Icon: Receipt },
-        { name: 'Bills', shortName: 'Bills', path: '/bill-desk', Icon: FileText },
-        { name: 'Ledger', shortName: 'Ledger', path: '/staff-ledger', Icon: BookOpen },
-      ];
-    }
-    // Max 5 bottom-nav slots: Ledger, Inventory, Expenses, Capital, More
-    const adminPrimaryOrder = ['/history', '/inventory', '/expenses', '/accounts'];
-    return adminPrimaryOrder
-      .map((path) => flatAllowedItems.find((item) => item.path === path))
-      .filter(Boolean);
-  }, [role, flatAllowedItems]);
-
-  const mobileSheetGroups = useMemo(() => {
-    const primaryPaths = new Set(mobilePrimaryItems.map((i) => i.path));
-    return visibleGroups
-      .map((group) => ({
-        ...group,
-        items: group.items.filter((item) => !primaryPaths.has(item.path)),
-      }))
-      .filter((group) => group.items.length > 0);
-  }, [visibleGroups, mobilePrimaryItems]);
-
   if (pathname === '/login' || pathname === '/setup' || pathname?.startsWith('/store')) {
     return null;
   }
@@ -263,277 +211,10 @@ export default function Sidebar({ session, initialMonth, initialCollapsed = fals
   const userInitial = userName.charAt(0).toUpperCase();
   const homePath = role === 'STAFF' ? '/expenses' : '/profit';
   const isAdmin = role === 'ADMIN';
-  const hasSecondaryMobileActive = mobileSheetGroups.some((group) =>
-    group.items.some((item) => isRouteActive(pathname, item.path))
-  );
 
   return (
     <>
-      {/* =====================================================================
-          MOBILE & TABLET BOTTOM NAVIGATION BAR (<1024px, max 5 thumb-friendly items)
-      ====================================================================== */}
-      <div
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-50 w-full pointer-events-auto bg-[var(--erp-surface)]/95 backdrop-blur-2xl border-t border-[var(--erp-border)] shadow-[0_-6px_24px_rgba(15,23,42,0.06)] dark:shadow-[0_-10px_32px_rgba(0,0,0,0.5)] transition-colors"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
-      >
-        <nav
-          aria-label="Mobile Navigation"
-          className="w-full flex justify-around items-center px-1 pt-1.5 pb-1.5"
-        >
-          {mobilePrimaryItems.map((item) => {
-            const Icon = item.Icon;
-            const active = isRouteActive(pathname, item.path);
-            return (
-              <Link
-                key={item.path}
-                href={item.path}
-                prefetch={true}
-                onClick={() => setIsMobileSheetOpen(false)}
-                className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5 active:scale-95 transition-transform"
-              >
-                {active && (
-                  <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-b-full bg-[var(--erp-accent)]" />
-                )}
-                <div
-                  className={`transition-all duration-150 flex items-center justify-center rounded-xl px-2.5 py-1 ${
-                    active
-                      ? 'bg-[var(--erp-accent-soft)] text-[var(--erp-accent)]'
-                      : 'text-[var(--erp-text-muted)] group-active:scale-95'
-                  }`}
-                >
-                  <Icon size={19} strokeWidth={active ? 2.25 : 1.9} />
-                </div>
-                <span
-                  className={`text-[10px] leading-tight tracking-[0.01em] truncate max-w-full px-0.5 transition-colors duration-150 ${
-                    active
-                      ? 'text-[var(--erp-accent)] font-semibold'
-                      : 'text-[var(--erp-text-muted)] font-medium'
-                  }`}
-                >
-                  {item.shortName || item.name}
-                </span>
-              </Link>
-            );
-          })}
-
-          {role === 'STAFF' ? (
-            <button
-              type="button"
-              aria-label="More navigation options"
-              aria-expanded={isMobileSheetOpen}
-              onClick={() => setIsMobileSheetOpen((prev) => !prev)}
-              className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5"
-            >
-              {isMobileSheetOpen && (
-                <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-b-full bg-[var(--erp-accent)]" />
-              )}
-              <div
-                className={`transition-all duration-150 flex items-center justify-center rounded-xl px-2.5 py-1 ${
-                  isMobileSheetOpen ? 'bg-[var(--erp-accent-soft)]' : 'group-active:scale-95'
-                }`}
-              >
-                <div className="w-[20px] h-[20px] rounded-full bg-[var(--erp-accent)] flex items-center justify-center text-[10px] font-bold text-white dark:text-[#0b0f17]">
-                  {userInitial}
-                </div>
-              </div>
-              <span
-                className={`text-[10px] leading-tight tracking-[0.01em] ${
-                  isMobileSheetOpen ? 'text-[var(--erp-accent)] font-semibold' : 'text-[var(--erp-text-muted)] font-medium'
-                }`}
-              >
-                More
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              aria-label="More navigation options"
-              aria-expanded={isMobileSheetOpen}
-              onClick={() => setIsMobileSheetOpen((prev) => !prev)}
-              className="flex flex-col items-center justify-center flex-1 min-w-0 py-1 relative group cursor-pointer gap-0.5"
-            >
-              {(isMobileSheetOpen || hasSecondaryMobileActive) && (
-                <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-b-full bg-[var(--erp-accent)]" />
-              )}
-              <div
-                className={`transition-all duration-150 flex items-center justify-center rounded-xl px-2.5 py-1 ${
-                  isMobileSheetOpen || hasSecondaryMobileActive
-                    ? 'bg-[var(--erp-accent-soft)] text-[var(--erp-accent)]'
-                    : 'text-[var(--erp-text-muted)] group-active:scale-95'
-                }`}
-              >
-                <Menu size={19} strokeWidth={2} />
-              </div>
-              <span
-                className={`text-[10px] leading-tight tracking-[0.01em] ${
-                  isMobileSheetOpen || hasSecondaryMobileActive
-                    ? 'text-[var(--erp-accent)] font-semibold'
-                    : 'text-[var(--erp-text-muted)] font-medium'
-                }`}
-              >
-                More
-              </span>
-            </button>
-          )}
-        </nav>
-      </div>
-
-      {/* =====================================================================
-          MOBILE 'MORE' SHEET (Obsidian Brand Banner + Grouped Cards)
-      ====================================================================== */}
-      {isMobileSheetOpen && (
-        <div
-          className="lg:hidden fixed inset-0 z-[60] flex flex-col justify-end mobile-sheet-wrapper"
-          style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 32px)' }}
-        >
-          <div
-            className="absolute inset-0 bg-slate-950/60 dark:bg-black/75 backdrop-blur-sm transition-opacity"
-            onClick={() => setIsMobileSheetOpen(false)}
-          />
-          <div
-            ref={mobileSheetRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="More navigation menu"
-            className="bg-slate-50 dark:bg-[#0D111D] rounded-t-[2rem] relative z-50 animate-in slide-in-from-bottom-full duration-300 shadow-2xl border-t border-slate-200/80 dark:border-white/[0.1] text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden"
-            style={{
-              maxHeight: 'calc(100dvh - env(safe-area-inset-top, 44px) - 24px)',
-            }}
-          >
-            {/* Always-Dark Obsidian Brand Banner so metallic silver logo always pops */}
-            <div className="relative bg-gradient-to-br from-[#0F1424] via-[#0B0F1A] to-[#080A12] px-5 pt-3 pb-4 shrink-0 overflow-hidden border-b border-white/[0.08]">
-              <div className="absolute -top-12 -left-10 w-48 h-48 rounded-full bg-[#8B75D7]/20 blur-3xl pointer-events-none" />
-              <div className="w-10 h-1 bg-white/20 rounded-full mx-auto mb-3.5" />
-
-              <div className="relative z-10 flex items-center justify-between mb-3.5">
-                <Link
-                  href={homePath}
-                  onClick={() => setIsMobileSheetOpen(false)}
-                  className="flex flex-col items-start gap-1"
-                >
-                  <Image
-                    src="/without_background_logo.png"
-                    alt="Hariram Motors"
-                    width={600}
-                    height={179}
-                    priority
-                    className="h-7 w-auto max-w-[148px] object-contain drop-shadow-[0_2px_10px_rgba(139,117,215,0.28)]"
-                  />
-                  <span className="text-[8.5px] font-semibold uppercase tracking-[0.22em] text-slate-400">
-                    Deal Desk &amp; Accounts
-                  </span>
-                </Link>
-
-                <button
-                  type="button"
-                  onClick={() => setIsMobileSheetOpen(false)}
-                  aria-label="Close Menu"
-                  className="w-8 h-8 rounded-full bg-white/[0.08] border border-white/[0.12] text-slate-300 flex items-center justify-center hover:bg-white/[0.15] hover:text-white transition-colors cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="relative z-10 flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
-                <div className="relative w-9 h-9 rounded-full bg-gradient-to-br from-[#8B75D7]/45 to-indigo-600/45 border border-white/[0.18] text-white flex items-center justify-center font-bold text-sm shrink-0">
-                  {userInitial}
-                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0D111D]" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="font-bold text-white text-sm leading-tight truncate">{userName}</div>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span
-                      className={`inline-flex items-center px-1.5 py-[1px] rounded text-[9px] font-bold uppercase tracking-[0.14em] border ${
-                        isAdmin
-                          ? 'bg-[#8B75D7]/20 text-[#C4B5FD] border-[#8B75D7]/35'
-                          : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                      }`}
-                    >
-                      {role || 'USER'}
-                    </span>
-                    <span className="text-[10px] text-slate-400">Online</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Scrollable Body */}
-            <div
-              className="overflow-y-auto min-h-0 flex-1 px-4 pt-4 flex flex-col gap-4"
-              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.75rem)' }}
-            >
-              {mobileSheetGroups.map((group) => (
-                <div key={group.id}>
-                  <div className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-                    {group.label}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    {group.items.map((item) => {
-                      const Icon = item.Icon;
-                      const active = isRouteActive(pathname, item.path);
-                      return (
-                        <Link
-                          key={item.path}
-                          href={item.path}
-                          onClick={() => setIsMobileSheetOpen(false)}
-                          className={`flex items-center gap-3 px-3.5 py-3 rounded-2xl font-semibold transition-all active:scale-[0.99] border ${
-                            active
-                              ? 'bg-[#8B75D7]/10 dark:bg-[#8B75D7]/18 border-[#8B75D7]/35 text-[#5D43B5] dark:text-[#DDD6FE] shadow-xs'
-                              : 'bg-white dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.07] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
-                          }`}
-                        >
-                          <div
-                            className={`p-2 rounded-xl border ${
-                              active
-                                ? 'bg-[#8B75D7]/15 dark:bg-[#8B75D7]/25 border-[#8B75D7]/30 text-[#6F55C9] dark:text-[#C4B5FD]'
-                                : 'bg-slate-100 dark:bg-white/[0.06] border-slate-200/70 dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
-                            }`}
-                          >
-                            <Icon size={17} />
-                          </div>
-                          <span className="text-sm flex-1">{item.title || item.name}</span>
-                          <ChevronRight
-                            size={15}
-                            className={active ? 'text-[#8B75D7] dark:text-[#C4B5FD]' : 'text-slate-400 dark:text-slate-600'}
-                          />
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.07] flex flex-col gap-3.5">
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400 mb-2 px-1">
-                    Display Mode
-                  </div>
-                  <ThemeToggle isExpanded={true} />
-                </div>
-
-                <div className="h-px bg-slate-200/80 dark:bg-white/[0.07]" />
-
-                <GlobalMonthSelector
-                  isExpanded={true}
-                  currentDate={globalMonth}
-                  onChangeMonth={handleMonthChange}
-                />
-              </div>
-
-              <form action={logout}>
-                <button
-                  type="submit"
-                  className="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-sm transition-all active:scale-[0.98] border border-rose-200 dark:border-rose-500/25 cursor-pointer"
-                >
-                  <LogOut size={17} />
-                  <span>Sign Out</span>
-                </button>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
-
+      {/* Mobile & tablet navigation (<1024px) is rendered by MobileBottomNav.js */}
       {/* =====================================================================
           DESKTOP FLOATING OBSIDIAN COMMAND RAIL (>=1024px)
       ====================================================================== */}

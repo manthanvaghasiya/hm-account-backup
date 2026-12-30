@@ -132,14 +132,18 @@ export default function InventoryClientList({
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (car) =>
+      const qClean = q.replace(/[^a-z0-9]/g, '');
+      filtered = filtered.filter((car) => {
+        const regClean = String(car.registration || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        return (
           car.make?.toLowerCase().includes(q) ||
           car.model?.toLowerCase().includes(q) ||
           car.year?.toString().includes(q) ||
           car.registration?.toLowerCase().includes(q) ||
+          (qClean.length >= 2 && regClean.includes(qClean)) ||
           car.sellerName?.toLowerCase().includes(q)
-      );
+        );
+      });
     }
     return filtered;
   }, [inStock, searchQuery, statusFilter]);

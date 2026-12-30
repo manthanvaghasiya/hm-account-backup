@@ -110,6 +110,13 @@ html[data-theme="dark"] {
   /* Disable iOS link long-press popup */
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+
 body {
   background-color: var(--erp-canvas);
   color: var(--erp-text-primary);
@@ -161,6 +168,33 @@ body {
   }
 }
 
+@keyframes erp-sheet-up {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes erp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Progressive native View Transitions (excludes fixed chrome from blur capture) */
+@view-transition {
+  navigation: auto;
+}
+
+.erp-fixed-chrome {
+  view-transition-name: erp-fixed-chrome;
+}
+
 .erp-shimmer {
   background: linear-gradient(
     90deg,
@@ -187,6 +221,20 @@ html.dark .erp-shimmer {
   }
   .fade-in-up {
     animation: erp-fade-up 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .erp-sheet-up {
+    animation: erp-sheet-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .erp-fade-in {
+    animation: erp-fade-in 180ms ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 
@@ -480,8 +528,13 @@ html.dark .bg-slate-400 {
 }
 
 /* Dark Mode Gradients & Gradient Stops */
-html.dark .from-slate-50 {
-  --tw-gradient-from: #0f172a !important;
+html.dark .from-slate-50,
+html.dark .from-indigo-50,
+html.dark .from-indigo-50\/80,
+html.dark .from-indigo-50\/90,
+html.dark .from-violet-50,
+html.dark .from-white {
+  --tw-gradient-from: #131c2e !important;
 }
 
 html.dark .from-emerald-50 {
@@ -496,12 +549,18 @@ html.dark .via-teal-50 {
   --tw-gradient-via: rgba(19, 78, 74, 0.35) !important;
 }
 
-html.dark .via-indigo-50 {
-  --tw-gradient-via: rgba(67, 56, 202, 0.35) !important;
+html.dark .via-indigo-50,
+html.dark .via-purple-50\/60,
+html.dark .via-white {
+  --tw-gradient-via: rgba(20, 28, 48, 0.96) !important;
 }
 
-html.dark .to-indigo-50 {
-  --tw-gradient-to: rgba(67, 56, 202, 0.45) !important;
+html.dark .to-indigo-50,
+html.dark .to-violet-50,
+html.dark .to-violet-50\/60,
+html.dark .to-slate-50,
+html.dark .to-white {
+  --tw-gradient-to: #16182c !important;
 }
 
 html.dark .to-blue-50,
@@ -873,6 +932,8 @@ html.dark .bg-indigo-50\/50,
 html.dark .bg-indigo-50\/60,
 html.dark .bg-indigo-50\/70,
 html.dark .bg-indigo-50\/80,
+html.dark .bg-indigo-50\/90,
+html.dark .bg-indigo-50\/95,
 html.dark .bg-indigo-100,
 html.dark .bg-indigo-100\/50 {
   background-color: rgba(67, 56, 202, 0.3) !important;
@@ -948,6 +1009,7 @@ html.dark .bg-amber-50\/30,
 html.dark .bg-amber-50\/50,
 html.dark .bg-amber-50\/60,
 html.dark .bg-amber-50\/80,
+html.dark .bg-amber-50\/90,
 html.dark .bg-amber-100,
 html.dark .bg-amber-100\/50,
 html.dark .bg-amber-200\/50 {

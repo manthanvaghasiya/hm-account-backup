@@ -101,6 +101,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState(null);
   const [confirmClearDraft, setConfirmClearDraft] = useState(false);
+  const [hardAdd, setHardAdd] = useState(false);
   const draftLoadedRef = useRef(false);
 
   const handleRcPhotoParsed = (parsed) => {
@@ -500,6 +501,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     setSellerMobile('');
     setReceivedDocs([]);
     setUploadedDocs([]);
+    setHardAdd(false);
     setError(null);
     setSavedVehicleInfo(null);
     setPreviewAgreement(null);
@@ -515,7 +517,17 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     }
   };
 
+  const rcUploaded = useMemo(() => {
+    const types = new Set((uploadedDocs || []).map((d) => String(d?.docType || '')));
+    return types.has('RC Front') && types.has('RC Back');
+  }, [uploadedDocs]);
+  const rcLocked = !hardAdd && !rcUploaded && !isLegacy;
+
   const validateStep1 = () => {
+    if (rcLocked) {
+      toast.error('Upload RC Front + Back first — or tap Hard Add (Manual) to fill without RC.');
+      return false;
+    }
     if (!selectedMake) {
       toast.error('Please select a brand (Make).');
       return false;
@@ -709,6 +721,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
         if (d.partnerPayment2Mode) setPartnerPayment2Mode(d.partnerPayment2Mode);
         setDraftRestored(true);
         setDraftSavedAt(d.savedAt || null);
+        setHardAdd(true); // Never trap restored draft behind RC lock (photos aren't persisted in localStorage)
       } catch { }
     }, 0);
     return () => clearTimeout(timer);
@@ -1070,6 +1083,11 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                     onDocRemoved={handleRcDocRemoved}
                     uploadedDocs={uploadedDocs}
                     disabled={isSubmitting}
+                    rcLocked={rcLocked}
+                    hardAdd={hardAdd}
+                    rcUploaded={rcUploaded}
+                    onEnableHardAdd={() => setHardAdd(true)}
+                    onDisableHardAdd={() => setHardAdd(false)}
                   />
 
                   <div className="flex items-center gap-3 bg-amber-50/50 p-4 rounded-xl border border-amber-200/60 shadow-[0_2px_10px_-4px_rgba(245,158,11,0.1)]">
@@ -1085,6 +1103,13 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                     </label>
                   </div>
 
+                  <fieldset
+                    disabled={rcLocked}
+                    aria-label={rcLocked ? 'Locked until RC Front and Back are uploaded or Hard Add is enabled' : undefined}
+                    className={`border-0 p-0 m-0 min-w-0 flex flex-col gap-4 transition-opacity duration-200 ${
+                      rcLocked ? 'opacity-50 pointer-events-none select-none' : 'opacity-100'
+                    }`}
+                  >
                   <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200 flex flex-col gap-4">
                     <PartyTypeToggle
                       value={purchasePartyType}
@@ -1865,6 +1890,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                       )}
                     </div>
                   </div>
+                  </fieldset>
                 </>
               )}
 
@@ -2033,7 +2059,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                 </div>
               )}
 
-              <div className="sticky bottom-0 bg-white pt-3 sm:pt-4 mt-auto border-t border-slate-100 shrink-0 -mx-3.5 sm:-mx-6 -mb-3.5 sm:-mb-6 px-3.5 sm:px-6 py-3 sm:py-5 flex items-center justify-between gap-2.5 sm:gap-3">
+              <div className="sticky -bottom-3.5 sm:-bottom-6 z-20 bg-white pt-3 sm:pt-4 mt-auto border-t border-slate-100 shrink-0 -mx-3.5 sm:-mx-6 -mb-3.5 sm:-mb-6 px-3.5 sm:px-6 py-3 sm:py-4 pb-[max(env(safe-area-inset-bottom,0px),14px)] flex items-center justify-between gap-2.5 sm:gap-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] dark:shadow-[0_-8px_24px_rgba(0,0,0,0.45)]">
                 {currentStep === 1 && (
                   <>
                     <button
@@ -2045,10 +2071,21 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                     </button>
                     <button
                       type="button"
-                      onClick={handleNextToDocs}
-                      className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold transition-all shadow-sm flex items-center gap-2"
+                      onClick={() => {
+                        if (rcLocked) {
+                          toast.error('Upload RC Front + Back first — or tap Hard Add (Manual) to fill without RC.');
+                          formBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                          return;
+                        }
+                        handleNextToDocs();
+                      }}
+                      className={`px-4 sm:px-6 py-3 rounded-xl font-bold transition-all shadow-sm flex items-center gap-2 text-xs sm:text-sm whitespace-nowrap ${
+                        rcLocked
+                          ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                          : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                      }`}
                     >
-                      Next: Docs &amp; List
+                      {rcLocked ? '🔒 RC / Hard Add' : 'Next: Docs & List'}
                       <ArrowRight size={18} />
                     </button>
                   </>

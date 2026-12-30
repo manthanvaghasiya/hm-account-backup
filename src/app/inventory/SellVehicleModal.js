@@ -1485,7 +1485,7 @@ export default function SellVehicleModal({ inStock, accounts }) {
                 </div>
               )}
 
-              <div className="pt-3 sm:pt-4 border-t border-slate-100 flex justify-between items-center gap-2.5 sm:gap-3 mt-auto shrink-0 bg-white sticky bottom-0 -mx-3.5 sm:-mx-6 -mb-3.5 sm:-mb-6 px-3.5 sm:px-6 py-3 sm:py-5">
+              <div className="sticky -bottom-3.5 sm:-bottom-6 z-20 pt-3 sm:pt-4 border-t border-slate-100 flex justify-between items-center gap-2.5 sm:gap-3 mt-auto shrink-0 bg-white -mx-3.5 sm:-mx-6 -mb-3.5 sm:-mb-6 px-3.5 sm:px-6 py-3 sm:py-4 pb-[max(env(safe-area-inset-bottom,0px),14px)] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] dark:shadow-[0_-8px_24px_rgba(0,0,0,0.45)]">
                 {currentStep === 1 && (
                   <>
                     <button 

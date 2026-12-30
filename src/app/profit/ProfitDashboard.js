@@ -123,7 +123,7 @@ export default async function ProfitDashboard() {
   ];
 
   return (
-    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-5 sm:gap-6">
+    <div className="w-full max-w-7xl min-w-0 mx-auto p-3 sm:p-6 lg:p-8 flex flex-col gap-4 sm:gap-6 overflow-x-clip">
       {/* Header */}
       <PageHeader
         title="Profit Dashboard"
@@ -174,7 +174,7 @@ export default async function ProfitDashboard() {
         title="Profit Flow Bridge"
         subtitle="Plain-English breakdown from vehicle profit down to partner retained balances"
       >
-        <div className="flex items-stretch gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+        <div className="w-full min-w-0 max-w-full flex items-stretch gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {bridgeSteps.map((step, idx) => (
             <div key={step.label} className="flex items-center gap-2 shrink-0 flex-1 min-w-[136px]">
               <div className={`w-full rounded-xl border p-3 ${step.tone}`}>

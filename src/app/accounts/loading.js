@@ -1,22 +1,22 @@
-export default function Loading() {
+import { Skeleton, SkeletonKpiRow, SkeletonCardList } from '@/components/ui/Skeleton';
+
+export default function AccountsLoading() {
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 pt-1 md:p-8 flex flex-col gap-4 md:gap-8 pb-24 md:pb-8 animate-pulse">
-      <div className="flex flex-col lg:flex-row lg:justify-between items-start lg:items-end gap-3 md:gap-4 border-b border-slate-200 pb-3 md:pb-5 mb-1 md:mb-6 pt-1 md:pt-0">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 md:w-10 md:h-10 bg-slate-200 rounded-lg"></div>
-          <div className="h-6 md:h-8 w-48 bg-slate-200 rounded-md"></div>
+    <div className="w-full max-w-7xl mx-auto p-3 sm:p-6 lg:p-8 flex flex-col gap-4 sm:gap-5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-44" />
+            <Skeleton className="h-3.5 w-60 max-w-full" />
+          </div>
         </div>
+        <Skeleton className="h-10 w-28 rounded-xl shrink-0" />
       </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-4">
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="bg-slate-50 border border-slate-100 rounded-xl p-3 md:p-4 h-24"></div>
-        ))}
-      </div>
-      <div className="flex flex-col gap-3">
-        {[1, 2, 3, 4, 5].map((i) => (
-          <div key={i} className="bg-white border border-slate-100 rounded-xl p-4 h-28"></div>
-        ))}
-      </div>
+
+      <SkeletonKpiRow count={4} />
+      <Skeleton className="h-11 w-full rounded-2xl" />
+      <SkeletonCardList count={5} />
     </div>
   );
 }

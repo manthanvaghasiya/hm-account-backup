@@ -18,6 +18,7 @@ import {
   checkDuplicateExpense,
   sendDuePaymentReminder,
 } from '@/actions/tools';
+import { checkWhatsAppTemplateStatuses } from '@/actions/health';
 import { PageHeader, Card, KpiCard, StatusBadge, Button, EmptyState } from '@/components/ui';
 
 export default function ToolsClient({ initialData, loadError }) {
@@ -33,6 +34,26 @@ export default function ToolsClient({ initialData, loadError }) {
   const [dupBusy, setDupBusy] = useState(false);
   const [dupResults, setDupResults] = useState(null);
   const [sendingId, setSendingId] = useState(null);
+  const [waBusy, setWaBusy] = useState(false);
+  const [waTemplates, setWaTemplates] = useState(null);
+  const [waError, setWaError] = useState(null);
+
+  const handleCheckWaTemplates = async () => {
+    setWaBusy(true);
+    setWaError(null);
+    try {
+      const res = await checkWhatsAppTemplateStatuses();
+      if (res?.success) {
+        setWaTemplates(res.templates || []);
+        toast.success(`Loaded ${(res.templates || []).length} WhatsApp template(s).`);
+      } else {
+        setWaError(res?.error || 'Could not load Meta templates.');
+        toast.error(res?.error || 'Could not load Meta templates.');
+      }
+    } finally {
+      setWaBusy(false);
+    }
+  };
 
   if (loadError && !data) {
     return (
@@ -287,37 +308,109 @@ export default function ToolsClient({ initialData, loadError }) {
         )}
       </Card>
 
+      {/* WhatsApp Template Status Check (Read-Only) */}
+      <Card
+        title="WhatsApp Template Status (Meta Cloud)"
+        subtitle="Check live approval status & language codes for purchase_signed_document_v2, sell_signed_document_v2, signed_document & sell_signed_document."
+        headerAction={
+          <Button size="sm" icon={MessageSquare} loading={waBusy} onClick={handleCheckWaTemplates}>
+            Check WA Templates
+          </Button>
+        }
+      >
+        {waError && (
+          <div className="rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs font-semibold text-amber-800 dark:text-amber-200 break-words">
+            {waError}
+          </div>
+        )}
+        {waTemplates && waTemplates.length === 0 && (
+          <p className="text-xs text-[var(--erp-text-muted)] m-0">No templates returned by Meta for this WABA ID.</p>
+        )}
+        {waTemplates && waTemplates.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {waTemplates.map((t) => (
+              <div
+                key={t.key || t.envVar || t.name}
+                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-bold text-[var(--erp-text-primary)] truncate">{t.name || t.envVar}</div>
+                  <div className="text-[10.5px] text-[var(--erp-text-muted)]">
+                    {t.key} · Lang: {t.language || '—'}
+                  </div>
+                </div>
+                <StatusBadge size="xs" status={t.status} label={t.status} />
+              </div>
+            ))}
+          </div>
+        )}
+        {!waTemplates && !waError && (
+          <p className="text-xs text-[var(--erp-text-muted)] m-0">
+            Read-only check — sends zero messages to customers. Tap <strong>Check WA Templates</strong> to inspect live Meta status.
+          </p>
+        )}
+      </Card>
+
       {/* Audit Log Preview */}
       <Card title="Recent Admin Audit Log" subtitle="Tracked locks, reminders, and Drive mirror actions.">
         {auditLogs.length === 0 ? (
           <EmptyState compact icon={ShieldCheck} title="No audit events yet" description="Actions recorded after the schema update will appear here." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[var(--erp-border)] text-[var(--erp-text-muted)]">
-                  <th className="py-2 pr-3 font-semibold">Time</th>
-                  <th className="py-2 pr-3 font-semibold">Actor</th>
-                  <th className="py-2 pr-3 font-semibold">Action</th>
-                  <th className="py-2 font-semibold">Detail</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--erp-border)]">
-                {auditLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="py-2 pr-3 num whitespace-nowrap text-[var(--erp-text-muted)]">
-                      {new Date(log.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
-                    </td>
-                    <td className="py-2 pr-3 font-medium text-[var(--erp-text-primary)]">{log.actor || 'system'}</td>
-                    <td className="py-2 pr-3">
-                      <StatusBadge size="xs" status={log.action} label={log.action} />
-                    </td>
-                    <td className="py-2 text-[var(--erp-text-secondary)]">{log.detail || log.entityId || '—'}</td>
+          <>
+            {/* Mobile Flutter ListTile Cards */}
+            <div className="md:hidden divide-y divide-[var(--erp-border)] -mx-4 px-4">
+              {auditLogs.map((log) => (
+                <div key={log.id} className="py-3 flex flex-col gap-1.5 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <StatusBadge size="xs" status={log.action} label={log.action} />
+                    <span className="num text-[10.5px] text-[var(--erp-text-muted)] shrink-0">
+                      {new Date(log.createdAt).toLocaleString('en-IN', {
+                        timeZone: 'Asia/Kolkata',
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </div>
+                  <p className="m-0 text-xs text-[var(--erp-text-primary)] font-medium leading-snug break-words">
+                    {log.detail || log.entityId || '—'}
+                  </p>
+                  <span className="text-[10.5px] text-[var(--erp-text-muted)]">
+                    By {log.actor || 'system'}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--erp-border)] text-[var(--erp-text-muted)]">
+                    <th className="py-2 pr-3 font-semibold">Time</th>
+                    <th className="py-2 pr-3 font-semibold">Actor</th>
+                    <th className="py-2 pr-3 font-semibold">Action</th>
+                    <th className="py-2 font-semibold">Detail</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[var(--erp-border)]">
+                  {auditLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="py-2 pr-3 num whitespace-nowrap text-[var(--erp-text-muted)]">
+                        {new Date(log.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                      </td>
+                      <td className="py-2 pr-3 font-medium text-[var(--erp-text-primary)]">{log.actor || 'system'}</td>
+                      <td className="py-2 pr-3">
+                        <StatusBadge size="xs" status={log.action} label={log.action} />
+                      </td>
+                      <td className="py-2 text-[var(--erp-text-secondary)]">{log.detail || log.entityId || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
     </div>

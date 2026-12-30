@@ -13,9 +13,13 @@ import {
   Sparkles,
   Clock,
   RotateCcw,
+  HandCoins,
+  BadgeCent,
+  PlusCircle,
+  Send,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { createStaffBillPdf } from '@/actions/billDesk';
+import { createStaffBillPdf, submitStaffDealForApproval } from '@/actions/billDesk';
 import { usePreferences, hapticTap } from '@/lib/usePreferences';
 import { parseRcText } from '@/lib/rcParser';
 import { PageHeader, Card } from '@/components/ui';
@@ -31,7 +35,7 @@ function nowTime() {
   return new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
 }
 
-export default function BillDeskClient({ inStockCars = [], vehicleModels = [], initialRecentBills = [], currentUser }) {
+export default function BillDeskClient({ inStockCars = [], vehicleModels = [], initialRecentBills = [], initialPendingApprovals = [], currentUser }) {
   const [prefs, updatePrefs] = usePreferences();
   const waLang = prefs.waLang === 'GU' ? 'GU' : 'EN';
   const [agreementType, setAgreementType] = useState('SALE');
@@ -67,6 +71,9 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedPdf, setGeneratedPdf] = useState(null); // { billRef, fileName, blobUrl, pendingAmount }
   const [recentBills, setRecentBills] = useState(initialRecentBills);
+  const [pendingApprovals, setPendingApprovals] = useState(initialPendingApprovals);
+  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
+  const [submittedRef, setSubmittedRef] = useState(null);
 
   // Revoke active PDF blob URL on unmount or replacement (prevents low-RAM Android tab crashes)
   useEffect(() => {
@@ -175,18 +182,26 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
         blobUrl,
         pendingAmount: res.pendingAmount,
       });
+      setSubmittedRef(null);
+      const typeLabel =
+        agreementType === 'PURCHASE' ? 'BUY' : agreementType === 'BOOKING_TOKEN' ? 'TOKEN' : 'SELL';
       setRecentBills((prev) => [
         {
           id: res.billRef,
           actor: currentUser?.username || 'staff',
-          action: agreementType === 'PURCHASE' ? 'BILL_DESK_PURCHASE_PDF' : 'BILL_DESK_SALE_PDF',
-          detail: `${res.billRef} · ${agreementType} · ${make} ${model} ${registration.toUpperCase()} · ${partyName} · Rs.${totalNum.toLocaleString('en-IN')}`,
+          action:
+            agreementType === 'PURCHASE'
+              ? 'BILL_DESK_PURCHASE_PDF'
+              : agreementType === 'BOOKING_TOKEN'
+                ? 'BILL_DESK_TOKEN_PDF'
+                : 'BILL_DESK_SALE_PDF',
+          detail: `${res.billRef} · ${typeLabel} · ${make} ${model} ${registration.toUpperCase()} · ${partyName} · Rs.${totalNum.toLocaleString('en-IN')}`,
           createdAt: res.createdAt,
         },
         ...prev.slice(0, 11),
       ]);
       hapticTap(12);
-      toast.success(`${agreementType === 'PURCHASE' ? 'Buy' : 'Sell'} Bill PDF ready (${res.billRef})!`);
+      toast.success(`${typeLabel} PDF ready (${res.billRef})!`);
     } finally {
       setIsGenerating(false);
     }
@@ -212,14 +227,54 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
     document.body.appendChild(frame);
   };
 
+  const handleSubmitForApproval = async () => {
+    if (!generatedPdf || isSubmittingApproval || submittedRef === generatedPdf.billRef) return;
+    setIsSubmittingApproval(true);
+    try {
+      const res = await submitStaffDealForApproval({
+        billRef: generatedPdf.billRef,
+        agreementType,
+        partyType,
+        make,
+        model,
+        registration,
+        partyName,
+        partyMobile,
+        totalAmount: totalNum,
+        paidAmount: paidNum,
+      });
+      if (res?.success) {
+        setSubmittedRef(generatedPdf.billRef);
+        const typeLabel = agreementType === 'PURCHASE' ? 'BUY' : agreementType === 'BOOKING_TOKEN' ? 'TOKEN' : 'SELL';
+        setPendingApprovals((prev) => [
+          {
+            id: `${generatedPdf.billRef}-pending`,
+            actor: currentUser?.username || 'staff',
+            entityId: generatedPdf.billRef,
+            detail: `PENDING_APPROVAL · ${generatedPdf.billRef} · ${typeLabel} (${partyType}) · ${make} ${model} ${registration.toUpperCase()} · ${partyName} · Total Rs.${totalNum.toLocaleString('en-IN')}`,
+            createdAt: new Date().toISOString(),
+          },
+          ...prev.slice(0, 14),
+        ]);
+        hapticTap(15);
+        toast.success('Submitted to Admin! Ledger & e-Sign will run after Admin approves.');
+      } else {
+        toast.error(res?.error || 'Could not submit for approval.');
+      }
+    } finally {
+      setIsSubmittingApproval(false);
+    }
+  };
+
   const handleShareWa = () => {
     if (!generatedPdf) return;
     hapticTap(8);
     const mob = String(partyMobile || '').replace(/\D/g, '').slice(-10);
     const isPurchase = agreementType === 'PURCHASE';
+    const isToken = agreementType === 'BOOKING_TOKEN';
     const msg = waLang === 'GU'
-      ? `નમસ્તે ${partyName}, હરિરામ મોટર્સ ${isPurchase ? 'ખરીદી' : 'વેચાણ'} બિલ (${generatedPdf.billRef}) — ${make} ${model} (${registration.toUpperCase()}) • સોદાની રકમ: ₹${totalNum.toLocaleString('en-IN')}${generatedPdf.pendingAmount > 0 ? ` • બાકી રકમ: ₹${generatedPdf.pendingAmount.toLocaleString('en-IN')}` : ''}. આભાર!`
-      : `Namaste ${partyName}, Hariram Motors ${isPurchase ? 'Purchase' : 'Sale'} Bill (${generatedPdf.billRef}) for ${make} ${model} (${registration.toUpperCase()}) — Deal Amount: ₹${totalNum.toLocaleString('en-IN')}${generatedPdf.pendingAmount > 0 ? `, Balance: ₹${generatedPdf.pendingAmount.toLocaleString('en-IN')}` : ''}.`;
+      ? `નમસ્તે ${partyName}, હરિરામ મોટર્સ ${isToken ? 'બુકિંગ ટોકન રસીદ' : isPurchase ? 'ખરીદી બિલ' : 'વેચાણ બિલ'} (${generatedPdf.billRef}) — ${make} ${model} (${registration.toUpperCase()}) • ${isToken ? 'નક્કી કરેલ કિંમત' : 'સોદાની રકમ'}: ₹${totalNum.toLocaleString('en-IN')}${paidNum > 0 ? ` • ${isToken ? 'ટોકન મળેલ' : 'જમા'}: ₹${paidNum.toLocaleString('en-IN')}` : ''}${generatedPdf.pendingAmount > 0 ? ` • બાકી રકમ: ₹${generatedPdf.pendingAmount.toLocaleString('en-IN')}` : ''}. આભાર!`
+      : `Namaste ${partyName}, Hariram Motors ${isToken ? 'Booking Token Receipt' : isPurchase ? 'Purchase Bill' : 'Sale Bill'} (${generatedPdf.billRef}) for ${make} ${model} (${registration.toUpperCase()}) — ${isToken ? 'Agreed Price' : 'Deal Amount'}: ₹${totalNum.toLocaleString('en-IN')}${paidNum > 0 ? `, ${isToken ? 'Token Paid' : 'Paid'}: ₹${paidNum.toLocaleString('en-IN')}` : ''}${generatedPdf.pendingAmount > 0 ? `, Balance: ₹${generatedPdf.pendingAmount.toLocaleString('en-IN')}` : ''}.`;
     const url = mob.length === 10
       ? `https://wa.me/91${mob}?text=${encodeURIComponent(msg)}`
       : `https://wa.me/?text=${encodeURIComponent(msg)}`;
@@ -271,24 +326,30 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         <form onSubmit={handleGenerate} className="lg:col-span-2 flex flex-col gap-4">
           <Card title="1. Bill Type & Vehicle" subtitle="Pick an in-stock car or enter details manually.">
-            <div className="grid grid-cols-2 gap-2 mb-4">
+            <div className="grid grid-cols-3 gap-2 mb-4">
               {[
-                { id: 'SALE', label: 'Sell Bill (વેચાણ કરાર)' },
-                { id: 'PURCHASE', label: 'Buy Bill (ખરીદ ખત)' },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setAgreementType(tab.id)}
-                  className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-black border transition-all cursor-pointer ${
-                    agreementType === tab.id
-                      ? 'bg-[var(--erp-accent)] text-white border-transparent shadow-sm'
-                      : 'bg-[var(--erp-surface-subtle)] text-[var(--erp-text-muted)] border-[var(--erp-border)] hover:bg-[var(--erp-surface)]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+                { id: 'SALE', label: 'Sell', sub: 'વેચાણ', Icon: HandCoins, active: 'bg-emerald-600 text-white border-emerald-600 shadow-sm' },
+                { id: 'BOOKING_TOKEN', label: 'Token', sub: 'ટોકન', Icon: BadgeCent, active: 'bg-sky-600 text-white border-sky-600 shadow-sm' },
+                { id: 'PURCHASE', label: 'Add / Buy', sub: 'ખરીદી', Icon: PlusCircle, active: 'bg-[var(--erp-accent)] text-white dark:text-[#0b0f17] border-transparent shadow-sm' },
+              ].map((tab) => {
+                const TabIcon = tab.Icon;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => { hapticTap(6); setAgreementType(tab.id); setSubmittedRef(null); }}
+                    className={`py-2.5 px-2 rounded-xl text-xs sm:text-sm font-black border transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 ${
+                      agreementType === tab.id
+                        ? tab.active
+                        : 'bg-[var(--erp-surface-subtle)] text-[var(--erp-text-muted)] border-[var(--erp-border)] hover:bg-[var(--erp-surface)]'
+                    }`}
+                  >
+                    <TabIcon size={15} className="shrink-0" />
+                    <span className="truncate">{tab.label}</span>
+                    <span className="text-[9.5px] font-bold opacity-80 hidden sm:inline">({tab.sub})</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -517,7 +578,7 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
                 className="flex-1 min-w-[200px] h-11 px-5 rounded-xl bg-[var(--erp-accent)] hover:opacity-95 disabled:opacity-60 text-white font-black text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >
                 {isGenerating ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
-                {isGenerating ? 'Generating Bill PDF...' : `Generate ${agreementType === 'PURCHASE' ? 'Buy' : 'Sell'} Bill PDF`}
+                {isGenerating ? 'Generating PDF...' : `Generate ${agreementType === 'PURCHASE' ? 'Buy Bill' : agreementType === 'BOOKING_TOKEN' ? 'Token Receipt' : 'Sell Bill'} PDF`}
               </button>
               <button
                 type="button"
@@ -574,8 +635,26 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
                 <button type="button" onClick={handleShareWa} className="w-full h-10 rounded-xl bg-[#25D366] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
                   <MessageSquare size={14} /> Share Summary on WhatsApp ({waLang === 'GU' ? 'ગુજરાતી' : 'EN'})
                 </button>
+                <button
+                  type="button"
+                  disabled={isSubmittingApproval || submittedRef === generatedPdf.billRef}
+                  onClick={handleSubmitForApproval}
+                  className={`w-full h-10 rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                    submittedRef === generatedPdf.billRef
+                      ? 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/50'
+                      : 'bg-[var(--erp-accent)] hover:bg-[var(--erp-accent-hover)] text-white dark:text-[#0b0f17]'
+                  }`}
+                >
+                  {isSubmittingApproval ? (
+                    <><Loader2 size={14} className="animate-spin" /> Submitting...</>
+                  ) : submittedRef === generatedPdf.billRef ? (
+                    <><CheckCircle2 size={14} /> Submitted for Admin Approval</>
+                  ) : (
+                    <><Send size={14} /> Submit for Admin Approval (e-Sign &amp; Ledger)</>
+                  )}
+                </button>
                 <p className="m-0 text-[10px] text-[var(--erp-text-muted)] leading-relaxed">
-                  Note: Ledger & stock entries are finalized by Admin later. This bill is permanently recorded in the Audit Log under <strong>{currentUser?.username}</strong>.
+                  Admin reviews &amp; approves the ledger entry and sends the Aadhaar e-Sign OTP in 1 tap. Logged permanently under <strong>{currentUser?.username}</strong>.
                 </p>
               </div>
             ) : (
@@ -587,6 +666,18 @@ export default function BillDeskClient({ inStockCars = [], vehicleModels = [], i
           </Card>
 
           <Card title="Recent Bills Generated" subtitle={currentUser?.role === 'ADMIN' ? 'All staff & admin bills' : 'Your generated bills'}>
+            {pendingApprovals.length > 0 && (
+              <div className="mb-3 pb-3 border-b border-[var(--erp-border)] flex flex-col gap-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Pending Admin Approval ({pendingApprovals.length})
+                </div>
+                {pendingApprovals.slice(0, 5).map((p) => (
+                  <div key={p.id} className="rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/40 px-2.5 py-2 text-[11px] text-amber-900 dark:text-amber-200 leading-snug break-words">
+                    <span className="font-bold">{p.actor}:</span> {String(p.detail || '').replace(/^PENDING_APPROVAL\s*·\s*/i, '')}
+                  </div>
+                ))}
+              </div>
+            )}
             {recentBills.length === 0 ? (
               <p className="text-xs text-[var(--erp-text-muted)] m-0">No Bill Desk PDFs generated yet.</p>
             ) : (

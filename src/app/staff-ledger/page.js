@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation';
 import prisma from '@/lib/prisma';
 import { cookies } from 'next/headers';
 import { BookOpen, Wallet, Clock, Car, Building2 } from 'lucide-react';
-import { getAccountBalances } from '@/actions/accounts';
 import { parseRequestedMode } from '@/lib/paymentParser';
 import { getEffectiveGlobalMonth } from '@/lib/monthHelper';
 import { PageHeader, KpiCard, EmptyState } from '@/components/ui';
@@ -32,13 +31,15 @@ export default async function StaffLedgerPage() {
   const startDate = new Date(year, month, 1);
   const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
 
-  const { accounts } = await getAccountBalances(year, month);
   let previousCarryOver = 0;
   if (dbUser?.accountId) {
-    const acc = accounts.find(a => a.id === dbUser.accountId);
-    if (acc) {
+    const ownAcc = await prisma.account.findUnique({
+      where: { id: dbUser.accountId },
+      select: { openingBalance: true },
+    });
+    if (ownAcc) {
       // In this system, negative balance means they owe us money (Upad)
-      previousCarryOver = (Number(acc.openingBalance) || 0) * -1;
+      previousCarryOver = (Number(ownAcc.openingBalance) || 0) * -1;
     }
   }
 

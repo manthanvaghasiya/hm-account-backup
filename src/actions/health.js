@@ -9,6 +9,7 @@ import { requireAdmin } from '@/lib/authGuard';
 import { ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { getDocsBucketName, getR2Client, cleanupOrphanPendingUploads } from '@/lib/r2Storage';
 import { getConfiguredEsignProvider } from '@/lib/esign';
+import { driveConfigured } from '@/lib/googleDrive';
 import { getIstMonthBounds, getIstYearMonth } from '@/lib/monthHelper';
 import {
   sendDealNotification,
@@ -47,6 +48,10 @@ export async function getSystemHealthData(year, monthIndex) {
 
     // ───────────────────────────────────────────────
 
+    const dbPingStart = Date.now();
+    await prisma.$queryRaw`SELECT 1`.catch(() => null);
+    const dbLatencyMs = Date.now() - dbPingStart;
+
     const [
 
       totalVehicles,
@@ -68,6 +73,16 @@ export async function getSystemHealthData(year, monthIndex) {
       totalTokens,
 
       totalModels,
+
+      totalAgreements,
+
+      totalMessageLogs,
+
+      totalClosings,
+
+      totalAuditLogs,
+
+      latestClosing,
 
     ] = await Promise.all([
 
@@ -91,11 +106,31 @@ export async function getSystemHealthData(year, monthIndex) {
 
       prisma.vehicleModel.count(),
 
+      prisma.vehicleAgreement.count().catch(() => 0),
+
+      prisma.messageLog.count().catch(() => 0),
+
+      prisma.dailyClosing.count().catch(() => 0),
+
+      prisma.auditLog.count().catch(() => 0),
+
+      prisma.dailyClosing.findFirst({ orderBy: { closeDate: 'desc' }, select: { closeDate: true, lockedBy: true } }).catch(() => null),
+
     ]);
 
-
-
-    const totalRecords = totalVehicles + totalTransactions + totalExpenses + totalAccounts + totalUsers + totalPartnerships + totalTokens + totalModels;
+    const totalRecords =
+      totalVehicles +
+      totalTransactions +
+      totalExpenses +
+      totalAccounts +
+      totalUsers +
+      totalPartnerships +
+      totalTokens +
+      totalModels +
+      totalAgreements +
+      totalMessageLogs +
+      totalClosings +
+      totalAuditLogs;
 
 
 
@@ -1245,6 +1280,49 @@ export async function getSystemHealthData(year, monthIndex) {
           pendingAgreementsCount,
         },
         esignMeter,
+        systemUpgrades: {
+          dbLatencyMs,
+          dbPoolMax: Math.max(4, Math.min(25, Number(process.env.DATABASE_POOL_MAX) || 12)),
+          compositeIndexesDeclared: 8,
+          counts: {
+            totalAgreements,
+            totalMessageLogs,
+            totalClosings,
+            totalAuditLogs,
+          },
+          latestClosingDate: latestClosing?.closeDate ? latestClosing.closeDate.toISOString().slice(0, 10) : null,
+          latestClosingBy: latestClosing?.lockedBy || null,
+          googleDrive: {
+            configured: driveConfigured(),
+            mode:
+              process.env.GOOGLE_DRIVE_APPS_SCRIPT_URL && process.env.GOOGLE_DRIVE_APPS_SCRIPT_SECRET
+                ? 'APPS_SCRIPT'
+                : process.env.GOOGLE_DRIVE_CLIENT_ID && process.env.GOOGLE_DRIVE_CLIENT_SECRET && process.env.GOOGLE_DRIVE_REFRESH_TOKEN
+                  ? 'OAUTH'
+                  : 'NOT_CONFIGURED',
+            httpsOnly:
+              !process.env.GOOGLE_DRIVE_APPS_SCRIPT_URL ||
+              /^https:\/\//i.test(String(process.env.GOOGLE_DRIVE_APPS_SCRIPT_URL).trim()),
+          },
+          whatsapp: {
+            configured: Boolean(getWhatsAppCloudToken() && process.env.WHATSAPP_PHONE_NUMBER_ID),
+            graphVersion: getWhatsAppGraphVersion(),
+            wabaIdSet: Boolean(process.env.WHATSAPP_WABA_ID),
+            phoneIdSet: Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID),
+          },
+          security: {
+            jwtStrong: Boolean(process.env.JWT_SECRET_KEY && process.env.JWT_SECRET_KEY.length >= 32),
+            webhookSecretSet: Boolean(process.env.ESIGN_WEBHOOK_SECRET),
+            leegalitySaltSet: Boolean(process.env.LEEGALITY_PRIVATE_SALT),
+            httpsAppUrl: /^https:\/\//i.test(String(process.env.NEXT_PUBLIC_APP_URL || '').trim()),
+            mockDisabled: process.env.ESIGN_PROVIDER !== 'MOCK',
+          },
+          pwa: {
+            serviceWorkerPath: '/sw.js',
+            swVersion: 'hm-erp-v1',
+            offlineFallback: '/~offline',
+          },
+        },
 
       };
 

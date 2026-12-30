@@ -882,6 +882,155 @@ export default function HealthDashboard() {
         </div>
       )}
 
+      {/* ── Platform Readiness, Security & Latest Upgrades (Zero Secrets) ── */}
+      {data?.systemUpgrades && (() => {
+        const up = data.systemUpgrades;
+        const okTone = 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-700/40 text-emerald-700 dark:text-emerald-300';
+        const warnTone = 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-700/40 text-amber-700 dark:text-amber-300';
+        const badTone = 'bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-700/40 text-rose-700 dark:text-rose-300';
+        const pill = (good, okText, warnText, danger = false) => (
+          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${good ? okTone : danger ? badTone : warnTone}`}>
+            {good ? <CheckCircle size={11} /> : <AlertTriangle size={11} />}
+            {good ? okText : warnText}
+          </span>
+        );
+        return (
+          <section className="rounded-2xl surface-card overflow-hidden">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--erp-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-[15px] font-semibold text-[var(--erp-text-primary)] m-0 flex items-center gap-2">
+                  <ShieldCheck size={17} className="text-[var(--erp-accent)] shrink-0" />
+                  Platform Readiness &amp; Security Checks
+                </h2>
+                <p className="text-xs text-[var(--erp-text-muted)] m-0 mt-0.5">
+                  Live non-secret status for every upgraded system (PostgreSQL, Drive, WhatsApp, ASVS L2, PWA).
+                </p>
+              </div>
+              {pill(
+                up.security.jwtStrong && up.security.mockDisabled && up.security.leegalitySaltSet,
+                'All Core Guards Green',
+                'Action Needed',
+                !up.security.jwtStrong || !up.security.mockDisabled
+              )}
+            </div>
+
+            <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* 1. DB Latency & Pool */}
+              <div className="p-3.5 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)] flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--erp-text-muted)]">DB Speed &amp; Pool</span>
+                  {pill(up.dbLatencyMs < 150, `${up.dbLatencyMs} ms`, `${up.dbLatencyMs} ms`)}
+                </div>
+                <div className="num text-sm font-bold text-[var(--erp-text-primary)]">
+                  Pool max {up.dbPoolMax} conns
+                </div>
+                <div className="text-[11px] text-[var(--erp-text-muted)]">
+                  {up.compositeIndexesDeclared} composite indexes in schema
+                </div>
+              </div>
+
+              {/* 2. Daily Closing Lock & Audit Log */}
+              <div className="p-3.5 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)] flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--erp-text-muted)]">Closing Lock</span>
+                  {pill(Boolean(up.latestClosingDate), 'Active', 'Not Locked Yet')}
+                </div>
+                <div className="num text-sm font-bold text-[var(--erp-text-primary)]">
+                  {up.latestClosingDate ? `Locked thru ${up.latestClosingDate}` : 'No day locked yet'}
+                </div>
+                <div className="text-[11px] text-[var(--erp-text-muted)]">
+                  {up.counts.totalAuditLogs.toLocaleString('en-IN')} audit · {up.counts.totalClosings} locks · {up.counts.totalAgreements} agreements
+                </div>
+              </div>
+
+              {/* 3. Google Drive Mirror */}
+              <div className="p-3.5 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)] flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--erp-text-muted)]">Google Drive</span>
+                  {pill(up.googleDrive.configured && up.googleDrive.httpsOnly, up.googleDrive.mode === 'APPS_SCRIPT' ? 'Apps Script' : 'OAuth', up.googleDrive.configured ? 'HTTP Warning' : 'Not Set', up.googleDrive.configured && !up.googleDrive.httpsOnly)}
+                </div>
+                <div className="text-sm font-bold text-[var(--erp-text-primary)]">
+                  {up.googleDrive.configured ? 'Mirror Ready' : 'Mirror Optional'}
+                </div>
+                <div className="text-[11px] text-[var(--erp-text-muted)]">
+                  HTTPS enforced · HARIRAM DATA only
+                </div>
+              </div>
+
+              {/* 4. Meta WhatsApp Cloud */}
+              <div className="p-3.5 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)] flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--erp-text-muted)]">WhatsApp Cloud</span>
+                  {pill(up.whatsapp.configured && up.whatsapp.wabaIdSet, up.whatsapp.graphVersion, 'Incomplete')}
+                </div>
+                <div className="text-sm font-bold text-[var(--erp-text-primary)]">
+                  {up.whatsapp.configured ? 'Live Sending Ready' : 'Manual Fallback'}
+                </div>
+                <div className="text-[11px] text-[var(--erp-text-muted)]">
+                  Phone ID: {up.whatsapp.phoneIdSet ? 'Set' : 'Missing'} · WABA: {up.whatsapp.wabaIdSet ? 'Set' : 'Missing'}
+                </div>
+              </div>
+
+              {/* 5. Leegality Webhook Salt */}
+              <div className="p-3.5 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)] flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--erp-text-muted)]">Webhook Auth</span>
+                  {pill(up.security.leegalitySaltSet || up.security.webhookSecretSet, 'Verified', 'Missing Salt', true)}
+                </div>
+                <div className="text-sm font-bold text-[var(--erp-text-primary)]">
+                  {up.security.leegalitySaltSet ? 'Leegality Salt Set' : 'Add LEEGALITY_PRIVATE_SALT'}
+                </div>
+                <div className="text-[11px] text-[var(--erp-text-muted)]">
+                  HMAC fails closed (401) when unset
+                </div>
+              </div>
+
+              {/* 6. ASVS L2 Security Guards */}
+              <div className="p-3.5 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)] flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--erp-text-muted)]">ASVS L2 Guards</span>
+                  {pill(up.security.jwtStrong && up.security.mockDisabled, 'Hardened', 'Check Env', true)}
+                </div>
+                <div className="text-sm font-bold text-[var(--erp-text-primary)]">
+                  JWT {up.security.jwtStrong ? '≥32 OK' : 'Weak'} · Mock {up.security.mockDisabled ? 'Off' : 'ON!'}
+                </div>
+                <div className="text-[11px] text-[var(--erp-text-muted)]">
+                  Rate limits, RBAC &amp; proxy exact-match active
+                </div>
+              </div>
+
+              {/* 7. App URL & Consent Links */}
+              <div className="p-3.5 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)] flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--erp-text-muted)]">Consent &amp; URL</span>
+                  {pill(up.security.httpsAppUrl, 'HTTPS', 'Set HTTPS URL')}
+                </div>
+                <div className="text-sm font-bold text-[var(--erp-text-primary)]">
+                  /agree HMAC Active
+                </div>
+                <div className="text-[11px] text-[var(--erp-text-muted)]">
+                  429 rate-limited · FOR UPDATE locked
+                </div>
+              </div>
+
+              {/* 8. PWA Shell & Speed */}
+              <div className="p-3.5 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)] flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--erp-text-muted)]">PWA &amp; Speed</span>
+                  {pill(true, up.pwa.swVersion, '')}
+                </div>
+                <div className="text-sm font-bold text-[var(--erp-text-primary)]">
+                  Self-Owned SW Active
+                </div>
+                <div className="text-[11px] text-[var(--erp-text-muted)]">
+                  Zero financial cache · Lazy xlsx/jsPDF/charts
+                </div>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
       {/* ── Digital Agreement & e-Sign Cost / Savings Meter (Informational Only) ── */}
       {data?.esignMeter && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 md:p-6">

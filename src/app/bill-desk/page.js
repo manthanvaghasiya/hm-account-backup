@@ -15,6 +15,7 @@ export default async function BillDeskPage() {
       inStockCars={data.inStockCars}
       vehicleModels={data.vehicleModels}
       initialRecentBills={data.recentBills}
+      initialPendingApprovals={data.pendingApprovals || []}
       currentUser={data.currentUser}
     />
   );

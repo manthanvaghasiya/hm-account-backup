@@ -48,6 +48,7 @@ const SHEET_GROUPS = [
     id: 'overview',
     label: 'Overview',
     items: [
+      { name: 'Showroom Overview', shortName: 'Home', path: '/', Icon: Home, role: 'ADMIN' },
       { name: 'Profit Dashboard', shortName: 'Profit', path: '/profit', Icon: LayoutDashboard, role: 'ADMIN' },
     ],
   },
@@ -55,15 +56,8 @@ const SHEET_GROUPS = [
     id: 'deals',
     label: 'Showroom Deals',
     items: [
+      { name: 'Bill Desk', shortName: 'Bills', path: '/bill-desk', Icon: FileText, role: 'ADMIN' },
       { name: 'Agreements Hub', shortName: 'Agreements', path: '/agreements', Icon: FileCheck2, role: 'ADMIN' },
-    ],
-  },
-  {
-    id: 'finance',
-    label: 'Money & Ledgers',
-    items: [
-      { name: 'Master Capital', shortName: 'Capital', path: '/accounts', Icon: Landmark, role: 'ADMIN' },
-      { name: 'Ledger History', shortName: 'History', path: '/history', Icon: BookOpen, role: 'ADMIN' },
     ],
   },
   {
@@ -160,9 +154,9 @@ export default function MobileBottomNav({ session, initialMonth }) {
       ];
     }
     return [
-      { shortName: 'Home', path: '/', Icon: Home },
+      { shortName: 'Capital', path: '/accounts', Icon: Landmark },
       { shortName: 'Stock', path: '/inventory', Icon: Car },
-      { shortName: 'Bills', path: '/bill-desk', Icon: FileText },
+      { shortName: 'History', path: '/history', Icon: BookOpen },
       { shortName: 'Ledger', path: '/expenses', Icon: Receipt },
     ];
   }, [role]);

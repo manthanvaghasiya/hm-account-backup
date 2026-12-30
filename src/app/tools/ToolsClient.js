@@ -311,9 +311,9 @@ export default function ToolsClient({ initialData, loadError }) {
       {/* WhatsApp Template Status Check (Read-Only) */}
       <Card
         title="WhatsApp Template Status (Meta Cloud)"
-        subtitle="Check live approval status & language codes for purchase_signed_document_v2, sell_signed_document_v2, signed_document & sell_signed_document."
+        subtitle="Check live approval status & language codes for your configured purchase and sale document templates."
         headerAction={
-          <Button size="sm" icon={MessageSquare} loading={waBusy} onClick={handleCheckWaTemplates}>
+          <Button size="sm" fullWidth className="sm:w-auto" icon={MessageSquare} loading={waBusy} onClick={handleCheckWaTemplates}>
             Check WA Templates
           </Button>
         }

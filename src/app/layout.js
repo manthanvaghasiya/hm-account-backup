@@ -93,9 +93,7 @@ export default async function RootLayout({ children }) {
                   if (meta) {
                     meta.setAttribute('content', isDark ? '#0b0f17' : '#f6f7f9');
                   }
-                  if (localStorage.getItem('hm_text_scale') === 'large') {
-                    document.documentElement.setAttribute('data-text-scale', 'large');
-                  }
+                  document.documentElement.removeAttribute('data-text-scale');
                 } catch(e) {}
               })();
             `

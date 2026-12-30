@@ -71,7 +71,7 @@ self.addEventListener('fetch', (event) => {
   const isImmutableStatic =
     url.pathname.startsWith('/_next/static/') ||
     url.pathname === '/manifest.webmanifest' ||
-    /^\/(?:icon|apple-icon|hariram-mark|without_background_logo)[a-z0-9_-]*\.(?:svg|png|webp|ico)$/i.test(
+    /^\/(?:icon|apple-icon|hariram-mark|without_background_logo|navbar-logo)[a-z0-9_-]*\.(?:svg|png|webp|ico)$/i.test(
       url.pathname
     );
 

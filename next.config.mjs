@@ -54,7 +54,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/:path(icon.*|apple-icon.*|hariram-mark.*|without_background_logo.*)',
+        source: '/:path(icon.*|apple-icon.*|hariram-mark.*|without_background_logo.*|navbar-logo.*)',
         headers: [
           {
             key: 'Cache-Control',

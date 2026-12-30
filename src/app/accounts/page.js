@@ -146,7 +146,7 @@ export default async function AccountsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 text-xs">
             {[
               { label: 'Cash Drawers', val: totalCashLiquid, dot: 'bg-[#059669] dark:bg-[#34d399]' },
               { label: 'Bank Accounts', val: totalBankLiquid, dot: 'bg-[#0284c7] dark:bg-[#38bdf8]' },
@@ -155,15 +155,15 @@ export default async function AccountsPage() {
             ].map((item) => (
               <div
                 key={item.label}
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)]"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-3 py-2.5 sm:py-2 rounded-xl bg-[var(--erp-surface-subtle)]/70 border border-[var(--erp-border)] min-w-0"
               >
-                <span className="flex items-center gap-2 min-w-0">
+                <span className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                   <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
-                  <span className="text-[var(--erp-text-secondary)] font-medium truncate">
+                  <span className="text-[11px] sm:text-xs text-[var(--erp-text-secondary)] font-medium truncate">
                     {item.label}
                   </span>
                 </span>
-                <span className="num font-bold text-[var(--erp-text-primary)] shrink-0">
+                <span className="num text-[13px] sm:text-xs font-bold text-[var(--erp-text-primary)] whitespace-nowrap">
                   ₹{item.val.toLocaleString('en-IN')}
                 </span>
               </div>

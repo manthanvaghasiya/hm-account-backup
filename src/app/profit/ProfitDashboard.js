@@ -158,7 +158,7 @@ export default async function ProfitDashboard() {
               Total Operating Capital
               <InfoHint text="Combined liquid Cash + Bank funds immediately available to buy cars or pay expenses." />
             </div>
-            <div className="num text-[28px] sm:text-[32px] font-bold tracking-[-0.03em] text-white mt-2 truncate">
+            <div className="num text-[26px] sm:text-[32px] font-bold tracking-[-0.03em] text-white mt-2 leading-tight break-words">
               ₹{capitalMetrics.total.toLocaleString('en-IN')}
             </div>
             <div className="text-xs text-slate-400 mt-1">Cash + Bank liquidity</div>
@@ -310,7 +310,7 @@ export default async function ProfitDashboard() {
         subtitle="Ownership share, Upad (drawings) withdrawn, and remaining balance"
         headerAction={
           foundersList.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:flex-wrap sm:items-center sm:w-auto">
               <EditPartnersModal partners={foundersList} />
               <FoundersUpadModal founders={foundersList} ledgerAccounts={accounts} />
             </div>
@@ -336,18 +336,18 @@ export default async function ProfitDashboard() {
                   key={founder.id}
                   className="rounded-2xl bg-[var(--erp-surface-subtle)]/60 border border-[var(--erp-border)] p-5 flex flex-col gap-4"
                 >
-                  <div className="flex items-start justify-between gap-3 pb-4 border-b border-[var(--erp-border)]">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--erp-border)]">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-lg font-bold text-[var(--erp-text-primary)] m-0 truncate">
+                        <h3 className="text-lg font-bold text-[var(--erp-text-primary)] m-0 break-words">
                           {founder.name}
                         </h3>
-                        <span className="num text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[var(--erp-accent-soft)] text-[var(--erp-accent)] border border-[var(--erp-accent-border)]">
+                        <span className="num text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[var(--erp-accent-soft)] text-[var(--erp-accent)] border border-[var(--erp-accent-border)] whitespace-nowrap">
                           {Math.round(sharePercent * 10000) / 100}% Stake
                         </span>
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
+                    <div className="sm:text-right shrink-0">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--erp-text-muted)]">
                         Profit Share
                       </div>
@@ -396,13 +396,13 @@ export default async function ProfitDashboard() {
                         {recent.map((tx, idx) => (
                           <div
                             key={idx}
-                            className="flex justify-between items-center bg-[var(--erp-surface)] px-3 py-2 rounded-lg border border-[var(--erp-border)] text-xs gap-2"
+                            className="flex justify-between items-start sm:items-center bg-[var(--erp-surface)] px-3 py-2 rounded-lg border border-[var(--erp-border)] text-xs gap-2"
                           >
-                            <div className="min-w-0">
-                              <span className="num font-semibold text-[var(--erp-text-primary)]">
+                            <div className="min-w-0 flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2">
+                              <span className="num font-semibold text-[var(--erp-text-primary)] shrink-0">
                                 {new Date(tx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
                               </span>
-                              <span className="text-[10.5px] text-[var(--erp-text-muted)] ml-2 truncate">
+                              <span className="text-[10.5px] text-[var(--erp-text-muted)] break-words">
                                 {tx.mode} · {tx.description}
                               </span>
                             </div>

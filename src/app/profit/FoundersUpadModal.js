@@ -66,21 +66,22 @@ export default function FoundersUpadModal({ founders, ledgerAccounts }) {
   return (
     <>
       <button 
+        type="button"
         onClick={() => setIsOpen(true)}
-        className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-3 rounded-lg font-bold shadow-md transition-all text-[13px] whitespace-nowrap"
+        className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-[var(--erp-accent)] hover:bg-[var(--erp-accent-hover)] text-white dark:text-[#0b0f17] py-2.5 sm:py-2 px-3 md:px-4 rounded-xl sm:rounded-lg font-bold shadow-sm transition-all text-[13px] md:text-sm whitespace-nowrap cursor-pointer active:scale-[0.98]"
       >
-        <HandCoins size={14} />
+        <HandCoins size={15} />
         Take Upad
       </button>
 
       {mounted && isOpen && createPortal(
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[100000] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200">
           <div 
             className="absolute inset-0" 
             onClick={() => { setIsOpen(false); setAmount(''); setError(null); }}
           ></div>
           
-          <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md relative z-10 flex flex-col max-h-[90vh] animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-4 duration-300">
+          <div role="dialog" aria-modal="true" aria-label="Take Upad" className="bg-[var(--erp-surface)] text-[var(--erp-text-primary)] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md relative z-10 flex flex-col max-h-[92dvh] border border-[var(--erp-border)] pb-[env(safe-area-inset-bottom,0px)]">
             {/* Mobile Drag Indicator */}
             <div className="sm:hidden flex justify-center pt-3 pb-1 bg-slate-50 shrink-0">
               <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>

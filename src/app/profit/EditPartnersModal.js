@@ -64,17 +64,18 @@ export default function EditPartnersModal({ partners }) {
   return (
     <>
       <button 
+        type="button"
         onClick={() => setIsOpen(true)}
-        className="flex-shrink-0 flex items-center justify-center gap-1.5 bg-white text-indigo-700 hover:bg-indigo-50 py-2 px-3 md:px-4 rounded-lg font-bold shadow-sm transition-colors text-[13px] md:text-sm border border-indigo-200 whitespace-nowrap"
+        className="w-full sm:w-auto flex-shrink-0 flex items-center justify-center gap-1.5 bg-[var(--erp-surface)] text-[var(--erp-accent)] hover:bg-[var(--erp-accent-soft)] py-2.5 sm:py-2 px-3 md:px-4 rounded-xl sm:rounded-lg font-bold shadow-sm transition-colors text-[13px] md:text-sm border border-[var(--erp-accent-border)] whitespace-nowrap cursor-pointer active:scale-[0.98]"
       >
-        <Pencil size={16} />
+        <Pencil size={15} />
         Edit Partners
       </button>
 
       {mounted && isOpen && createPortal(
-        <div className="fixed inset-0 z-[100] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100000] flex flex-col justify-end md:justify-center md:items-center p-0 md:p-4 bg-slate-950/60 backdrop-blur-sm">
           <div className="absolute inset-0" onClick={() => setIsOpen(false)}></div>
-          <div className="bg-white rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-4 duration-300">
+          <div role="dialog" aria-modal="true" aria-label="Edit Business Partners" className="bg-[var(--erp-surface)] text-[var(--erp-text-primary)] rounded-t-3xl md:rounded-2xl shadow-xl w-full max-w-lg max-h-[92dvh] overflow-hidden flex flex-col relative z-10 border border-[var(--erp-border)] pb-[env(safe-area-inset-bottom,0px)]">
             <div className="md:hidden flex justify-center pt-4 pb-2 bg-slate-50 shrink-0">
               <div className="w-12 h-1.5 bg-slate-200 rounded-full"></div>
             </div>

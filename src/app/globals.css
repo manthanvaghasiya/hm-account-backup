@@ -102,10 +102,6 @@ html[data-theme="dark"] {
 }
 
 /* Base resets & Premium Typography */
-html[data-text-scale="large"] {
-  font-size: 109%;
-}
-
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;

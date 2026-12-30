@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Search } from 'lucide-react';
-import { usePreferences, hapticTap } from '@/lib/usePreferences';
 import GlobalMonthSelector from './GlobalMonthSelector';
 import GlobalQuickSearch from './GlobalQuickSearch';
 import ThemeToggle from './ThemeToggle';
@@ -62,13 +61,6 @@ function parseInitialMonth(initialMonth) {
 export default function TopBar({ session, initialMonth }) {
   const pathname = usePathname();
   const [globalMonth, setGlobalMonth] = useState(() => parseInitialMonth(initialMonth));
-  const [prefs, updatePrefs] = usePreferences();
-  const isLargeText = prefs.textScale === 'large';
-
-  const toggleTextScale = useCallback(() => {
-    hapticTap(8);
-    updatePrefs({ textScale: isLargeText ? 'normal' : 'large' });
-  }, [isLargeText, updatePrefs]);
 
   useEffect(() => {
     const onMonthSync = (e) => {
@@ -116,21 +108,29 @@ export default function TopBar({ session, initialMonth }) {
 
   return (
     <header className="sticky top-0 z-20 shrink-0 pt-[env(safe-area-inset-top,0px)] bg-[var(--erp-surface)]/95 backdrop-blur-xl border-b border-[var(--erp-border)] no-print erp-fixed-chrome">
-      <div className="h-14 px-3 sm:px-6 flex items-center justify-between gap-2.5">
-      {/* Left: Mobile Monogram + Current Page Context */}
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="h-[52px] sm:h-14 px-3 sm:px-6 flex items-center justify-between gap-2">
+      {/* Left: Transparent Website-Matched Mobile Logo + Page Context */}
+      <div className="flex items-center gap-2 min-w-0">
         <Link
           href={homePath}
           aria-label="Hariram Motors Home"
-          className="lg:hidden h-9 px-2.5 rounded-xl bg-gradient-to-br from-[#1d1736] via-[#121629] to-[#0b0f17] border border-[#a794eb]/30 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-transform"
+          className="lg:hidden inline-flex items-center shrink-0 active:scale-95 transition-transform"
         >
           <Image
-            src="/without_background_logo.png"
+            src="/navbar-logo-light.png"
             alt="Hariram Motors"
             width={600}
             height={179}
             priority
-            className="h-[21px] w-auto object-contain"
+            className="h-7 w-auto object-contain block dark:hidden"
+          />
+          <Image
+            src="/navbar-logo.png"
+            alt="Hariram Motors"
+            width={600}
+            height={179}
+            priority
+            className="h-7 w-auto object-contain hidden dark:block"
           />
         </Link>
 
@@ -139,14 +139,17 @@ export default function TopBar({ session, initialMonth }) {
             {meta.section}
           </span>
           <span className="hidden sm:inline text-[var(--erp-border-strong)] select-none">/</span>
-          <span className="text-[12.5px] sm:text-sm font-semibold text-[var(--erp-text-primary)] tracking-[-0.01em] truncate">
+          <span className="hidden sm:inline text-sm font-semibold text-[var(--erp-text-primary)] tracking-[-0.01em] truncate">
+            {meta.title}
+          </span>
+          <span className="sm:hidden text-[11.5px] font-semibold text-[var(--erp-text-muted)] truncate border-l border-[var(--erp-border)] pl-2">
             {meta.title}
           </span>
         </div>
       </div>
 
       {/* Right: Command Search + Month Pill + Theme Toggle */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {!isStaff && (
           <>
             {/* Desktop Command Palette Button */}
@@ -167,14 +170,14 @@ export default function TopBar({ session, initialMonth }) {
               </kbd>
             </button>
 
-            {/* Mobile Search Trigger */}
+            {/* Mobile Search Trigger (sleek compact) */}
             <button
               type="button"
               onClick={openSearch}
               aria-label="Search vehicles"
-              className="md:hidden w-11 h-11 rounded-xl flex items-center justify-center bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-secondary)] hover:text-[var(--erp-accent)] active:scale-95 transition-transform cursor-pointer"
+              className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--erp-surface-subtle)] border border-[var(--erp-border)] text-[var(--erp-text-secondary)] hover:text-[var(--erp-accent)] active:scale-95 transition-transform cursor-pointer"
             >
-              <Search size={17} />
+              <Search size={15} />
             </button>
           </>
         )}
@@ -188,22 +191,7 @@ export default function TopBar({ session, initialMonth }) {
           />
         </div>
 
-        <button
-          type="button"
-          onClick={toggleTextScale}
-          aria-pressed={isLargeText}
-          aria-label={isLargeText ? 'Switch to normal text size' : 'Switch to larger text size'}
-          title={isLargeText ? 'Text size: Large (tap for Normal)' : 'Text size: Normal (tap for Large)'}
-          className={`w-11 h-11 md:w-8 md:h-8 rounded-xl md:rounded-lg flex items-center justify-center border text-[11px] font-black tracking-tight transition-all active:scale-95 cursor-pointer shrink-0 ${
-            isLargeText
-              ? 'bg-[var(--erp-accent-soft)] border-[var(--erp-accent-border)] text-[var(--erp-accent)]'
-              : 'bg-[var(--erp-surface-subtle)] border-[var(--erp-border)] text-[var(--erp-text-secondary)] hover:text-[var(--erp-text-primary)]'
-          }`}
-        >
-          {isLargeText ? 'A+' : 'A'}
-        </button>
-
-        <ThemeToggle compact={true} className="!w-11 !h-11 md:!w-8 md:!h-8 !rounded-xl md:!rounded-lg" />
+        <ThemeToggle compact={true} className="!w-8 !h-8 !rounded-lg" />
       </div>
       </div>
 

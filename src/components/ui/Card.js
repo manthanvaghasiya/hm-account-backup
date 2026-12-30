@@ -33,20 +33,24 @@ export default function Card({
       {...props}
     >
       {hasHeader && (
-        <div className="px-4 sm:px-6 py-4 border-b border-[var(--erp-border)] flex items-center justify-between gap-3">
-          <div className="min-w-0">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--erp-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0 flex-1">
             {title && (
-              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--erp-text-primary)] m-0 truncate">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--erp-text-primary)] m-0 leading-snug break-words">
                 {title}
               </h2>
             )}
             {subtitle && (
-              <p className="text-xs text-[var(--erp-text-muted)] m-0 mt-0.5 leading-snug">
+              <p className="text-xs text-[var(--erp-text-muted)] m-0 mt-0.5 leading-snug break-words">
                 {subtitle}
               </p>
             )}
           </div>
-          {headerAction && <div className="shrink-0 flex items-center gap-2">{headerAction}</div>}
+          {headerAction && (
+            <div className="w-full sm:w-auto sm:shrink-0 flex flex-wrap items-center gap-2 sm:justify-end">
+              {headerAction}
+            </div>
+          )}
         </div>
       )}
 

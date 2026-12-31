@@ -23,6 +23,7 @@ import {
   sendMetaWhatsAppDocumentTemplate,
   resolveWhatsAppTemplateName,
   resolveSignedDocumentTemplateCandidates,
+  buildSignedDocumentTemplateParams,
   getWhatsAppCloudToken,
   cleanTenDigitMobile,
   buildEsignLinkMessage,
@@ -1197,16 +1198,25 @@ export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
             ).toLocaleString('en-IN'),
           ];
 
+    const docBodyParams = buildSignedDocumentTemplateParams({
+      signerName: agreement.signerName,
+      vehicleLabel,
+    });
     let sendRes = { success: false, error: 'Resend signed PDF failed' };
     let usedTemplateName = templateCandidates[0];
     for (const candidateName of templateCandidates) {
       usedTemplateName = candidateName;
+      const isTwoParamSignedTpl =
+        candidateName === 'purchase_signed_document_v2' ||
+        candidateName === 'sell_signed_document_v2' ||
+        candidateName === 'signed_document' ||
+        candidateName === 'sell_signed_document';
       sendRes = await sendMetaWhatsAppDocumentTemplate({
         mobile: mobile10,
         pdfBuffer: buffer,
         fileName,
         templateName: candidateName,
-        bodyParams,
+        bodyParams: isTwoParamSignedTpl ? docBodyParams : bodyParams,
         lang,
       }).catch((err) => ({ success: false, error: err?.message || 'Document send failed' }));
       if (sendRes?.success) break;
@@ -1244,7 +1254,7 @@ export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
     if (!sendRes.success) {
       return { success: false, error: sendRes.error || 'Could not send signed PDF.', fallbackUrl };
     }
-    return { success: true, messageId: sendRes.messageId || null, fileName };
+    return { success: true, messageId: sendRes.providerMsgId || sendRes.messageId || null, fileName };
   } catch (error) {
     logAuditEvent({ event: 'RESEND_SIGNED_PDF_ERROR', target: `VehicleAgreement:${agreementId}` });
     return { success: false, error: error.message || 'Failed to resend signed PDF.' };

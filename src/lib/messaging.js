@@ -101,7 +101,7 @@ export async function sendMetaWhatsAppDocumentTemplate({
     });
   }
 
-  const langCandidates = languageCode === 'gu' ? ['gu'] : ['en', 'en_US'];
+  const langCandidates = languageCode === 'gu' ? ['gu', 'en', 'en_US'] : ['en', 'en_US'];
   let msgRes = null;
   let msgData = {};
   let usedLanguageCode = langCandidates[0];
@@ -173,10 +173,21 @@ export function resolveSignedDocumentTemplateCandidates(eventType, explicitName 
   const envKey = WHATSAPP_TEMPLATE_ENV_MAP[key];
   const fromEnv = envKey ? String(process.env[envKey] || '').trim() : '';
   const legacySingleEnv = key === 'PURCHASE' ? String(process.env.WHATSAPP_TEMPLATE_NAME || '').trim() : '';
-  const list = [explicitName, fromEnv, legacySingleEnv, DEFAULT_SIGNED_TEMPLATES[key], LEGACY_SIGNED_TEMPLATES[key]]
+  const list = [explicitName, fromEnv, DEFAULT_SIGNED_TEMPLATES[key], legacySingleEnv, LEGACY_SIGNED_TEMPLATES[key]]
     .map((v) => String(v || '').trim())
     .filter(Boolean);
   return [...new Set(list)];
+}
+
+/**
+ * Returns the exact 2-parameter body array expected by Meta's approved signed-document templates:
+ * `purchase_signed_document_v2`, `sell_signed_document_v2`, `signed_document`, `sell_signed_document`.
+ * ({{1}} = Customer/Seller Name, {{2}} = Vehicle Label)
+ */
+export function buildSignedDocumentTemplateParams({ signerName, vehicleLabel }) {
+  const safeName = String(signerName || 'Customer').trim().replace(/[\r\n\t]+/g, ' ').slice(0, 80) || 'Customer';
+  const safeVehicle = String(vehicleLabel || 'Vehicle').trim().replace(/[\r\n\t]+/g, ' ').slice(0, 120) || 'Vehicle';
+  return [safeName, safeVehicle];
 }
 
 export function resolveWhatsAppTemplateName(eventType, explicitName = null) {

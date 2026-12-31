@@ -105,10 +105,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
   const [page, setPage] = useState(1);
   const ITEMS_PER_PAGE = 50;
 
-  // Reset page on filter or tab change
-  useMemo(() => {
-    setPage(1);
-  }, [activeTab, filterType, searchQuery]); // 'ALL', 'CASH', 'BANK', 'TRANSFERS'
+  // Pagination resets directly inside tab/search/filter handlers (avoids setState in render/useMemo)
 
   const applyFilters = (data) => {
     if (!data) return [];
@@ -204,6 +201,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
           onClick={() => {
             setActiveTab('INCOME');
             setFilterType('ALL');
+            setPage(1);
           }}
           className={`rounded-xl px-3 py-2.5 md:px-4 md:py-3 flex flex-row items-center justify-between gap-2 relative overflow-hidden cursor-pointer transition-all duration-200 ${
             activeTab === 'INCOME'
@@ -236,6 +234,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
           onClick={() => {
             setActiveTab('EXPENSE');
             setFilterType('ALL');
+            setPage(1);
           }}
           className={`rounded-xl px-3 py-2.5 md:px-4 md:py-3 flex flex-row items-center justify-between gap-2 relative overflow-hidden cursor-pointer transition-all duration-200 ${
             activeTab === 'EXPENSE'
@@ -287,13 +286,13 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
               placeholder="Search history..."
               className="w-full pl-9 md:pl-11 pr-8 md:pr-11 py-2 md:py-3.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 md:border-2 rounded-lg md:rounded-[1.25rem] focus:outline-none focus:border-indigo-500 focus:ring-2 md:focus:ring-4 focus:ring-indigo-500/20 focus:bg-white dark:focus:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs md:text-[15px] font-semibold transition-all"
             />
             {searchQuery && (
               <button 
-                onClick={() => setSearchQuery('')}
+                onClick={() => { setSearchQuery(''); setPage(1); }}
                 className="absolute inset-y-0 right-0 pr-2.5 md:pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
               >
                 <div className="bg-slate-200/60 dark:bg-slate-700 p-1 md:p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">
@@ -307,7 +306,7 @@ export default function LedgerTabs({ income, expenses, totalIncome, totalExpense
           <div className="relative shrink-0 w-28 sm:w-36 md:w-48">
             <select
               value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
+              onChange={(e) => { setFilterType(e.target.value); setPage(1); }}
               className="w-full appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 md:border-2 rounded-lg md:rounded-[1.25rem] py-2 md:py-3.5 pl-2.5 sm:pl-4 pr-7 sm:pr-10 text-[11px] sm:text-[13px] md:text-[14px] font-bold text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500 focus:ring-2 md:focus:ring-4 focus:ring-indigo-500/20 focus:bg-white dark:focus:bg-slate-800 transition-all cursor-pointer truncate"
             >
               {(activeTab === 'EXPENSE' ? [

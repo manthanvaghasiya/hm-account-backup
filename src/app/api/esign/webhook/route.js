@@ -10,6 +10,7 @@ import {
   sendMetaWhatsAppDocumentTemplate,
   resolveWhatsAppTemplateName,
   resolveSignedDocumentTemplateCandidates,
+  buildSignedDocumentTemplateParams,
   getWhatsAppCloudToken,
   buildBookingTokenMessage,
   buildPurchaseMessage,
@@ -364,6 +365,10 @@ export async function POST(request) {
         const fileName = `Hariram-${agreement.agreementType}-${safeReg}-signed.pdf`;
         let lastDocRes = null;
         let usedTemplateName = templateCandidates[0];
+        const docBodyParams = buildSignedDocumentTemplateParams({
+          signerName: agreement.signerName,
+          vehicleLabel,
+        });
         for (const candidateName of templateCandidates) {
           usedTemplateName = candidateName;
           lastDocRes = await sendMetaWhatsAppDocumentTemplate({
@@ -371,7 +376,12 @@ export async function POST(request) {
             pdfBuffer: signedBuffer,
             fileName,
             templateName: candidateName,
-            bodyParams: templateParams,
+            bodyParams: candidateName === 'purchase_signed_document_v2' ||
+              candidateName === 'sell_signed_document_v2' ||
+              candidateName === 'signed_document' ||
+              candidateName === 'sell_signed_document'
+              ? docBodyParams
+              : templateParams,
             lang: notifyLang,
           }).catch((err) => ({ success: false, error: err?.message || 'Document send failed' }));
           if (lastDocRes?.success) break;

@@ -31,52 +31,41 @@ export default async function StaffLedgerPage() {
   const startDate = new Date(year, month, 1);
   const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
 
-  let previousCarryOver = 0;
-  if (dbUser?.accountId) {
-    const ownAcc = await prisma.account.findUnique({
-      where: { id: dbUser.accountId },
-      select: { openingBalance: true },
-    });
-    if (ownAcc) {
-      // In this system, negative balance means they owe us money (Upad)
-      previousCarryOver = (Number(ownAcc.openingBalance) || 0) * -1;
-    }
-  }
+  // Parallelize ownAcc, expensesRaw, and advancesRaw (cuts 3 sequential round-trips -> 1!)
+  const [ownAcc, expensesRaw, advancesRaw] = await Promise.all([
+    dbUser?.accountId
+      ? prisma.account.findUnique({
+          where: { id: dbUser.accountId },
+          select: { openingBalance: true },
+        })
+      : Promise.resolve(null),
+    prisma.expense.findMany({
+      where: {
+        submittedById: session.userId,
+        date: { gte: startDate, lte: endDate }
+      },
+      orderBy: { date: 'desc' },
+      include: { vehicle: { select: { id: true, make: true, model: true, year: true, registration: true } } }
+    }),
+    dbUser?.accountId
+      ? prisma.transaction.findMany({
+          where: {
+            accountId: dbUser.accountId,
+            OR: [
+              { category: 'INTERNAL_TRANSFER', type: 'CREDIT' },
+              { category: 'UPAD_WITHDRAWAL', type: 'DEBIT' },
+              { category: 'UPAD_REPAYMENT', type: 'CREDIT' },
+              { category: 'SALARY' }
+            ],
+            date: { gte: startDate, lte: endDate }
+          },
+          orderBy: { date: 'desc' }
+        })
+      : Promise.resolve([]),
+  ]);
 
-  const expensesRaw = await prisma.expense.findMany({
-    where: {
-      submittedById: session.userId,
-      date: {
-        gte: startDate,
-        lte: endDate
-      }
-    },
-    orderBy: { date: 'desc' },
-    include: {
-      vehicle: true
-    }
-  });
-
-  // Fetch Advances given to this staff member (Internal Transfers to their account)
-  let advancesRaw = [];
-  if (dbUser?.accountId) {
-      advancesRaw = await prisma.transaction.findMany({
-        where: {
-          accountId: dbUser.accountId,
-          OR: [
-            { category: 'INTERNAL_TRANSFER', type: 'CREDIT' },
-            { category: 'UPAD_WITHDRAWAL', type: 'DEBIT' },
-            { category: 'UPAD_REPAYMENT', type: 'CREDIT' },
-            { category: 'SALARY' }
-          ],
-          date: {
-            gte: startDate,
-            lte: endDate
-          }
-        },
-        orderBy: { date: 'desc' }
-      });
-    }
+  // In this system, negative balance means they owe us money (Upad)
+  const previousCarryOver = ownAcc ? (Number(ownAcc.openingBalance) || 0) * -1 : 0;
 
     const baseTransactions = [
       ...expensesRaw.map(exp => {

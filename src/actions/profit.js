@@ -19,61 +19,51 @@ export async function getMonthlyProfitData(year, monthIndex) {
     year = bounds.year;
     monthIndex = bounds.month;
 
-    // 1. Fetch Sold Vehicles for the month
-    const soldVehicles = await prisma.vehicle.findMany({
-      where: {
-        status: 'SOLD',
-        saleDate: {
-          gte: startDate.toISOString(),
-          lte: endDate.toISOString()
-        }
-      },
-      include: {
-        partnerships: {
-          include: {
-            partnerAccount: true
-          }
+    // Run all 6 independent monthly queries in parallel (cuts remote DB wait ~5x!)
+    const startIso = startDate.toISOString();
+    const endIso = endDate.toISOString();
+    const [
+      soldVehicles,
+      officeExpenses,
+      inStockVehicles,
+      ledgerExpRes,
+      ledgerIncRes,
+      allAccounts,
+    ] = await Promise.all([
+      prisma.vehicle.findMany({
+        where: {
+          status: 'SOLD',
+          saleDate: { gte: startIso, lte: endIso }
         },
-        expenses: true
-      },
-      orderBy: {
-        saleDate: 'desc'
-      }
-    });
-
-    // 2. Fetch Office Expenses for the month
-    const officeExpenses = await prisma.expense.findMany({
-      where: {
-        expenseType: 'OFFICE_EXPENSE',
-        date: {
-          gte: startDate.toISOString(),
-          lte: endDate.toISOString()
+        include: {
+          partnerships: { include: { partnerAccount: true } },
+          expenses: true
+        },
+        orderBy: { saleDate: 'desc' }
+      }),
+      prisma.expense.findMany({
+        where: {
+          expenseType: 'OFFICE_EXPENSE',
+          date: { gte: startIso, lte: endIso }
+        },
+        select: { id: true, description: true, amount: true, date: true },
+        orderBy: { date: 'desc' }
+      }),
+      prisma.vehicle.findMany({
+        where: { status: 'IN_STOCK' },
+        select: {
+          purchasePrice: true,
+          purchasePendingBalance: true,
+          partnerships: { select: { investmentAmount: true } }
         }
-      },
-      orderBy: {
-        date: 'desc'
-      }
-    });
+      }),
+      getAllExpenses(year, monthIndex),
+      getAllIncome(year, monthIndex),
+      prisma.account.findMany({
+        select: { id: true, name: true, type: true }
+      }),
+    ]);
 
-    // 3. Fetch Car Expenses for the month
-    const carExpenses = await prisma.expense.findMany({
-      where: {
-        expenseType: 'CAR_EXPENSE',
-        date: {
-          gte: startDate.toISOString(),
-          lte: endDate.toISOString()
-        }
-      }
-    });
-
-    // 4. Fetch In-Stock Vehicles
-    const inStockVehicles = await prisma.vehicle.findMany({
-      where: { status: 'IN_STOCK' },
-      include: {
-        expenses: true,
-        partnerships: true
-      }
-    });
     const inStockCount = inStockVehicles.length;
     const inStockValue = inStockVehicles.reduce((sum, v) => {
       const partnerInvestment = math.sum(v.partnerships?.map((p) => p.investmentAmount || 0) || []);
@@ -81,24 +71,24 @@ export async function getMonthlyProfitData(year, monthIndex) {
       return math.add(sum, Math.max(0, math.sub(math.sub(v.purchasePrice || 0, partnerInvestment), firmPending)));
     }, 0);
 
-    // 5. Process calculations
+    // 5. Process calculations (skip payout query when 0 vehicles sold this month)
     const soldVehicleIds = soldVehicles.map(v => v.id);
-    const allProfitPayouts = await prisma.transaction.findMany({
-      where: {
-        referenceId: { in: soldVehicleIds },
-        category: 'GENERAL',
-        type: 'DEBIT',
-        account: {
-          type: { in: ['BANK', 'CASH'] }
-        },
-        OR: [
-          { description: { contains: 'Paid Full Settlement' } },
-          { description: { contains: 'Paid Settlement' } },
-          { description: { contains: 'Settlement' } }
-        ]
-      },
-      include: { account: true }
-    });
+    const allProfitPayouts = soldVehicleIds.length > 0
+      ? await prisma.transaction.findMany({
+          where: {
+            referenceId: { in: soldVehicleIds },
+            category: 'GENERAL',
+            type: 'DEBIT',
+            account: { type: { in: ['BANK', 'CASH'] } },
+            OR: [
+              { description: { contains: 'Paid Full Settlement' } },
+              { description: { contains: 'Paid Settlement' } },
+              { description: { contains: 'Settlement' } }
+            ]
+          },
+          select: { referenceId: true, description: true, amount: true }
+        })
+      : [];
 
     let totalGrossProfit = 0;
     let totalPartnerDeductions = 0;
@@ -176,8 +166,8 @@ export async function getMonthlyProfitData(year, monthIndex) {
       date: exp.date
     }));
 
-    const { expenses: ledgerExpenses } = await getAllExpenses(year, monthIndex);
-    const { income: ledgerIncome } = await getAllIncome(year, monthIndex);
+    const ledgerExpenses = ledgerExpRes?.expenses;
+    const ledgerIncome = ledgerIncRes?.income;
 
     // Pure Cash-Basis Calculations for Dashboard
     let totalOfficeExpenseAmount = 0;
@@ -185,7 +175,6 @@ export async function getMonthlyProfitData(year, monthIndex) {
     let totalAdvanceAmount = 0;
 
     const { calculateCashBasisExpense, calculateCashBasisIncome } = require('@/lib/cashBasis');
-    const allAccounts = await prisma.account.findMany();
 
     const totalLedgerExpenses = ledgerExpenses?.reduce((sum, exp) => {
       const cashBasisAmount = calculateCashBasisExpense(exp, allAccounts);
@@ -249,30 +238,40 @@ export async function getMonthlyProfitData(year, monthIndex) {
 export async function getPendingPayables() {
   try {
     await requireAdmin();
-    const pendingVehicles = await prisma.vehicle.findMany({
-      where: {
-        purchasePendingBalance: { gt: 0 }
-      },
-      include: {
-        payableAccount: true
-      },
-      orderBy: {
-        purchaseDate: 'desc'
-      }
-    });
-
-    const pendingReceivablesVehicles = await prisma.vehicle.findMany({
-      where: {
-        salePendingBalance: { gt: 0 },
-        status: 'SOLD'
-      },
-      include: {
-        receivableAccount: true
-      },
-      orderBy: {
-        saleDate: 'desc'
-      }
-    });
+    const [pendingVehicles, pendingReceivablesVehicles, accountsRaw] = await Promise.all([
+      prisma.vehicle.findMany({
+        where: { purchasePendingBalance: { gt: 0 } },
+        select: {
+          id: true,
+          make: true,
+          model: true,
+          registration: true,
+          purchaseDate: true,
+          purchasePendingBalance: true,
+          payableAccountId: true,
+          payableAccount: { select: { name: true, type: true } }
+        },
+        orderBy: { purchaseDate: 'desc' }
+      }),
+      prisma.vehicle.findMany({
+        where: { salePendingBalance: { gt: 0 }, status: 'SOLD' },
+        select: {
+          id: true,
+          make: true,
+          model: true,
+          registration: true,
+          saleDate: true,
+          salePendingBalance: true,
+          receivableAccountId: true,
+          receivableAccount: { select: { name: true, type: true } }
+        },
+        orderBy: { saleDate: 'desc' }
+      }),
+      prisma.account.findMany({
+        where: { type: { in: ['CASH', 'BANK'] } },
+        orderBy: { name: 'asc' }
+      })
+    ]);
 
     // Serialize
     const payables = pendingVehicles.map(v => ({
@@ -298,16 +297,6 @@ export async function getPendingPayables() {
       receivableAccountName: v.receivableAccount?.name || 'Unknown Agent/Buyer',
       receivableAccountType: v.receivableAccount?.type || 'UNKNOWN'
     }));
-
-    // Fetch cash/bank accounts for payment dropdown
-    const accountsRaw = await prisma.account.findMany({
-      where: {
-        type: {
-          in: ['CASH', 'BANK']
-        }
-      },
-      orderBy: { name: 'asc' }
-    });
 
     const accounts = accountsRaw.map(acc => ({
       ...acc,
@@ -631,7 +620,8 @@ export async function getFoundersData(year, monthIndex) {
   try {
     await requireAdmin();
     const founders = await prisma.account.findMany({
-      where: { type: 'PARTNER' }
+      where: { type: 'PARTNER' },
+      select: { id: true, name: true, profitShare: true }
     });
     
     let dateFilter = {};
@@ -640,15 +630,28 @@ export async function getFoundersData(year, monthIndex) {
       dateFilter = { gte: gte.toISOString(), lte: lte.toISOString() };
     }
 
+    const founderIds = founders.map(f => f.id);
+    const allFounderTxs = founderIds.length > 0
+      ? await prisma.transaction.findMany({
+          where: {
+            accountId: { in: founderIds },
+            ...(year !== undefined ? { date: dateFilter } : {})
+          },
+          select: { id: true, accountId: true, date: true, type: true, amount: true, transactionMode: true, description: true },
+          orderBy: { date: 'desc' }
+        })
+      : [];
+
+    const txsByAccount = new Map();
+    for (const t of allFounderTxs) {
+      const bucket = txsByAccount.get(t.accountId);
+      if (bucket) bucket.push(t);
+      else txsByAccount.set(t.accountId, [t]);
+    }
+
     const result = [];
     for (const acc of founders) {
-      const txs = await prisma.transaction.findMany({
-        where: { 
-          accountId: acc.id,
-          ...(year !== undefined ? { date: dateFilter } : {})
-        },
-        orderBy: { date: 'desc' }
-      });
+      const txs = txsByAccount.get(acc.id) || [];
       
       let monthDebits = 0;
       let monthCredits = 0;

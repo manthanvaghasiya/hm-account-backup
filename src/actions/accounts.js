@@ -79,8 +79,23 @@ export async function getAccountBalances(year, month) {
           }
         },
         partnerships: {
-          include: {
-            vehicle: true
+          select: {
+            id: true,
+            investmentAmount: true,
+            profitSharePercentage: true,
+            vehicle: {
+              select: {
+                id: true,
+                make: true,
+                model: true,
+                registration: true,
+                status: true,
+                saleDate: true,
+                purchaseDate: true,
+                profit: true,
+                purchasePrice: true
+              }
+            }
           },
           orderBy: { createdAt: 'desc' }
         }

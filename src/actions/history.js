@@ -11,31 +11,40 @@ export async function getAllExpenses(year, month) {
     if (!session || session.role !== 'ADMIN') return { success: false, error: 'Unauthorized' };
 
     const { startDate, endDate } = getIstMonthBounds(year, month);
+    const startIso = startDate.toISOString();
+    const endIso = endDate.toISOString();
 
-    const allExpenses = await prisma.expense.findMany({
-      where: {
-        date: {
-          gte: startDate.toISOString(),
-          lte: endDate.toISOString()
-        }
-      },
-      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-      include: {
-        vehicle: true,
-        submittedBy: true
-      }
-    });
+    // Run all 3 independent history queries in parallel (3x faster!)
+    const [allExpenses, allAccounts, rawTx] = await Promise.all([
+      prisma.expense.findMany({
+        where: { date: { gte: startIso, lte: endIso } },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        include: { vehicle: true, submittedBy: true }
+      }),
+      prisma.account.findMany({
+        select: { id: true, name: true, type: true }
+      }),
+      prisma.transaction.findMany({
+        where: {
+          category: { in: ['VEHICLE_PURCHASE', 'INTERNAL_TRANSFER', 'UPAD_WITHDRAWAL', 'UPAD_REPAYMENT', 'GENERAL'] },
+          OR: [
+            { type: 'DEBIT' },
+            { type: 'CREDIT', category: 'VEHICLE_PURCHASE' }
+          ],
+          date: { gte: startIso, lte: endIso }
+        },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        include: { account: true }
+      }),
+    ]);
 
+    const accountsMap = new Map(allAccounts.map((a) => [a.id, a]));
     const expensesRaw = allExpenses.filter(exp => exp.expenseType !== 'INCOME');
-
-    const allAccounts = await prisma.account.findMany({
-      select: { id: true, name: true, type: true }
-    });
 
     const expenses = expensesRaw.map(exp => {
       let finalAmount = Number(exp.amount);
 
-      const paymentAccount = allAccounts.find(a => a.id === exp.requestedAccountId);
+      const paymentAccount = accountsMap.get(exp.requestedAccountId);
       let paymentSource = exp.requestedMode || 'PENDING';
       let isStaffAdvance = false;
       let accountType = paymentAccount ? paymentAccount.type : null;
@@ -45,7 +54,7 @@ export async function getAllExpenses(year, month) {
       if (parsedMode.isSplit) {
         // Check if ALL payments in the split are non-CASH and non-BANK
         // We consider the overall expense to be 'UGHRANI' (liability) if NONE of the payments hit cash/bank.
-        const allAccountsForTx = parsedMode.payments.map(p => allAccounts.find(a => a.id === p.accountId));
+        const allAccountsForTx = parsedMode.payments.map(p => accountsMap.get(p.accountId));
         const hasCashOrBank = allAccountsForTx.some(a => a && (a.type === 'CASH' || a.type === 'BANK'));
         
         // If it doesn't touch Cash/Bank, it's essentially an Ughrani/Liability booking
@@ -85,24 +94,6 @@ export async function getAllExpenses(year, month) {
         };
       }
       return processed;
-    });
-
-    const rawTx = await prisma.transaction.findMany({
-      where: {
-        category: { in: ['VEHICLE_PURCHASE', 'INTERNAL_TRANSFER', 'UPAD_WITHDRAWAL', 'UPAD_REPAYMENT', 'GENERAL'] },
-        OR: [
-          { type: 'DEBIT' },
-          { type: 'CREDIT', category: 'VEHICLE_PURCHASE' }
-        ],
-        date: {
-          gte: startDate.toISOString(),
-          lte: endDate.toISOString()
-        }
-      },
-      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-      include: {
-        account: true
-      }
     });
 
     const filteredRawTx = rawTx.filter(tx => {

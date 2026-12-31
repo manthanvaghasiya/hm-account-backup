@@ -1,7 +1,8 @@
 'use client';
 
+import { useRef, useEffect, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Calendar, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Calendar, RotateCcw, Loader2 } from 'lucide-react';
 
 export default function GlobalMonthSelector({
   isExpanded,
@@ -12,21 +13,45 @@ export default function GlobalMonthSelector({
   onTooltipLeave,
 }) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const refreshTimerRef = useRef(null);
   const isSidebar = variant === 'sidebar';
   const isTopbar = variant === 'topbar';
 
   const dateToUse = currentDate || new Date();
 
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('global-month-loading', { detail: { active: isPending } }));
+  }, [isPending]);
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    };
+  }, []);
+
+  const scheduleRefresh = () => {
+    // Immediate visual loading bar feedback at 0ms while coalescing rapid prev/next taps
+    window.dispatchEvent(new CustomEvent('global-month-loading', { detail: { active: true } }));
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null;
+      startTransition(() => {
+        router.refresh();
+      });
+    }, 150);
+  };
+
   const handlePrevMonth = () => {
     const newDate = new Date(dateToUse.getFullYear(), dateToUse.getMonth() - 1, 1);
     onChangeMonth(newDate);
-    router.refresh();
+    scheduleRefresh();
   };
 
   const handleNextMonth = () => {
     const newDate = new Date(dateToUse.getFullYear(), dateToUse.getMonth() + 1, 1);
     onChangeMonth(newDate);
-    router.refresh();
+    scheduleRefresh();
   };
 
   const now = new Date();
@@ -36,7 +61,7 @@ export default function GlobalMonthSelector({
 
   const handleResetToPresent = () => {
     onChangeMonth(new Date());
-    router.refresh();
+    scheduleRefresh();
   };
 
   const monthName = dateToUse.toLocaleString('en-US', { month: 'short', year: 'numeric' });
@@ -96,12 +121,16 @@ export default function GlobalMonthSelector({
           <ChevronLeft size={14} />
         </button>
 
-        <div className="flex items-center gap-1.5 px-1.5 min-w-[92px] justify-center">
-          <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-              isPresentMonth ? 'bg-emerald-500' : 'bg-amber-500'
-            }`}
-          />
+        <div className="flex items-center gap-1.5 px-1.5 min-w-[96px] justify-center">
+          {isPending ? (
+            <Loader2 size={11} className="animate-spin text-[var(--erp-accent)] shrink-0" />
+          ) : (
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                isPresentMonth ? 'bg-emerald-500' : 'bg-amber-500'
+              }`}
+            />
+          )}
           <span
             suppressHydrationWarning
             className={`num text-xs font-semibold tracking-tight select-none whitespace-nowrap ${
@@ -161,13 +190,17 @@ export default function GlobalMonthSelector({
           className="flex items-center justify-center gap-1.5 min-w-0 flex-1"
           title={isPresentMonth ? `Active period: ${monthName}` : `Viewing past period: ${monthName}`}
         >
-          <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-              isPresentMonth
-                ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]'
-                : 'bg-[#E5B53A] shadow-[0_0_6px_rgba(229,181,58,0.85)]'
-            }`}
-          />
+          {isPending ? (
+            <Loader2 size={11} className="animate-spin text-[#F4CD64] shrink-0" />
+          ) : (
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                isPresentMonth
+                  ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]'
+                  : 'bg-[#E5B53A] shadow-[0_0_6px_rgba(229,181,58,0.85)]'
+              }`}
+            />
+          )}
           <span
             suppressHydrationWarning
             className={`text-[11px] font-bold uppercase tracking-[0.1em] select-none truncate ${
@@ -231,10 +264,11 @@ export default function GlobalMonthSelector({
         </button>
         <span
           suppressHydrationWarning
-          className={`text-xs font-black uppercase tracking-wider ${
+          className={`inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider ${
             isPresentMonth ? 'text-slate-800 dark:text-slate-200' : 'text-amber-600 dark:text-amber-300'
           }`}
         >
+          {isPending && <Loader2 size={12} className="animate-spin shrink-0" />}
           {monthName}
         </span>
         <button

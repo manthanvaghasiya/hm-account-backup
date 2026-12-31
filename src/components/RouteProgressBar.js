@@ -78,9 +78,35 @@ export default function RouteProgressBar() {
       }, 6000);
     };
 
+    const handleMonthLoading = (e) => {
+      const active = Boolean(e?.detail?.active);
+      if (active) {
+        stopTimers();
+        setVisible(true);
+        setProgress((prev) => (prev > 10 && prev < 85 ? prev : 28));
+        trickleRef.current = setInterval(() => {
+          setProgress((prev) => (prev < 88 ? prev + Math.max(2, (88 - prev) * 0.18) : prev));
+        }, 140);
+        timerRef.current = setTimeout(() => {
+          stopTimers();
+          setVisible(false);
+          setProgress(0);
+        }, 8000);
+      } else {
+        stopTimers();
+        setProgress(100);
+        timerRef.current = setTimeout(() => {
+          setVisible(false);
+          setProgress(0);
+        }, 160);
+      }
+    };
+
     document.addEventListener('click', handleClick, true);
+    window.addEventListener('global-month-loading', handleMonthLoading);
     return () => {
       document.removeEventListener('click', handleClick, true);
+      window.removeEventListener('global-month-loading', handleMonthLoading);
       stopTimers();
     };
   }, []);

@@ -112,8 +112,6 @@ export const SALE_PX_SLOTS = {
   // Header phones (centered inside the two maroon header boxes)
   phone1: { x: 40, y: 32, w: 170, h: 26 },
   phone2: { x: 584, y: 32, w: 170, h: 26 },
-  // Verification QR (bottom-right next to tagline, zero clutter up top)
-  qr: { x: 704, y: 1044, w: 42, h: 42 },
 
   // Row 1: Buyer Mobile & Seller Mobile
   buyerMobile: { x: 120, y: 136, w: 186, h: 22 },

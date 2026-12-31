@@ -1,5 +1,4 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import QRCode from 'qrcode';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
@@ -344,22 +343,6 @@ async function renderGujaratiSaleBillBookPdf({
     drawFittedText(page, dueDayEn, S.delivDueDay, fontBold, 8.6, maroon, { align: 'center', yOffsetPt: 3 });
   }
 
-  // Non-sensitive verification QR (STRICTLY zero phone, zero price, zero IDs)
-  try {
-    const shortId = String(agreementId || 'DRAFT').slice(0, 12);
-    const qrUrl = `HariramMotors|SALE|${shortId}|${regNo.replace(/[^A-Z0-9]/g, '')}`;
-    const qrDataUrl = await QRCode.toDataURL(qrUrl, {
-      margin: 1,
-      width: 140,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#5b1414', light: '#fdf9f4' },
-    });
-    const qrBytes = Buffer.from(qrDataUrl.split(',')[1], 'base64');
-    const qrImg = await pdfDoc.embedPng(qrBytes);
-    const qrBox = pxBoxToPdfBox(S.qr);
-    page.drawImage(qrImg, { x: qrBox.x, y: qrBox.y, width: qrBox.width, height: qrBox.height });
-  } catch {}
-
   // Tamper-Evident Audit Footer Strip (ASCII/WinAnsi safe)
   const shortRef = sanitizeWinAnsi(agreementId || 'DRAFT').slice(0, 12);
   const hashPayload = JSON.stringify({
@@ -655,22 +638,6 @@ async function renderGujaratiPurchaseBillBookPdf({
     drawFittedText(page, formatNumericDate(dueObj), P.pendingDueDate, fontBold, 8.8, maroon, { align: 'center', yOffsetPt: 2.5 });
     drawFittedText(page, dueDayEn, P.pendingDueDay, fontBold, 8.6, maroon, { align: 'center', yOffsetPt: 2.5 });
   }
-
-  // Non-sensitive verification QR (zero phone, zero price, zero IDs)
-  try {
-    const shortId = String(agreementId || 'DRAFT').slice(0, 12);
-    const qrUrl = `HariramMotors|PURCHASE|${shortId}|${regNo.replace(/[^A-Z0-9]/g, '')}`;
-    const qrDataUrl = await QRCode.toDataURL(qrUrl, {
-      margin: 1,
-      width: 140,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#5b1414', light: '#fdf9f4' },
-    });
-    const qrBytes = Buffer.from(qrDataUrl.split(',')[1], 'base64');
-    const qrImg = await pdfDoc.embedPng(qrBytes);
-    const qrBox = pxBoxToPdfBox(P.qr);
-    page.drawImage(qrImg, { x: qrBox.x, y: qrBox.y, width: qrBox.width, height: qrBox.height });
-  } catch {}
 
   // Tamper-Evident Audit Footer Strip
   const shortRef = sanitizeWinAnsi(agreementId || 'DRAFT').slice(0, 12);

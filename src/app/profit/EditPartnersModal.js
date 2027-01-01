@@ -93,7 +93,7 @@ export default function EditPartnersModal({ partners }) {
               </button>
             </div>
             
-            <form onSubmit={handleSubmit} className="overflow-y-auto p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5 max-h-[75vh]">
+            <form onSubmit={handleSubmit} className="overflow-y-auto overflow-x-hidden min-w-0 w-full max-w-full p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5 max-h-[75vh]">
               {error && (
                 <div className="bg-red-50 text-red-600 border border-red-200 p-4 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm">
                   <AlertCircle size={18} />

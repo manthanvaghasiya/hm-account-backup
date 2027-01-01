@@ -78,7 +78,7 @@ export default function AddAccountModal() {
               </button>
             </div>
             
-            <form action={handleSubmit} className="overflow-y-auto p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5">
+            <form action={handleSubmit} className="overflow-y-auto overflow-x-hidden min-w-0 w-full max-w-full p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5">
               
               <div className="bg-slate-50/50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col gap-4">
                 <div>

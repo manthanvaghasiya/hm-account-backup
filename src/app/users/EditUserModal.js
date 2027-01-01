@@ -73,7 +73,7 @@ export default function EditUserModal({ user }) {
             </div>
             
             {/* Form */}
-            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto min-h-0 p-6 bg-slate-50 dark:bg-slate-900 flex flex-col gap-5" style={{ scrollbarWidth: 'thin' }}>
+            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 min-w-0 w-full max-w-full p-6 bg-slate-50 dark:bg-slate-900 flex flex-col gap-5" style={{ scrollbarWidth: 'thin' }}>
               <input type="hidden" name="id" value={user.id} />
               
               <div>

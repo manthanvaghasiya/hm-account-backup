@@ -363,7 +363,7 @@ export default function TransactionActions({
               </button>
             </div>
             
-            <form onSubmit={handleEdit} className="p-6 pt-4 flex flex-col gap-4 overflow-y-auto max-h-[80vh]">
+            <form onSubmit={handleEdit} className="p-6 pt-4 flex flex-col gap-4 overflow-y-auto overflow-x-hidden min-w-0 w-full max-w-full max-h-[80vh]">
               
               <div className="flex flex-col md:flex-row gap-4 items-start mb-2">
                 <div className="flex-1 w-full">

@@ -875,7 +875,7 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
 
                     {/* Collapsible Gujarati Bill-Book & Delivery Note Details (PDF metadata only) */}
                     {salePartyType === 'CUSTOMER' && (
-                      <div className="mt-2 rounded-2xl border border-rose-200/70 bg-white overflow-hidden shadow-sm">
+                      <div className="shrink-0 mt-2 rounded-2xl border border-rose-200/70 bg-white overflow-hidden shadow-sm">
                         <button
                           type="button"
                           onClick={() => setShowBillBookFields((v) => !v)}

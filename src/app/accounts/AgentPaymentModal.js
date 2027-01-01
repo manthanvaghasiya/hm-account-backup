@@ -228,7 +228,7 @@ export default function AgentPaymentModal({ agentAccounts = [], ledgerAccounts =
             </div>
             
             {/* Form */}
-            <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4 overflow-y-auto max-h-[82vh]">
+            <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4 overflow-y-auto overflow-x-hidden min-w-0 w-full max-w-full max-h-[82vh]">
               {error && (
                 <div className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 p-3 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2">
                   <AlertCircle size={16} className="shrink-0" />

@@ -375,11 +375,11 @@ export default function MobileBottomNav({ session, initialMonth }) {
               style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 24px)' }}
             >
               {visibleSheetGroups.map((group) => (
-                <div key={group.id}>
+                <div key={group.id} className="shrink-0">
                   <div className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--erp-text-muted)]">
                     {group.label}
                   </div>
-                  <div className="rounded-2xl border border-[var(--erp-border)] bg-[var(--erp-surface)] overflow-hidden divide-y divide-[var(--erp-border)]">
+                  <div className="shrink-0 rounded-2xl border border-[var(--erp-border)] bg-[var(--erp-surface)] overflow-hidden divide-y divide-[var(--erp-border)]">
                     {group.items.map((item) => {
                       const Icon = item.Icon;
                       const active = isRouteActive(pathname, item.path);

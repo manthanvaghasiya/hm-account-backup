@@ -233,7 +233,7 @@ export default function SettleCustomerPendingModal({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 overflow-y-auto space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 overflow-y-auto overflow-x-hidden min-w-0 w-full max-w-full space-y-4">
           {error && (
             <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-xs font-semibold flex items-center gap-2">
               <AlertCircle size={15} className="shrink-0" />
@@ -335,7 +335,7 @@ export default function SettleCustomerPendingModal({
                 <span>Settle via Loan Agent (Loan Money Received)</span>
               </div>
               <p className="text-[11px] text-purple-700/90 dark:text-purple-300/80 m-0 leading-relaxed">
-                Customer <strong>{customerName}</strong> will be marked <strong>Fully Settled (₹0)</strong>. The loan payout of <strong>₹{(parseFloat(amount) || 0).toLocaleString('en-IN')}</strong> will be credited (+) to the selected Loan Agent's ledger, reducing their balance.
+                Customer <strong>{customerName}</strong> will be marked <strong>Fully Settled (₹0)</strong>. The loan payout of <strong>₹{(parseFloat(amount) || 0).toLocaleString('en-IN')}</strong> will be credited (+) to the selected Loan Agent&apos;s ledger, reducing their balance.
               </p>
             </div>
           )}

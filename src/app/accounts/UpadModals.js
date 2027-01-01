@@ -232,7 +232,7 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
               </button>
             </div>
             
-            <form onSubmit={handleAdvanceSubmit} className="overflow-y-auto p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5">
+            <form onSubmit={handleAdvanceSubmit} className="overflow-y-auto overflow-x-hidden min-w-0 w-full max-w-full p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5">
               {error && (
                 <div className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 p-4 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm">
                   <AlertCircle size={18} />
@@ -295,7 +295,7 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                   if (selectedAcc && (selectedAcc.type === 'DSA_AGENT' || selectedAcc.type === 'FINANCIER')) {
                     return (
                       <div className="border-t border-slate-200 dark:border-slate-800 pt-3 mt-1">
-                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Settle Agent's Pending Balance In:</label>
+                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Settle Agent&apos;s Pending Balance In:</label>
                         <div className="flex gap-2">
                           <button type="button" onClick={() => setAdvanceAgentSettleMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advanceAgentSettleMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>💵 Cash Balance</button>
                           <button type="button" onClick={() => setAdvanceAgentSettleMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${advanceAgentSettleMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>🏦 Bank Balance</button>
@@ -382,7 +382,7 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
               </button>
             </div>
             
-            <form onSubmit={handleSettleSubmit} className="overflow-y-auto p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5">
+            <form onSubmit={handleSettleSubmit} className="overflow-y-auto overflow-x-hidden min-w-0 w-full max-w-full p-4 md:p-6 pt-2 md:pt-4 flex flex-col gap-5">
               {error && (
                 <div className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 p-4 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm">
                   <AlertCircle size={18} />
@@ -439,7 +439,7 @@ export default function UpadModals({ upadAccounts, ledgerAccounts = [] }) {
                   if (selectedAcc && (selectedAcc.type === 'DSA_AGENT' || selectedAcc.type === 'FINANCIER')) {
                     return (
                       <div className="border-t border-slate-200 dark:border-slate-800 pt-3 mt-1">
-                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Settle Agent's Pending Balance In:</label>
+                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5 block">Settle Agent&apos;s Pending Balance In:</label>
                         <div className="flex gap-2">
                           <button type="button" onClick={() => setBillAgentSettleMode('CASH')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billAgentSettleMode === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>💵 Cash Balance</button>
                           <button type="button" onClick={() => setBillAgentSettleMode('BANK')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all ${billAgentSettleMode === 'BANK' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>🏦 Bank Balance</button>

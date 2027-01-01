@@ -8,8 +8,10 @@ on:
 
 jobs:
   backup:
+    # Run scheduled nightly backups ONLY on the primary repo (never double-run on backup mirror)
+    if: github.repository == 'hariramcar/ACCOUNTING-SOFTWARE' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    steps:  
+    steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
@@ -23,13 +25,25 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Fail closed if any required GitHub Secret is missing (zero hardcoded fallbacks)
+          # Fail closed if any required GitHub Secret is missing (report ALL missing at once)
+          MISSING=""
           for VAR in DATABASE_URL R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
             if [ -z "${!VAR:-}" ]; then
-              echo "ERROR: Missing required GitHub Actions secret: $VAR" >&2
-              exit 1
+              MISSING="$MISSING $VAR"
             fi
           done
+          if [ -n "$MISSING" ]; then
+            echo "ERROR: Missing required GitHub Actions secret(s):$MISSING" >&2
+            echo "Add them under: Settings -> Secrets and variables -> Actions -> New repository secret" >&2
+            exit 1
+          fi
+
+          # Catch Render Internal Database URL (not reachable from GitHub Actions)
+          if echo "$DATABASE_URL" | grep -Eq '@dpg-[a-z0-9]+-a(/|\?|$)'; then
+            echo "ERROR: DATABASE_URL is a Render INTERNAL hostname (unreachable from GitHub Actions)." >&2
+            echo "Replace the GitHub secret DATABASE_URL with the Render EXTERNAL Database URL." >&2
+            exit 1
+          fi
 
           BUCKET="${R2_BUCKET_NAME:-hariram-motor-backups}"
 

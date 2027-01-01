@@ -1092,7 +1092,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                     onDisableHardAdd={() => setHardAdd(false)}
                   />
 
-                  <div className="flex items-center gap-3 bg-amber-50/50 p-4 rounded-xl border border-amber-200/60 shadow-[0_2px_10px_-4px_rgba(245,158,11,0.1)]">
+                  <div className="shrink-0 flex items-center gap-3 bg-amber-50/50 p-4 rounded-xl border border-amber-200/60 shadow-[0_2px_10px_-4px_rgba(245,158,11,0.1)]">
                     <input
                       type="checkbox"
                       id="isLegacy"
@@ -1108,7 +1108,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                   <fieldset
                     disabled={rcLocked}
                     aria-label={rcLocked ? 'Locked until RC Front and Back are uploaded or Hard Add is enabled' : undefined}
-                    className={`border-0 p-0 m-0 min-w-0 w-full max-w-full overflow-x-hidden flex flex-col gap-4 transition-opacity duration-200 ${
+                    className={`shrink-0 border-0 p-0 m-0 min-w-0 w-full max-w-full overflow-x-clip flex flex-col gap-4 transition-opacity duration-200 ${
                       rcLocked ? 'opacity-50 pointer-events-none select-none' : 'opacity-100'
                     }`}
                   >
@@ -1154,7 +1154,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
 
                     {/* Collapsible Gujarati Purchase Bill-Book Details (AUTO-HIDDEN in DEALER mode for speed) */}
                     {needsEsignStep && (
-                      <div className="mt-1 rounded-2xl border border-rose-200/70 bg-white overflow-hidden shadow-sm">
+                      <div className="shrink-0 mt-1 rounded-2xl border border-rose-200/70 bg-white overflow-hidden shadow-sm">
                         <button
                           type="button"
                           onClick={() => setShowPurchaseBillFields((v) => !v)}
@@ -1434,7 +1434,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                   </div>
 
                   {/* Optional Smart RC Text Auto-Fill (Zero-Dependency, Review Before Apply) */}
-                  <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 overflow-hidden">
+                  <div className="shrink-0 rounded-xl border border-indigo-200/80 bg-indigo-50/50 overflow-hidden">
                     <button
                       type="button"
                       onClick={() => setShowRcPaste((v) => !v)}

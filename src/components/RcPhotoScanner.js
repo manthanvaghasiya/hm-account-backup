@@ -500,7 +500,7 @@ export default function RcPhotoScanner({
   const anyPreview = Boolean(previews['RC Front'] || previews['RC Back']);
 
   return (
-    <div className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-indigo-200 dark:border-indigo-500/35 bg-gradient-to-br from-indigo-50/80 via-white to-violet-50/60 dark:from-[#161e34] dark:via-[#111827] dark:to-[#1d1633] p-3.5 sm:p-4 space-y-3 box-border">
+    <div className="shrink-0 w-full max-w-full min-w-0 overflow-x-clip rounded-2xl border border-indigo-200 dark:border-indigo-500/35 bg-gradient-to-br from-indigo-50/80 via-white to-violet-50/60 dark:from-[#161e34] dark:via-[#111827] dark:to-[#1d1633] p-3.5 sm:p-4 space-y-3 box-border">
       <div className="flex items-start justify-between gap-2 flex-wrap">
         <div className="min-w-0">
           <div className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-950 dark:text-indigo-200">

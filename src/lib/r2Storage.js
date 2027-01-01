@@ -10,6 +10,70 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 
+// Zero-bill hard safety cap below Cloudflare R2's 10 GB permanent Free Tier.
+// Blocks ALL new uploads automatically at 8.5 GB (1.5 GB safety cushion) so no R2 storage bill is ever generated.
+const R2_LIMIT_GB_RAW = Number(process.env.R2_MAX_STORAGE_GB || 8.5);
+export const R2_SAFE_STORAGE_LIMIT_BYTES =
+  Number.isFinite(R2_LIMIT_GB_RAW) && R2_LIMIT_GB_RAW > 0
+    ? Math.floor(R2_LIMIT_GB_RAW * 1024 * 1024 * 1024)
+    : Math.floor(8.5 * 1024 * 1024 * 1024);
+
+const USAGE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 min cache (keeps R2 LIST ops well under free quota)
+let usageCache = { bucket: '', bytes: 0, checkedAt: 0 };
+
+/**
+ * Measures total bucket bytes across all objects (cached 10 min) and enforces the zero-bill safety cap.
+ * Increments the cached counter locally on each accepted upload to prevent burst overruns.
+ */
+export async function assertR2UnderFreeTierLimit(incomingBytes = 0, { forceRefresh = false } = {}) {
+  const client = getR2Client();
+  const bucket = getDocsBucketName();
+  const safeIncoming = Math.max(0, Number(incomingBytes) || 0);
+  const now = Date.now();
+  const cacheFresh =
+    !forceRefresh &&
+    usageCache.bucket === bucket &&
+    usageCache.checkedAt > 0 &&
+    now - usageCache.checkedAt < USAGE_CACHE_TTL_MS;
+
+  let totalBytes = usageCache.bytes;
+  if (!cacheFresh) {
+    let sum = 0;
+    let continuationToken;
+    for (let page = 0; page < 25; page++) {
+      const res = await client.send(
+        new ListObjectsV2Command({
+          Bucket: bucket,
+          MaxKeys: 1000,
+          ...(continuationToken ? { ContinuationToken: continuationToken } : {}),
+        }),
+        { abortSignal: AbortSignal.timeout(R2_OP_TIMEOUT_MS) }
+      );
+      for (const obj of res?.Contents || []) {
+        sum += Number(obj?.Size || 0);
+      }
+      if (!res?.IsTruncated || !res?.NextContinuationToken) break;
+      continuationToken = res.NextContinuationToken;
+    }
+    totalBytes = sum;
+    usageCache = { bucket, bytes: totalBytes, checkedAt: now };
+  }
+
+  if (totalBytes + safeIncoming > R2_SAFE_STORAGE_LIMIT_BYTES) {
+    const usedGB = (totalBytes / (1024 * 1024 * 1024)).toFixed(2);
+    const limitGB = (R2_SAFE_STORAGE_LIMIT_BYTES / (1024 * 1024 * 1024)).toFixed(2);
+    const err = new Error(
+      `R2 Zero-Bill Stop: Storage (${usedGB} GB) reached the ${limitGB} GB safety cap below Cloudflare's 10 GB free tier. Upload blocked so no bill is generated.`
+    );
+    err.code = 'R2_FREE_TIER_LIMIT';
+    err.status = 507;
+    throw err;
+  }
+
+  usageCache.bytes = totalBytes + safeIncoming;
+  return { totalBytes: usageCache.bytes, limitBytes: R2_SAFE_STORAGE_LIMIT_BYTES };
+}
+
 export const ALLOWED_UPLOAD_MIME_TYPES = new Set([
   'image/webp',
   'image/jpeg',
@@ -83,6 +147,8 @@ export async function getPresignedUploadUrl({
   if (!Number.isFinite(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
     throw new Error('File size must be between 1 byte and 10 MB.');
   }
+  // Enforce zero-bill free-tier storage cap before issuing a direct upload URL
+  await assertR2UnderFreeTierLimit(size);
   const ttl = Math.min(300, Math.max(60, Number(expiresInSeconds) || 180));
   const client = getR2Client();
   const bucket = getDocsBucketName();
@@ -215,6 +281,9 @@ export async function uploadFileToR2({
   if (!isSafeDocumentKey(key)) {
     throw new Error('Invalid document storage key.');
   }
+  // Enforce zero-bill free-tier storage cap before writing to R2
+  const incomingBytes = buffer?.byteLength ?? buffer?.length ?? 0;
+  await assertR2UnderFreeTierLimit(incomingBytes);
   const client = getR2Client();
   const bucket = getDocsBucketName();
 
@@ -305,6 +374,7 @@ export async function deleteFileFromR2(key) {
     }),
     { abortSignal: AbortSignal.timeout(R2_OP_TIMEOUT_MS) }
   );
+  usageCache.checkedAt = 0; // Refresh free-tier storage cache on next upload
   return { deleted: true, key };
 }
 

@@ -47,6 +47,22 @@ DUMP_SHA256=$(sha256sum "$FILEPATH" | awk '{print $1}')
 echo "${DUMP_SHA256}  ${FILENAME}" > "$CHECKSUM_FILE"
 echo "Archive validated: ${DUMP_BYTES} bytes, sha256=${DUMP_SHA256}"
 
+echo "Checking Cloudflare R2 free-tier safety cap (8.5 GB max — zero bill)..."
+MAX_BYTES="${R2_MAX_STORAGE_BYTES:-9126805504}" # 8.5 GB safety cap below 10 GB free tier
+CURRENT_BYTES=$(aws s3api list-objects-v2 \
+  --bucket "$R2_BUCKET_NAME" \
+  --endpoint-url "$ENDPOINT_URL" \
+  --region auto \
+  --query 'sum(Contents[].Size || [0])' \
+  --output text 2>/dev/null || echo "0")
+CURRENT_BYTES="${CURRENT_BYTES%.*}"
+if [[ ! "$CURRENT_BYTES" =~ ^[0-9]+$ ]]; then CURRENT_BYTES=0; fi
+DUMP_BYTES=$(wc -c < "$FILEPATH" | tr -d ' ')
+if (( CURRENT_BYTES + DUMP_BYTES > MAX_BYTES )); then
+  echo "ERROR: R2 Zero-Bill Stop — bucket (${CURRENT_BYTES} bytes) + dump (${DUMP_BYTES} bytes) exceeds 8.5 GB safety cap. Upload skipped to prevent billing!" >&2
+  exit 1
+fi
+
 echo "Uploading dump & SHA-256 sidecar to Cloudflare R2..."
 export AWS_DEFAULT_REGION="auto"
 aws s3 cp "$FILEPATH" "s3://$R2_BUCKET_NAME/$FILENAME" \

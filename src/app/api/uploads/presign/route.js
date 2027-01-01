@@ -73,6 +73,9 @@ export async function POST(request) {
       expiresIn: presigned.expiresIn,
     });
   } catch (error) {
+    if (error?.code === 'R2_FREE_TIER_LIMIT' || error?.status === 507) {
+      return privateJson({ success: false, error: error.message }, 507);
+    }
     console.error('Presign upload error:', error?.message || 'Unknown error');
     return privateJson(
       { success: false, error: 'Could not initialize direct upload.' },

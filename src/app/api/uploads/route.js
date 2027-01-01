@@ -130,6 +130,9 @@ export async function POST(request) {
       },
     });
   } catch (error) {
+    if (error?.code === 'R2_FREE_TIER_LIMIT' || error?.status === 507) {
+      return noStoreJson({ success: false, error: error.message }, 507);
+    }
     logStructuredError({ route: 'POST /api/uploads', error });
     return noStoreJson(
       { success: false, error: toFriendlyErrorMessage(error, 'Failed to upload document.') },

@@ -1208,10 +1208,18 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 }
 
-/* iOS Safari: normalize date input alignment & height */
+/* iOS Safari: normalize date input alignment, height & prevent horizontal push */
 input[type="date"] {
   min-height: 2.5rem;
+  max-width: 100%;
+  min-width: 0;
   line-height: normal;
+}
+
+/* iOS Safari: prevent <fieldset> min-content width from overflowing mobile forms */
+fieldset {
+  min-inline-size: 0;
+  max-width: 100%;
 }
 
 /* Global keyboard-only focus indicator (WCAG 2.1 AA) */

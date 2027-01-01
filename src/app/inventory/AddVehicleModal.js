@@ -988,7 +988,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
       {mounted && isOpen && createPortal(
         <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center bg-slate-900/60 backdrop-blur-md p-0 md:p-4 transition-all">
           <div className="absolute inset-0" onClick={handleDiscardClose}></div>
-          <div role="dialog" aria-modal="true" aria-label="Add Vehicle" className="bg-white rounded-t-[1.75rem] md:rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full h-[90dvh] md:h-[85dvh] md:max-w-3xl overflow-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-8 duration-500 ease-out border border-slate-100">
+          <div role="dialog" aria-modal="true" aria-label="Add Vehicle" className="bg-white rounded-t-[1.75rem] md:rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] w-full max-w-full h-[90dvh] md:h-[85dvh] md:max-w-3xl overflow-hidden overflow-x-hidden flex flex-col relative z-10 animate-in slide-in-from-bottom-full md:slide-in-from-bottom-8 duration-500 ease-out border border-slate-100">
             {/* Mobile Drag Indicator */}
             <div className="md:hidden flex justify-center pt-3 pb-1 bg-white shrink-0">
               <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
@@ -1022,7 +1022,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
               }}
             />
 
-            <form ref={formBodyRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto min-h-0 p-3.5 sm:p-6 flex flex-col gap-4 sm:gap-6" style={{ scrollbarWidth: 'thin' }}>
+            <form ref={formBodyRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 min-w-0 w-full max-w-full p-3.5 sm:p-6 flex flex-col gap-4 sm:gap-6 box-border" style={{ scrollbarWidth: 'thin', overscrollBehaviorX: 'contain' }}>
               {error && (
                 <div className="bg-red-50 text-red-600 border border-red-200 p-3 rounded-lg text-sm font-bold flex items-center gap-2">
                   <AlertCircle size={16} />
@@ -1108,7 +1108,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                   <fieldset
                     disabled={rcLocked}
                     aria-label={rcLocked ? 'Locked until RC Front and Back are uploaded or Hard Add is enabled' : undefined}
-                    className={`border-0 p-0 m-0 min-w-0 flex flex-col gap-4 transition-opacity duration-200 ${
+                    className={`border-0 p-0 m-0 min-w-0 w-full max-w-full overflow-x-hidden flex flex-col gap-4 transition-opacity duration-200 ${
                       rcLocked ? 'opacity-50 pointer-events-none select-none' : 'opacity-100'
                     }`}
                   >
@@ -2061,7 +2061,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                 </div>
               )}
 
-              <div className="sticky -bottom-3.5 sm:-bottom-6 z-20 bg-white pt-3 sm:pt-4 mt-auto border-t border-slate-100 shrink-0 -mx-3.5 sm:-mx-6 -mb-3.5 sm:-mb-6 px-3.5 sm:px-6 py-3 sm:py-4 pb-[max(env(safe-area-inset-bottom,0px),14px)] flex items-center justify-between gap-2.5 sm:gap-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] dark:shadow-[0_-8px_24px_rgba(0,0,0,0.45)]">
+              <div className="sticky -bottom-3.5 sm:-bottom-6 z-20 bg-white pt-3 sm:pt-4 mt-auto border-t border-slate-100 shrink-0 w-[calc(100%+1.75rem)] sm:w-[calc(100%+3rem)] -mx-3.5 sm:-mx-6 -mb-3.5 sm:-mb-6 px-3.5 sm:px-6 py-3 sm:py-4 pb-[max(env(safe-area-inset-bottom,0px),14px)] flex items-center justify-between gap-2.5 sm:gap-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] dark:shadow-[0_-8px_24px_rgba(0,0,0,0.45)] box-border">
                 {currentStep === 1 && (
                   <>
                     <button

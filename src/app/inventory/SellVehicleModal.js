@@ -755,7 +755,7 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
                 </div>
               )}
 
-            <form ref={formBodyRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto min-h-0 p-3.5 sm:p-6 flex flex-col gap-4 sm:gap-6 text-sm" style={{ scrollbarWidth: 'thin' }}>
+            <form ref={formBodyRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 min-w-0 w-full max-w-full p-3.5 sm:p-6 flex flex-col gap-4 sm:gap-6 text-sm box-border" style={{ scrollbarWidth: 'thin', overscrollBehaviorX: 'contain' }}>
               
               {currentStep === 1 && (
                 <>

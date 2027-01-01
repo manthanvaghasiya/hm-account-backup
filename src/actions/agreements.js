@@ -813,6 +813,173 @@ const providerPollThrottle = new Map();
  * so even if a webhook is delayed or missed, signed PDFs are downloaded to R2,
  * mirrored to Google Drive under `<CAR NAME> <REG>`, and marked COMPLETED immediately.
  */
+async function syncPendingAgreementFromProvider(agreement, { skipRevalidate = false } = {}) {
+  if (
+    !agreement ||
+    agreement.status !== 'PENDING_SIGN' ||
+    !agreement.esignTransactionId ||
+    (agreement.esignProvider !== 'LEEGALITY' && agreement.esignProvider !== 'SIGNZY')
+  ) {
+    return agreement;
+  }
+  const lastPollAt = providerPollThrottle.get(agreement.id) || 0;
+  if (Date.now() - lastPollAt < 5_000) return agreement;
+  providerPollThrottle.set(agreement.id, Date.now());
+
+  try {
+    const artifact = await fetchSignedArtifactFromProvider({
+      provider: agreement.esignProvider,
+      transactionId: agreement.esignTransactionId,
+    });
+    const signedBuf = artifact?.pdfBuffer;
+    const pStatus = String(artifact?.providerStatus || '').toUpperCase();
+    const isCompleted =
+      pStatus === 'COMPLETED' ||
+      pStatus === 'SIGNED' ||
+      (Boolean(signedBuf) && signedBuf.length >= 100 && signedBuf.subarray(0, 5).toString('ascii') === '%PDF-');
+
+    if (isCompleted && signedBuf && signedBuf.length >= 100 && signedBuf.subarray(0, 5).toString('ascii') === '%PDF-') {
+      const signedPdfKey = buildAgreementPdfKey({
+        vehicleId: agreement.vehicleId,
+        agreementId: agreement.id,
+        signed: true,
+      });
+      await uploadFileToR2({
+        buffer: signedBuf,
+        key: signedPdfKey,
+        contentType: 'application/pdf',
+        metadata: {
+          agreementtype: agreement.agreementType,
+          vehicleid: agreement.vehicleId,
+          signed: 'true',
+        },
+      });
+
+      const prevTrail =
+        agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
+          ? agreement.auditTrail
+          : {};
+      let auditTrailPdfKey = prevTrail.auditTrailPdfKey || null;
+      if (
+        artifact?.auditPdfBuffer &&
+        artifact.auditPdfBuffer.length >= 100 &&
+        artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
+      ) {
+        const auditKey = signedPdfKey.replace(/-signed\.pdf$/, '-audit.pdf');
+        await uploadFileToR2({
+          buffer: artifact.auditPdfBuffer,
+          key: auditKey,
+          contentType: 'application/pdf',
+          metadata: {
+            agreementtype: agreement.agreementType,
+            vehicleid: agreement.vehicleId,
+            kind: 'audit-trail',
+          },
+        })
+          .then(() => {
+            auditTrailPdfKey = auditKey;
+          })
+          .catch(() => {});
+      }
+
+      let drivePath = prevTrail.drivePath || null;
+      let driveAuditPath = prevTrail.driveAuditPath || null;
+      let cleanedUnsignedKey = false;
+      if (driveConfigured() && agreement.vehicle?.registration) {
+        try {
+          const section =
+            agreement.agreementType === 'PURCHASE' ? 'PURCHASE E-SIGN DOC' : 'HARIRAM KARAR';
+          const yearHint = agreement.vehicle.purchaseDate
+            ? new Date(agreement.vehicle.purchaseDate).getFullYear()
+            : undefined;
+          const folderParts = await resolveCarFolderParts({
+            section,
+            registration: agreement.vehicle.registration,
+            carLabel: `${agreement.vehicle.make || ''} ${agreement.vehicle.model || ''}`.trim(),
+            yearHints: yearHint ? [yearHint] : [],
+          });
+          const safeReg = agreement.vehicle.registration.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+          const uploaded = await driveUploadVerified({
+            folderParts,
+            fileName: `${safeReg}-${agreement.agreementType}-SIGNED.pdf`,
+            buffer: signedBuf,
+            replaceExisting: true,
+          });
+          drivePath = uploaded?.path || null;
+
+          if (
+            artifact?.auditPdfBuffer &&
+            artifact.auditPdfBuffer.length >= 100 &&
+            artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
+          ) {
+            const auditUp = await driveUploadVerified({
+              folderParts,
+              fileName: `${safeReg}-${agreement.agreementType}-AUDIT.pdf`,
+              buffer: artifact.auditPdfBuffer,
+              replaceExisting: true,
+            }).catch(() => null);
+            driveAuditPath = auditUp?.path || null;
+          }
+
+          // Option A Auto-Clean: once signed PDF is verified in Google Drive, remove the redundant unsigned draft from R2
+          if (drivePath && agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
+            await deleteFileFromR2(agreement.unsignedPdfKey)
+              .then(() => { cleanedUnsignedKey = true; })
+              .catch(() => {});
+          }
+        } catch {}
+      }
+
+      const updated = await prisma.vehicleAgreement.update({
+        where: { id: agreement.id },
+        data: {
+          signedPdfKey,
+          ...(cleanedUnsignedKey ? { unsignedPdfKey: null } : {}),
+          status: 'COMPLETED',
+          signedAt: new Date(),
+          failureReason: null,
+          auditTrail: sanitizeAuditObject({
+            ...prevTrail,
+            ...(artifact?.auditMeta || {}),
+            syncedVia: 'POLL_V33',
+            ...(auditTrailPdfKey ? { auditTrailPdfKey } : {}),
+            ...(drivePath ? { drivePath } : {}),
+            ...(driveAuditPath ? { driveAuditPath } : {}),
+            ...(cleanedUnsignedKey ? { unsignedCleanedFromR2: true } : {}),
+          }),
+        },
+        include: { vehicle: true },
+      });
+
+      if (!skipRevalidate) {
+        revalidatePath('/inventory');
+        revalidatePath('/agreements');
+        revalidatePath('/bill-desk');
+      }
+      return updated;
+    }
+
+    if (['EXPIRED', 'REJECTED', 'FAILED', 'CANCELLED'].includes(pStatus)) {
+      const updated = await prisma.vehicleAgreement.update({
+        where: { id: agreement.id },
+        data: {
+          status: pStatus === 'EXPIRED' ? 'EXPIRED' : 'FAILED',
+          failureReason: `Provider status: ${pStatus}`,
+        },
+        include: { vehicle: true },
+      });
+      if (!skipRevalidate) {
+        revalidatePath('/inventory');
+        revalidatePath('/agreements');
+      }
+      return updated;
+    }
+  } catch (syncErr) {
+    console.error('Agreement live provider sync skipped:', syncErr?.message || syncErr);
+  }
+  return agreement;
+}
+
 export async function getAgreementStatus(agreementId) {
   try {
     await requireAdmin();
@@ -823,162 +990,7 @@ export async function getAgreementStatus(agreementId) {
     if (!agreement) {
       return { success: false, error: 'Agreement not found.' };
     }
-
-    const lastPollAt = providerPollThrottle.get(agreementId) || 0;
-    const canPollProvider = Date.now() - lastPollAt >= 5_000;
-
-    if (
-      canPollProvider &&
-      agreement.status === 'PENDING_SIGN' &&
-      agreement.esignTransactionId &&
-      (agreement.esignProvider === 'LEEGALITY' || agreement.esignProvider === 'SIGNZY')
-    ) {
-      providerPollThrottle.set(agreementId, Date.now());
-      try {
-        const artifact = await fetchSignedArtifactFromProvider({
-          provider: agreement.esignProvider,
-          transactionId: agreement.esignTransactionId,
-        });
-        const signedBuf = artifact?.pdfBuffer;
-        const pStatus = String(artifact?.providerStatus || '').toUpperCase();
-        const isCompleted =
-          pStatus === 'COMPLETED' ||
-          pStatus === 'SIGNED' ||
-          (Boolean(signedBuf) && signedBuf.length >= 100 && signedBuf.subarray(0, 5).toString('ascii') === '%PDF-');
-
-        if (isCompleted && signedBuf && signedBuf.length >= 100 && signedBuf.subarray(0, 5).toString('ascii') === '%PDF-') {
-          const signedPdfKey = buildAgreementPdfKey({
-            vehicleId: agreement.vehicleId,
-            agreementId: agreement.id,
-            signed: true,
-          });
-          await uploadFileToR2({
-            buffer: signedBuf,
-            key: signedPdfKey,
-            contentType: 'application/pdf',
-            metadata: {
-              agreementtype: agreement.agreementType,
-              vehicleid: agreement.vehicleId,
-              signed: 'true',
-            },
-          });
-
-          const prevTrail =
-            agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
-              ? agreement.auditTrail
-              : {};
-          let auditTrailPdfKey = prevTrail.auditTrailPdfKey || null;
-          if (
-            artifact?.auditPdfBuffer &&
-            artifact.auditPdfBuffer.length >= 100 &&
-            artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
-          ) {
-            const auditKey = signedPdfKey.replace(/-signed\.pdf$/, '-audit.pdf');
-            await uploadFileToR2({
-              buffer: artifact.auditPdfBuffer,
-              key: auditKey,
-              contentType: 'application/pdf',
-              metadata: {
-                agreementtype: agreement.agreementType,
-                vehicleid: agreement.vehicleId,
-                kind: 'audit-trail',
-              },
-            })
-              .then(() => {
-                auditTrailPdfKey = auditKey;
-              })
-              .catch(() => {});
-          }
-
-          let drivePath = prevTrail.drivePath || null;
-          let driveAuditPath = prevTrail.driveAuditPath || null;
-          let cleanedUnsignedKey = false;
-          if (driveConfigured() && agreement.vehicle?.registration) {
-            try {
-              const section =
-                agreement.agreementType === 'PURCHASE' ? 'PURCHASE E-SIGN DOC' : 'HARIRAM KARAR';
-              const yearHint = agreement.vehicle.purchaseDate
-                ? new Date(agreement.vehicle.purchaseDate).getFullYear()
-                : undefined;
-              const folderParts = await resolveCarFolderParts({
-                section,
-                registration: agreement.vehicle.registration,
-                carLabel: `${agreement.vehicle.make || ''} ${agreement.vehicle.model || ''}`.trim(),
-                yearHints: yearHint ? [yearHint] : [],
-              });
-              const safeReg = agreement.vehicle.registration.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-              const uploaded = await driveUploadVerified({
-                folderParts,
-                fileName: `${safeReg}-${agreement.agreementType}-SIGNED.pdf`,
-                buffer: signedBuf,
-                replaceExisting: true,
-              });
-              drivePath = uploaded?.path || null;
-
-              if (
-                artifact?.auditPdfBuffer &&
-                artifact.auditPdfBuffer.length >= 100 &&
-                artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
-              ) {
-                const auditUp = await driveUploadVerified({
-                  folderParts,
-                  fileName: `${safeReg}-${agreement.agreementType}-AUDIT.pdf`,
-                  buffer: artifact.auditPdfBuffer,
-                  replaceExisting: true,
-                }).catch(() => null);
-                driveAuditPath = auditUp?.path || null;
-              }
-
-              // Option A Auto-Clean: once signed PDF is verified in Google Drive, remove the redundant unsigned draft from R2
-              if (drivePath && agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
-                await deleteFileFromR2(agreement.unsignedPdfKey)
-                  .then(() => { cleanedUnsignedKey = true; })
-                  .catch(() => {});
-              }
-            } catch {}
-          }
-
-          agreement = await prisma.vehicleAgreement.update({
-            where: { id: agreement.id },
-            data: {
-              signedPdfKey,
-              ...(cleanedUnsignedKey ? { unsignedPdfKey: null } : {}),
-              status: 'COMPLETED',
-              signedAt: new Date(),
-              failureReason: null,
-              auditTrail: sanitizeAuditObject({
-                ...prevTrail,
-                ...(artifact?.auditMeta || {}),
-                syncedVia: 'POLL_V33',
-                ...(auditTrailPdfKey ? { auditTrailPdfKey } : {}),
-                ...(drivePath ? { drivePath } : {}),
-                ...(driveAuditPath ? { driveAuditPath } : {}),
-                ...(cleanedUnsignedKey ? { unsignedCleanedFromR2: true } : {}),
-              }),
-            },
-            include: { vehicle: true },
-          });
-
-          revalidatePath('/inventory');
-          revalidatePath('/agreements');
-          revalidatePath('/bill-desk');
-        } else if (['EXPIRED', 'REJECTED', 'FAILED', 'CANCELLED'].includes(pStatus)) {
-          agreement = await prisma.vehicleAgreement.update({
-            where: { id: agreement.id },
-            data: {
-              status: pStatus === 'EXPIRED' ? 'EXPIRED' : 'FAILED',
-              failureReason: `Provider status: ${pStatus}`,
-            },
-            include: { vehicle: true },
-          });
-          revalidatePath('/inventory');
-          revalidatePath('/agreements');
-        }
-      } catch (syncErr) {
-        console.error('Agreement live provider sync skipped:', syncErr?.message || syncErr);
-      }
-    }
-
+    agreement = await syncPendingAgreementFromProvider(agreement, { skipRevalidate: false });
     return { success: true, agreement: serializeAgreement(agreement) };
   } catch (error) {
     console.error('Failed to fetch agreement status:', error);
@@ -1177,6 +1189,7 @@ export async function getAllAgreementsHub() {
               year: true,
               registration: true,
               status: true,
+              purchaseDate: true,
             },
           },
         },
@@ -1197,6 +1210,31 @@ export async function getAllAgreementsHub() {
         },
       }),
     ]);
+
+    // Auto-sync up to 5 PENDING_SIGN agreements directly from Leegality v3.3 on page refresh
+    const pendingToSync = agreements
+      .filter(
+        (a) =>
+          a.status === 'PENDING_SIGN' &&
+          a.esignTransactionId &&
+          (a.esignProvider === 'LEEGALITY' || a.esignProvider === 'SIGNZY')
+      )
+      .slice(0, 5);
+    if (pendingToSync.length > 0) {
+      const synced = await Promise.allSettled(
+        pendingToSync.map((a) => syncPendingAgreementFromProvider(a, { skipRevalidate: true }))
+      );
+      const syncedById = new Map();
+      synced.forEach((r) => {
+        if (r.status === 'fulfilled' && r.value?.id) syncedById.set(r.value.id, r.value);
+      });
+      for (let i = 0; i < agreements.length; i++) {
+        const fresh = syncedById.get(agreements[i].id);
+        if (fresh) {
+          agreements[i] = { ...agreements[i], ...fresh, vehicle: agreements[i].vehicle };
+        }
+      }
+    }
 
     const logsByAgreement = new Map();
     for (const log of messageLogs) {

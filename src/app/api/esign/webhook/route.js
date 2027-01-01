@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { verifyEsignWebhookSecret, fetchSignedArtifactFromProvider } from '@/lib/esign';
-import { buildAgreementPdfKey, uploadFileToR2 } from '@/lib/r2Storage';
+import { buildAgreementPdfKey, uploadFileToR2, deleteFileFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
 import { driveConfigured, driveUploadVerified } from '@/lib/googleDrive';
 import { resolveCarFolderParts } from '@/lib/driveCarFolder';
 import { redactRawGovIds, sanitizeAuditObject } from '@/lib/validations';
@@ -281,7 +281,8 @@ export async function POST(request) {
       completedTrail.auditTrailPdfKey = auditTrailPdfKey;
     }
 
-    // Best-effort Google Drive mirror under clean `<CAR NAME> <REG>` folder
+    // Best-effort Google Drive mirror (Primary Archive) + Option A Auto-Clean of redundant unsigned R2 draft
+    let cleanedUnsignedKey = false;
     if (driveConfigured() && agreement.vehicle?.registration) {
       try {
         const section = agreement.agreementType === 'PURCHASE' ? 'PURCHASE E-SIGN DOC' : 'HARIRAM KARAR';
@@ -301,7 +302,30 @@ export async function POST(request) {
           buffer: signedBuffer,
           replaceExisting: true,
         });
-        if (uploaded?.path) completedTrail.drivePath = uploaded.path;
+        if (uploaded?.path) {
+          completedTrail.drivePath = uploaded.path;
+          if (
+            artifact?.auditPdfBuffer &&
+            artifact.auditPdfBuffer.length >= 100 &&
+            artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
+          ) {
+            const auditUp = await driveUploadVerified({
+              folderParts,
+              fileName: `${safeReg}-${agreement.agreementType}-AUDIT.pdf`,
+              buffer: artifact.auditPdfBuffer,
+              replaceExisting: true,
+            }).catch(() => null);
+            if (auditUp?.path) completedTrail.driveAuditPath = auditUp.path;
+          }
+          if (agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
+            await deleteFileFromR2(agreement.unsignedPdfKey)
+              .then(() => {
+                cleanedUnsignedKey = true;
+                completedTrail.unsignedCleanedFromR2 = true;
+              })
+              .catch(() => {});
+          }
+        }
       } catch {}
     }
 
@@ -309,6 +333,7 @@ export async function POST(request) {
       where: { id: agreement.id },
       data: {
         signedPdfKey,
+        ...(cleanedUnsignedKey ? { unsignedPdfKey: null } : {}),
         maskedAadhaar,
         status: 'COMPLETED',
         signedAt: new Date(),

@@ -891,6 +891,8 @@ export async function getAgreementStatus(agreementId) {
           }
 
           let drivePath = prevTrail.drivePath || null;
+          let driveAuditPath = prevTrail.driveAuditPath || null;
+          let cleanedUnsignedKey = false;
           if (driveConfigured() && agreement.vehicle?.registration) {
             try {
               const section =
@@ -912,6 +914,27 @@ export async function getAgreementStatus(agreementId) {
                 replaceExisting: true,
               });
               drivePath = uploaded?.path || null;
+
+              if (
+                artifact?.auditPdfBuffer &&
+                artifact.auditPdfBuffer.length >= 100 &&
+                artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
+              ) {
+                const auditUp = await driveUploadVerified({
+                  folderParts,
+                  fileName: `${safeReg}-${agreement.agreementType}-AUDIT.pdf`,
+                  buffer: artifact.auditPdfBuffer,
+                  replaceExisting: true,
+                }).catch(() => null);
+                driveAuditPath = auditUp?.path || null;
+              }
+
+              // Option A Auto-Clean: once signed PDF is verified in Google Drive, remove the redundant unsigned draft from R2
+              if (drivePath && agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
+                await deleteFileFromR2(agreement.unsignedPdfKey)
+                  .then(() => { cleanedUnsignedKey = true; })
+                  .catch(() => {});
+              }
             } catch {}
           }
 
@@ -919,6 +942,7 @@ export async function getAgreementStatus(agreementId) {
             where: { id: agreement.id },
             data: {
               signedPdfKey,
+              ...(cleanedUnsignedKey ? { unsignedPdfKey: null } : {}),
               status: 'COMPLETED',
               signedAt: new Date(),
               failureReason: null,
@@ -928,6 +952,8 @@ export async function getAgreementStatus(agreementId) {
                 syncedVia: 'POLL_V33',
                 ...(auditTrailPdfKey ? { auditTrailPdfKey } : {}),
                 ...(drivePath ? { drivePath } : {}),
+                ...(driveAuditPath ? { driveAuditPath } : {}),
+                ...(cleanedUnsignedKey ? { unsignedCleanedFromR2: true } : {}),
               }),
             },
             include: { vehicle: true },

@@ -198,10 +198,23 @@ export async function createEmbeddedEsignSession({
       });
     }
 
+    const safeVehPart = [agreement.vehicle?.make, agreement.vehicle?.model, agreement.vehicle?.registration]
+      .filter(Boolean)
+      .join('-')
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 48);
+    const typeLabel = String(agreement.agreementType || 'AGREEMENT').replace(/_/g, '-').toUpperCase();
+    const cleanPdfName = safeVehPart
+      ? `${safeVehPart}-${typeLabel}.pdf`
+      : `${typeLabel}-${String(agreement.id || '').slice(0, 8)}.pdf`;
+
     const payload = {
       profileId: activeProfileId,
       file: {
-        name: `${agreement.agreementType}-${agreement.id}.pdf`,
+        name: cleanPdfName,
         file: pdfBuffer.toString('base64'),
       },
       invitees,
@@ -488,11 +501,12 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
   if (provider === 'LEEGALITY' && leegalityTokenForFetch) {
     const base = String(process.env.LEEGALITY_BASE_URL || 'https://app1.leegality.com/api/v3.0').replace(/\/+$/, '');
     const detailsUrlOverride = String(process.env.LEEGALITY_DETAILS_URL || '').trim().replace(/\/+$/, '');
+    // IMPORTANT: Leegality v3.0 /sign/request/status returns 404 on live accounts!
+    // Always use v3.3 /document/details unless an explicit LEEGALITY_DETAILS_URL is set.
+    const v33Base = base.includes('/v3.3') ? base : base.replace(/\/v\d+\.\d+$/, '/v3.3');
     const detailsEndpoint = detailsUrlOverride
       ? `${detailsUrlOverride}?documentId=${encodeURIComponent(transactionId)}&file=true&auditTrail=true`
-      : base.includes('/v3.3')
-        ? `${base}/document/details?documentId=${encodeURIComponent(transactionId)}&file=true&auditTrail=true`
-        : `${base}/sign/request/status?documentId=${encodeURIComponent(transactionId)}`;
+      : `${v33Base}/document/details?documentId=${encodeURIComponent(transactionId)}&file=true&auditTrail=true`;
 
     const res = await fetchWithTimeout(
       detailsEndpoint,
@@ -500,16 +514,27 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
         method: 'GET',
         headers: { 'X-Auth-Token': leegalityTokenForFetch },
       },
-      12_000
+      15_000
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data?.message || `Leegality details API returned ${res.status}`);
+      throw new Error(data?.messages?.[0]?.message || data?.message || `Leegality details API returned ${res.status}`);
     }
+
+    const docObj = data?.data?.document || {};
+    const providerStatus = String(docObj.status || data?.data?.status || '').toUpperCase() || null;
+
+    // Only download file bytes when document is completed (avoids wasted calls while still PENDING)
+    const rawFile = data?.data?.file || data?.data?.signedFile;
     let pdfBuffer = null;
-    const base64 = data?.data?.file || data?.data?.signedFile;
-    if (base64 && typeof base64 === 'string') {
-      pdfBuffer = Buffer.from(base64.replace(/^data:application\/pdf;base64,/, ''), 'base64');
+    if (typeof rawFile === 'string' && rawFile.startsWith('https://')) {
+      pdfBuffer = await downloadHttpsBuffer(rawFile, 'Leegality signed PDF');
+    } else if (typeof rawFile === 'string' && rawFile.length > 100) {
+      const cleaned = rawFile.replace(/^data:application\/pdf;base64,/, '');
+      const candidate = Buffer.from(cleaned, 'base64');
+      if (candidate.subarray(0, 5).toString('ascii') === '%PDF-') {
+        pdfBuffer = candidate;
+      }
     } else {
       pdfBuffer = await downloadHttpsBuffer(
         data?.data?.fileUrl || data?.data?.signedFileUrl,
@@ -518,19 +543,25 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
     }
 
     let auditPdfBuffer = null;
-    const auditBase64 = data?.data?.auditTrail;
-    if (typeof auditBase64 === 'string' && auditBase64.startsWith('JVBERi')) {
-      auditPdfBuffer = Buffer.from(auditBase64, 'base64');
+    const rawAudit = data?.data?.auditTrail;
+    if (typeof rawAudit === 'string' && rawAudit.startsWith('https://')) {
+      auditPdfBuffer = await downloadHttpsBuffer(rawAudit, 'Leegality audit trail').catch(() => null);
+    } else if (typeof rawAudit === 'string' && rawAudit.startsWith('JVBERi')) {
+      auditPdfBuffer = Buffer.from(rawAudit, 'base64');
     } else if (typeof data?.data?.auditTrailUrl === 'string') {
       auditPdfBuffer = await downloadHttpsBuffer(data.data.auditTrailUrl, 'Leegality audit trail').catch(() => null);
     }
 
     return {
+      providerStatus,
+      completedAt: docObj.completionDate || null,
       pdfBuffer,
       auditPdfBuffer,
       auditMeta: {
         provider: 'LEEGALITY',
-        documentId: data?.data?.documentId || transactionId,
+        documentId: docObj.id || data?.data?.documentId || transactionId,
+        providerStatus,
+        completionDate: docObj.completionDate || null,
         archivedAt: new Date().toISOString(),
       },
     };

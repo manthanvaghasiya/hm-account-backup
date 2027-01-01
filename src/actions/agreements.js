@@ -15,7 +15,10 @@ import {
   createEmbeddedEsignSession,
   getConfiguredEsignProvider,
   getDealerSignMode,
+  fetchSignedArtifactFromProvider,
 } from '@/lib/esign';
+import { driveConfigured, driveUploadVerified } from '@/lib/googleDrive';
+import { resolveCarFolderParts } from '@/lib/driveCarFolder';
 import { redactRawGovIds, sanitizeAuditObject } from '@/lib/validations';
 import {
   sendDealNotification,
@@ -610,6 +613,7 @@ export async function initiateInAppEsign({
 
     const agreement = await prisma.vehicleAgreement.findUnique({
       where: { id: agreementId },
+      include: { vehicle: true },
     });
 
     if (!agreement) {
@@ -799,17 +803,156 @@ export async function resendEsignSessionLink({
 }
 
 /**
+ * In-memory throttle (5s per agreement) so 3-second UI polling doesn't hammer Leegality/Signzy APIs.
+ */
+const providerPollThrottle = new Map();
+
+/**
  * Returns the latest status of an agreement (used for live polling during signing).
+ * Automatically syncs PENDING_SIGN agreements directly from Leegality v3.3 / Signzy
+ * so even if a webhook is delayed or missed, signed PDFs are downloaded to R2,
+ * mirrored to Google Drive under `<CAR NAME> <REG>`, and marked COMPLETED immediately.
  */
 export async function getAgreementStatus(agreementId) {
   try {
     await requireAdmin();
-    const agreement = await prisma.vehicleAgreement.findUnique({
+    let agreement = await prisma.vehicleAgreement.findUnique({
       where: { id: agreementId },
+      include: { vehicle: true },
     });
     if (!agreement) {
       return { success: false, error: 'Agreement not found.' };
     }
+
+    const lastPollAt = providerPollThrottle.get(agreementId) || 0;
+    const canPollProvider = Date.now() - lastPollAt >= 5_000;
+
+    if (
+      canPollProvider &&
+      agreement.status === 'PENDING_SIGN' &&
+      agreement.esignTransactionId &&
+      (agreement.esignProvider === 'LEEGALITY' || agreement.esignProvider === 'SIGNZY')
+    ) {
+      providerPollThrottle.set(agreementId, Date.now());
+      try {
+        const artifact = await fetchSignedArtifactFromProvider({
+          provider: agreement.esignProvider,
+          transactionId: agreement.esignTransactionId,
+        });
+        const signedBuf = artifact?.pdfBuffer;
+        const pStatus = String(artifact?.providerStatus || '').toUpperCase();
+        const isCompleted =
+          pStatus === 'COMPLETED' ||
+          pStatus === 'SIGNED' ||
+          (Boolean(signedBuf) && signedBuf.length >= 100 && signedBuf.subarray(0, 5).toString('ascii') === '%PDF-');
+
+        if (isCompleted && signedBuf && signedBuf.length >= 100 && signedBuf.subarray(0, 5).toString('ascii') === '%PDF-') {
+          const signedPdfKey = buildAgreementPdfKey({
+            vehicleId: agreement.vehicleId,
+            agreementId: agreement.id,
+            signed: true,
+          });
+          await uploadFileToR2({
+            buffer: signedBuf,
+            key: signedPdfKey,
+            contentType: 'application/pdf',
+            metadata: {
+              agreementtype: agreement.agreementType,
+              vehicleid: agreement.vehicleId,
+              signed: 'true',
+            },
+          });
+
+          const prevTrail =
+            agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
+              ? agreement.auditTrail
+              : {};
+          let auditTrailPdfKey = prevTrail.auditTrailPdfKey || null;
+          if (
+            artifact?.auditPdfBuffer &&
+            artifact.auditPdfBuffer.length >= 100 &&
+            artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
+          ) {
+            const auditKey = signedPdfKey.replace(/-signed\.pdf$/, '-audit.pdf');
+            await uploadFileToR2({
+              buffer: artifact.auditPdfBuffer,
+              key: auditKey,
+              contentType: 'application/pdf',
+              metadata: {
+                agreementtype: agreement.agreementType,
+                vehicleid: agreement.vehicleId,
+                kind: 'audit-trail',
+              },
+            })
+              .then(() => {
+                auditTrailPdfKey = auditKey;
+              })
+              .catch(() => {});
+          }
+
+          let drivePath = prevTrail.drivePath || null;
+          if (driveConfigured() && agreement.vehicle?.registration) {
+            try {
+              const section =
+                agreement.agreementType === 'PURCHASE' ? 'PURCHASE E-SIGN DOC' : 'HARIRAM KARAR';
+              const yearHint = agreement.vehicle.purchaseDate
+                ? new Date(agreement.vehicle.purchaseDate).getFullYear()
+                : undefined;
+              const folderParts = await resolveCarFolderParts({
+                section,
+                registration: agreement.vehicle.registration,
+                carLabel: `${agreement.vehicle.make || ''} ${agreement.vehicle.model || ''}`.trim(),
+                yearHints: yearHint ? [yearHint] : [],
+              });
+              const safeReg = agreement.vehicle.registration.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+              const uploaded = await driveUploadVerified({
+                folderParts,
+                fileName: `${safeReg}-${agreement.agreementType}-SIGNED.pdf`,
+                buffer: signedBuf,
+                replaceExisting: true,
+              });
+              drivePath = uploaded?.path || null;
+            } catch {}
+          }
+
+          agreement = await prisma.vehicleAgreement.update({
+            where: { id: agreement.id },
+            data: {
+              signedPdfKey,
+              status: 'COMPLETED',
+              signedAt: new Date(),
+              failureReason: null,
+              auditTrail: sanitizeAuditObject({
+                ...prevTrail,
+                ...(artifact?.auditMeta || {}),
+                syncedVia: 'POLL_V33',
+                ...(auditTrailPdfKey ? { auditTrailPdfKey } : {}),
+                ...(drivePath ? { drivePath } : {}),
+              }),
+            },
+            include: { vehicle: true },
+          });
+
+          revalidatePath('/inventory');
+          revalidatePath('/agreements');
+          revalidatePath('/bill-desk');
+        } else if (['EXPIRED', 'REJECTED', 'FAILED', 'CANCELLED'].includes(pStatus)) {
+          agreement = await prisma.vehicleAgreement.update({
+            where: { id: agreement.id },
+            data: {
+              status: pStatus === 'EXPIRED' ? 'EXPIRED' : 'FAILED',
+              failureReason: `Provider status: ${pStatus}`,
+            },
+            include: { vehicle: true },
+          });
+          revalidatePath('/inventory');
+          revalidatePath('/agreements');
+        }
+      } catch (syncErr) {
+        console.error('Agreement live provider sync skipped:', syncErr?.message || syncErr);
+      }
+    }
+
     return { success: true, agreement: serializeAgreement(agreement) };
   } catch (error) {
     console.error('Failed to fetch agreement status:', error);

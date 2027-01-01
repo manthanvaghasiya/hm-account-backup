@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { verifyEsignWebhookSecret, fetchSignedArtifactFromProvider } from '@/lib/esign';
 import { buildAgreementPdfKey, uploadFileToR2 } from '@/lib/r2Storage';
+import { driveConfigured, driveUploadVerified } from '@/lib/googleDrive';
+import { resolveCarFolderParts } from '@/lib/driveCarFolder';
 import { redactRawGovIds, sanitizeAuditObject } from '@/lib/validations';
 import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
 import { logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
@@ -277,6 +279,30 @@ export async function POST(request) {
           });
     if (auditTrailPdfKey) {
       completedTrail.auditTrailPdfKey = auditTrailPdfKey;
+    }
+
+    // Best-effort Google Drive mirror under clean `<CAR NAME> <REG>` folder
+    if (driveConfigured() && agreement.vehicle?.registration) {
+      try {
+        const section = agreement.agreementType === 'PURCHASE' ? 'PURCHASE E-SIGN DOC' : 'HARIRAM KARAR';
+        const yearHint = agreement.vehicle.purchaseDate
+          ? new Date(agreement.vehicle.purchaseDate).getFullYear()
+          : undefined;
+        const folderParts = await resolveCarFolderParts({
+          section,
+          registration: agreement.vehicle.registration,
+          carLabel: `${agreement.vehicle.make || ''} ${agreement.vehicle.model || ''}`.trim(),
+          yearHints: yearHint ? [yearHint] : [],
+        });
+        const safeReg = agreement.vehicle.registration.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        const uploaded = await driveUploadVerified({
+          folderParts,
+          fileName: `${safeReg}-${agreement.agreementType}-SIGNED.pdf`,
+          buffer: signedBuffer,
+          replaceExisting: true,
+        });
+        if (uploaded?.path) completedTrail.drivePath = uploaded.path;
+      } catch {}
     }
 
     const updated = await prisma.vehicleAgreement.update({

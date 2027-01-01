@@ -99,6 +99,18 @@ export function classifyVehicleTransaction(t, vehicleContext = null) {
     const isCustomerAccount = accountType === 'UGHRANI' || (t.account?.name || '').includes('(Customer)');
     const isLoanAgentAccount = accountType === 'FINANCIER' || accountType === 'DSA_AGENT';
 
+    // Case 0: Explicit Sale Return / Cancelled Sale Reversal (receivable/loan cancellation leg)
+    if (desc.includes('sale return reversal')) {
+      if (type === 'CREDIT' && (isReceivableLedger || isCustomerAccount)) {
+        result.salePriceDelta = -amt;
+        result.salePendingDelta = -amt;
+      } else if (type === 'DEBIT' && (isLoanAgentAccount || isReceivableLedger)) {
+        result.salePriceDelta = -amt;
+        result.salePendingDelta = -amt;
+      }
+      return result;
+    }
+
     const matchesSettlementText = SETTLEMENT_REGEX.test(desc) || 
       desc.includes('received pending payment') || 
       desc.includes('received pending') || 

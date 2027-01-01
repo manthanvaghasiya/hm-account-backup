@@ -1174,6 +1174,291 @@ export async function sellVehicle(formData) {
   }
 }
 
+/**
+ * Cleanly reverses a SOLD vehicle back to IN_STOCK at its original purchase cost.
+ * - Refunds actual Cash/Bank received via audited DEBIT counter-entries (`Sale Return Refund:`)
+ * - Reverses any remaining unpaid customer (`UGHRANI`) or loan agent (`FINANCIER`/`DSA_AGENT`) receivable
+ * - Marks APPLIED booking tokens as REFUNDED when refunded
+ * - Marks SALE agreements as CANCELLED (preserving signed PDFs & full audit trail)
+ * - Removes unsettled auto-generated Profit/Loss Share entries (blocks if real partner payout exists)
+ * - Clears salePrice / saleDate / profit so ZERO fake profit stays in monthly reports
+ */
+export async function returnSoldVehicle(formData) {
+  try {
+    const actor = await requireAdmin();
+    const vehicleId = String(formData.get('vehicleId') || '').trim();
+    const rawDate = String(formData.get('returnDate') || '').trim();
+    const reason = String(formData.get('reason') || 'Customer returned vehicle').trim().slice(0, 240);
+    const refundAppliedToken = String(formData.get('refundAppliedToken') || 'true') === 'true';
+    const rawRefunds = formData.get('refunds');
+
+    if (!vehicleId) return { success: false, error: 'Vehicle ID is required.' };
+    if (!rawDate) return { success: false, error: 'Return date is required.' };
+    const returnDate = new Date(rawDate);
+    if (Number.isNaN(returnDate.getTime())) {
+      return { success: false, error: 'Invalid return date.' };
+    }
+    await assertDayNotLocked(returnDate);
+
+    let refunds = [];
+    try {
+      const parsed = JSON.parse(rawRefunds || '[]');
+      if (Array.isArray(parsed)) {
+        refunds = parsed
+          .map((r) => ({
+            mode: r.mode === 'BANK' ? 'BANK' : 'CASH',
+            accountId: String(r.accountId || '').trim(),
+            amount: math.round(toDecimal(r.amount || 0).toNumber()),
+          }))
+          .filter((r) => r.amount > 0);
+      }
+    } catch {
+      return { success: false, error: 'Invalid refund payment split format.' };
+    }
+
+    for (let i = 0; i < refunds.length; i++) {
+      if (!refunds[i].accountId) {
+        return { success: false, error: `Please select a Cash/Bank account for Refund #${i + 1}.` };
+      }
+    }
+
+    const totalRefund = math.sum(refunds.map((r) => r.amount));
+    if (totalRefund < 0) {
+      return { success: false, error: 'Refund amount cannot be negative.' };
+    }
+
+    // Aggregate balance check per account before mutation
+    const requiredByAccount = new Map();
+    for (const r of refunds) {
+      requiredByAccount.set(r.accountId, math.add(requiredByAccount.get(r.accountId) || 0, r.amount));
+    }
+    for (const [accId, reqAmt] of requiredByAccount.entries()) {
+      const check = await checkSufficientBalance(accId, reqAmt);
+      if (!check.sufficient) {
+        return {
+          success: false,
+          error: check.error || `Insufficient balance in selected refund account for ₹${reqAmt.toLocaleString('en-IN')}.`,
+        };
+      }
+    }
+
+    let summary = null;
+
+    await prisma.$transaction(async (tx) => {
+      try {
+        await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE`;
+      } catch {}
+
+      const vehicle = await tx.vehicle.findUnique({
+        where: { id: vehicleId },
+        include: {
+          tokens: true,
+          agreements: { where: { agreementType: 'SALE' } },
+          partnerships: { include: { partnerAccount: true } },
+        },
+      });
+      if (!vehicle) throw new Error('Vehicle not found.');
+      if (vehicle.status !== 'SOLD') {
+        throw new Error('Only SOLD vehicles can be returned.');
+      }
+
+      // Block silent corruption if real Cash/Bank partner profit payout already occurred
+      const settledPartnerPayouts = await tx.transaction.findMany({
+        where: {
+          referenceId: vehicleId,
+          category: 'GENERAL',
+          type: 'DEBIT',
+          account: { type: { in: ['BANK', 'CASH'] } },
+          OR: [
+            { description: { contains: 'Paid Full Settlement' } },
+            { description: { contains: 'Paid Settlement' } },
+            { description: { contains: 'Settlement' } },
+          ],
+        },
+        select: { id: true, amount: true },
+      });
+      if (settledPartnerPayouts.length > 0) {
+        const paidOut = math.sum(settledPartnerPayouts.map((t) => t.amount || 0));
+        throw new Error(
+          `Cannot auto-return: partner settlement payout(s) of ₹${paidOut.toLocaleString('en-IN')} already recorded on this vehicle. Reverse partner payout first in History.`
+        );
+      }
+
+      const prevSalePrice = toDecimal(vehicle.salePrice || 0).toNumber();
+      const prevProfit = toDecimal(vehicle.profit || 0).toNumber();
+      const prevPending = Math.max(0, toDecimal(vehicle.salePendingBalance || 0).toNumber());
+      const prevCustomerName = vehicle.customerName || 'Customer';
+      const regLabel = vehicle.registration || 'Unregistered';
+      const carLabel = `${vehicle.make} ${vehicle.model} (${regLabel})`;
+
+      // Validate refund accounts exist & are Cash/Bank
+      if (refunds.length > 0) {
+        const accRows = await tx.account.findMany({
+          where: { id: { in: Array.from(requiredByAccount.keys()) } },
+          select: { id: true, type: true, name: true },
+        });
+        const accMap = new Map(accRows.map((a) => [a.id, a]));
+        for (const r of refunds) {
+          const acc = accMap.get(r.accountId);
+          if (!acc || (acc.type !== 'CASH' && acc.type !== 'BANK')) {
+            throw new Error('Refund must be paid from a firm Cash or Bank account.');
+          }
+        }
+      }
+
+      // Compute maximum refundable = actual Cash/Bank received on sale + applied tokens
+      const saleTxs = await tx.transaction.findMany({
+        where: { referenceId: vehicleId, category: 'VEHICLE_SALE' },
+        include: { account: { select: { id: true, type: true, name: true } } },
+      });
+      const firmReceived = saleTxs
+        .filter((t) => t.type === 'CREDIT' && (t.account?.type === 'CASH' || t.account?.type === 'BANK'))
+        .reduce((s, t) => math.add(s, t.amount || 0), 0);
+      const firmAlreadyRefunded = saleTxs
+        .filter((t) => t.type === 'DEBIT' && (t.account?.type === 'CASH' || t.account?.type === 'BANK') && /refund/i.test(t.description || ''))
+        .reduce((s, t) => math.add(s, t.amount || 0), 0);
+      const appliedTokens = (vehicle.tokens || []).filter((t) => t.status === 'APPLIED');
+      const appliedTokenTotal = appliedTokens.reduce((s, t) => math.add(s, t.amount || 0), 0);
+      const maxRefundable = Math.max(
+        0,
+        math.add(math.sub(firmReceived, firmAlreadyRefunded), refundAppliedToken ? appliedTokenTotal : 0)
+      );
+
+      if (totalRefund > math.add(maxRefundable, 0.01)) {
+        throw new Error(
+          `Refund (₹${totalRefund.toLocaleString('en-IN')}) cannot exceed net amount received from this sale (₹${maxRefundable.toLocaleString('en-IN')}).`
+        );
+      }
+
+      // Atomic claim: flip vehicle back to IN_STOCK at original purchase cost
+      const claimed = await tx.vehicle.updateMany({
+        where: { id: vehicleId, status: 'SOLD' },
+        data: {
+          status: 'IN_STOCK',
+          salePrice: null,
+          saleDate: null,
+          salePendingBalance: 0,
+          profit: null,
+          customerName: null,
+          customerMobile: null,
+          receivableAccountId: null,
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new Error('This vehicle is no longer marked as SOLD. Please refresh.');
+      }
+
+      // 1) Create Cash/Bank refund counter-entries (DEBIT)
+      for (let i = 0; i < refunds.length; i++) {
+        const r = refunds[i];
+        await tx.transaction.create({
+          data: {
+            date: returnDate,
+            transactionMode: r.mode,
+            type: 'DEBIT',
+            amount: r.amount,
+            accountId: r.accountId,
+            category: 'VEHICLE_SALE',
+            referenceId: vehicleId,
+            description: `Sale Return Refund: ${carLabel} to ${prevCustomerName}${refunds.length > 1 ? ` (Part ${i + 1})` : ''} — ${reason}`,
+          },
+        });
+      }
+
+      // 2) Reverse any remaining uncollected Customer / Loan Agent receivable so their ledger nets to ₹0
+      if (vehicle.receivableAccountId && prevPending > 0) {
+        const recAcc = await tx.account.findUnique({
+          where: { id: vehicle.receivableAccountId },
+          select: { id: true, type: true, name: true },
+        });
+        const isLoanAgent = recAcc && (recAcc.type === 'FINANCIER' || recAcc.type === 'DSA_AGENT');
+        await tx.transaction.create({
+          data: {
+            date: returnDate,
+            transactionMode: 'CASH',
+            type: isLoanAgent ? 'DEBIT' : 'CREDIT',
+            amount: prevPending,
+            accountId: vehicle.receivableAccountId,
+            category: 'VEHICLE_SALE',
+            referenceId: vehicleId,
+            description: `Sale Return Reversal (Cancelled ${isLoanAgent ? 'Loan ' : ''}Receivable): ${carLabel} — ${reason}`,
+          },
+        });
+      }
+
+      // 3) Flip APPLIED booking tokens to REFUNDED when refunding them
+      if (refundAppliedToken && appliedTokens.length > 0) {
+        for (const tok of appliedTokens) {
+          await tx.vehicleToken.updateMany({
+            where: { id: tok.id, vehicleId, status: 'APPLIED' },
+            data: { status: 'REFUNDED' },
+          });
+        }
+      }
+
+      // 4) Remove unsettled Auto-Entry Profit/Loss Share ledger entries
+      await tx.transaction.deleteMany({
+        where: {
+          referenceId: vehicleId,
+          category: 'GENERAL',
+          OR: [
+            { description: { startsWith: 'Auto-Entry: Profit Share' } },
+            { description: { startsWith: 'Auto-Entry: Loss Share' } },
+          ],
+        },
+      });
+
+      // 5) Mark SALE agreements as EXPIRED with saleReturned audit metadata (zero schema migration, preserves PDFs & trail)
+      for (const agr of vehicle.agreements || []) {
+        const prevTrail =
+          agr.auditTrail && typeof agr.auditTrail === 'object' && !Array.isArray(agr.auditTrail)
+            ? agr.auditTrail
+            : {};
+        await tx.vehicleAgreement.update({
+          where: { id: agr.id },
+          data: {
+            status: 'EXPIRED',
+            failureReason: `Sale returned on ${returnDate.toISOString().slice(0, 10)}: ${reason}`,
+            auditTrail: {
+              ...prevTrail,
+              saleReturned: true,
+              saleReturnedAt: returnDate.toISOString(),
+              saleReturnedBy: actor?.name || actor?.email || 'ADMIN',
+              saleReturnReason: reason,
+              saleReturnRefundTotal: totalRefund,
+              saleReturnPrevSalePrice: prevSalePrice,
+              saleReturnPrevProfit: prevProfit,
+            },
+          },
+        });
+      }
+
+      summary = {
+        vehicleId,
+        carLabel,
+        prevSalePrice,
+        prevProfit,
+        prevPending,
+        totalRefund,
+        restoredCost: toDecimal(vehicle.purchasePrice || 0).toNumber(),
+      };
+    });
+
+    revalidatePath('/inventory');
+    revalidatePath('/profit');
+    revalidatePath('/accounts');
+    revalidatePath('/history');
+    revalidatePath('/agreements');
+    revalidatePath('/expenses');
+    revalidatePath('/dashboard');
+
+    return { success: true, summary };
+  } catch (error) {
+    console.error('Failed to return sold vehicle:', error);
+    return { success: false, error: error?.message || 'Failed to return sold vehicle.' };
+  }
+}
+
 export async function updateVehicleSaleAction(formData) {
   try {
     const session = await getSession();

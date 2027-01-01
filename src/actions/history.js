@@ -29,7 +29,8 @@ export async function getAllExpenses(year, month) {
           category: { in: ['VEHICLE_PURCHASE', 'INTERNAL_TRANSFER', 'UPAD_WITHDRAWAL', 'UPAD_REPAYMENT', 'GENERAL'] },
           OR: [
             { type: 'DEBIT' },
-            { type: 'CREDIT', category: 'VEHICLE_PURCHASE' }
+            { type: 'CREDIT', category: 'VEHICLE_PURCHASE' },
+            { type: 'DEBIT', category: 'VEHICLE_SALE', description: { startsWith: 'Sale Return Refund:' } }
           ],
           date: { gte: startIso, lte: endIso }
         },
@@ -137,7 +138,7 @@ export async function getAllExpenses(year, month) {
         let expenseType = 'OFFICE_EXPENSE';
         if (isPartnerSettlement) {
           expenseType = 'PARTNER_SETTLEMENT';
-        } else if (tx.category === 'VEHICLE_PURCHASE' || (tx.category === 'GENERAL' && tx.referenceId)) {
+        } else if (tx.category === 'VEHICLE_PURCHASE' || tx.category === 'VEHICLE_SALE' || (tx.category === 'GENERAL' && tx.referenceId)) {
           expenseType = 'CAR_EXPENSE';
         } else if (tx.category === 'INTERNAL_TRANSFER' || tx.category === 'UPAD_WITHDRAWAL' || tx.category === 'UPAD_REPAYMENT') {
           expenseType = 'ADVANCE';

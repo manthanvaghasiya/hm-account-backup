@@ -248,6 +248,7 @@ export default function VehicleDetailsModal({
                       calc={calc}
                       saleState={saleState}
                       partnerState={partnerState}
+                      onVehicleReturned={onClose}
                     />
                   )}
 

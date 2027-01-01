@@ -350,6 +350,68 @@ await test('Repeat car buy-back keeps SOLD & IN_STOCK cycles 100% isolated', () 
   assert.equal(fin2.profit, null);
 });
 
+// 6b. SALE RETURN / SAME-PRICE REFUND RECONCILIATION (Client Case: 6.30L -> 7.70L -> Return -> Re-sell)
+await test('Sale Return reverses profit, restores original cost & stays exact on re-sale', () => {
+  // Exact client numbers: Bought 6,30,000, Sold 7,70,000, Refunded 7,70,000
+  const returnedCar = {
+    id: 'v-return-exact',
+    status: 'IN_STOCK',
+    isLegacy: false,
+    purchasePrice: 630000,
+    salePrice: null,
+    salePendingBalance: 0,
+    profit: null,
+    expenses: [],
+    tokens: [],
+    partnerships: [],
+  };
+  const exactTxs = [
+    { category: 'VEHICLE_PURCHASE', type: 'DEBIT', transactionMode: 'BANK', amount: 630000, description: 'Bought car', account: { type: 'BANK' } },
+    { category: 'VEHICLE_SALE', type: 'CREDIT', transactionMode: 'BANK', amount: 770000, description: 'Auto-Entry: Sold car - Payment 1', account: { type: 'BANK' } },
+    { category: 'VEHICLE_SALE', type: 'DEBIT', transactionMode: 'BANK', amount: 770000, description: 'Sale Return Refund: car to Customer', account: { type: 'BANK' } },
+  ];
+  const finReturned = calculateVehicleFinancials(returnedCar, exactTxs);
+  assert.equal(finReturned.effectivePurchasePrice, 630000);
+  assert.equal(finReturned.salePrice, null);
+  assert.equal(finReturned.profit, null);
+  assert.equal(finReturned.salePendingBalance, 0);
+
+  // Re-sold later for 7,70,000 -> books real ₹1,40,000 profit cleanly!
+  const resoldFin = calculateVehicleFinancials(
+    { ...returnedCar, status: 'SOLD', salePrice: 770000 },
+    [...exactTxs, { category: 'VEHICLE_SALE', type: 'CREDIT', transactionMode: 'BANK', amount: 770000, description: 'Auto-Entry: Sold car - Payment 1', account: { type: 'BANK' } }]
+  );
+  assert.equal(resoldFin.salePrice, 770000);
+  assert.equal(resoldFin.profit, 140000);
+
+  // Partial settlement + customer udhari reversal -> nets to exact ₹0
+  const partialCar = {
+    id: 'v-return-partial',
+    status: 'IN_STOCK',
+    isLegacy: false,
+    purchasePrice: 630000,
+    salePrice: null,
+    receivableAccountId: 'cust-1',
+    expenses: [],
+    tokens: [{ id: 'tok-ref', amount: 25000, status: 'REFUNDED' }],
+    partnerships: [],
+  };
+  const partialTxs = [
+    { category: 'VEHICLE_PURCHASE', type: 'DEBIT', transactionMode: 'BANK', amount: 630000, description: 'Buy', account: { type: 'BANK' } },
+    { category: 'VEHICLE_SALE', type: 'CREDIT', transactionMode: 'CASH', amount: 275000, description: 'Auto-Entry: Sold car - Payment 1', account: { type: 'CASH' } },
+    { category: 'VEHICLE_SALE', type: 'DEBIT', transactionMode: 'CASH', amount: 470000, accountId: 'cust-1', description: 'Auto-Entry: Pending Receivable from sale of car', account: { type: 'UGHRANI' } },
+    { category: 'VEHICLE_SALE', type: 'CREDIT', transactionMode: 'BANK', amount: 200000, description: 'Received Pending Payment', account: { type: 'BANK' } },
+    { category: 'VEHICLE_SALE', type: 'CREDIT', transactionMode: 'CASH', amount: 200000, accountId: 'cust-1', description: 'Received Pending Payment', account: { type: 'UGHRANI' } },
+    // Return: refund 5,00,000 received (incl 25k token) + cancel remaining 2,70,000 receivable
+    { category: 'VEHICLE_SALE', type: 'DEBIT', transactionMode: 'BANK', amount: 500000, description: 'Sale Return Refund: car', account: { type: 'BANK' } },
+    { category: 'VEHICLE_SALE', type: 'CREDIT', transactionMode: 'CASH', amount: 270000, accountId: 'cust-1', description: 'Sale Return Reversal (Cancelled Receivable): car', account: { type: 'UGHRANI' } },
+  ];
+  const finPartial = calculateVehicleFinancials(partialCar, partialTxs);
+  assert.equal(finPartial.salePendingBalance, 0);
+  assert.equal(finPartial.salePrice, null);
+  assert.equal(finPartial.effectivePurchasePrice, 630000);
+});
+
 // 7. IST MONTH & DAY BOUNDARIES + STATIC GUARD
 await test('IST boundaries handle New Year midnight, leap years & invalid cookies', () => {
   const dec2345 = new Date('2026-12-31T18:15:00.000Z'); // 2026-12-31 23:45 IST

@@ -6,12 +6,13 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { IndianRupee, Calendar, Pencil, HandCoins, Printer, Loader2 } from 'lucide-react';
+import { IndianRupee, Calendar, Pencil, HandCoins, Printer, Loader2, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import VehicleEditSaleForm from './VehicleEditSaleForm';
 import VehicleInlineSettleForm from './VehicleInlineSettleForm';
 import VehiclePartnerDistribution from './VehiclePartnerDistribution';
 import AgreementPreviewModal from '../AgreementPreviewModal';
+import ReturnVehicleModal from '../ReturnVehicleModal';
 import { generateVehicleAgreement } from '@/actions/agreements';
 
 export default function VehicleSaleInfoCard({
@@ -19,11 +20,13 @@ export default function VehicleSaleInfoCard({
   accounts = [],
   calc,
   saleState,
-  partnerState
+  partnerState,
+  onVehicleReturned = null,
 }) {
   const router = useRouter();
   const [previewAgreement, setPreviewAgreement] = useState(null);
   const [isLoadingAgreement, setIsLoadingAgreement] = useState(false);
+  const [showReturnModal, setShowReturnModal] = useState(false);
 
   const {
     isEditingSale,
@@ -184,6 +187,16 @@ export default function VehicleSaleInfoCard({
               title="Edit Sale Details (Sale Date, Customer Info)"
             >
               <Pencil size={15} />
+            </button>
+            <button
+              type="button"
+              aria-label="Return car / cancel sale"
+              onClick={() => setShowReturnModal(true)}
+              className="h-9 inline-flex items-center justify-center gap-1 px-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-lg text-[11px] font-bold transition-colors border border-rose-400/50 shrink-0 shadow-sm cursor-pointer whitespace-nowrap"
+              title="Return Car / Cancel Sale (Reverses profit & puts car back in stock)"
+            >
+              <RotateCcw size={13} className="shrink-0" />
+              <span>Return</span>
             </button>
           </div>
         </div>
@@ -362,6 +375,18 @@ export default function VehicleSaleInfoCard({
         onAgreementUpdated={(updated) => {
           setPreviewAgreement(updated);
           router.refresh();
+        }}
+      />
+
+      <ReturnVehicleModal
+        isOpen={showReturnModal}
+        onClose={() => setShowReturnModal(false)}
+        car={car}
+        accounts={accounts}
+        onSuccess={() => {
+          setShowReturnModal(false);
+          router.refresh();
+          onVehicleReturned?.();
         }}
       />
     </div>

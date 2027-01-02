@@ -956,6 +956,78 @@ async function syncPendingAgreementFromProvider(agreement, { skipRevalidate = fa
         revalidatePath('/agreements');
         revalidatePath('/bill-desk');
       }
+
+      // Auto-send signed PDF on WhatsApp when completed via POLL_V33 (deduplicated against webhook!)
+      if (
+        (updated.agreementType === 'PURCHASE' || updated.agreementType === 'SALE') &&
+        updated.signerMobile &&
+        updated.vehicle &&
+        getWhatsAppCloudToken() &&
+        process.env.WHATSAPP_PHONE_NUMBER_ID
+      ) {
+        const mobile10 = cleanTenDigitMobile(updated.signerMobile);
+        if (mobile10) {
+          const alreadySent = await prisma.messageLog
+            .findFirst({
+              where: {
+                referenceId: updated.id,
+                channel: 'WHATSAPP',
+                eventType: updated.agreementType,
+                status: 'SENT',
+              },
+              select: { id: true },
+            })
+            .catch(() => null);
+          if (!alreadySent) {
+            const vehicleLabel = `${updated.vehicle.make || ''} ${updated.vehicle.model || ''}${
+              updated.vehicle.registration ? ` (${updated.vehicle.registration})` : ''
+            }`.trim();
+            const safeReg = String(updated.vehicle.registration || 'UNREG').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
+            const fileName = `Hariram-${updated.agreementType}-${safeReg}-signed.pdf`;
+            const templateCandidates = resolveSignedDocumentTemplateCandidates(updated.agreementType);
+            const notifyLang = process.env.AUTO_NOTIFY_LANG || 'EN';
+            const docBodyParams = buildSignedDocumentTemplateParams({
+              signerName: updated.signerName,
+              vehicleLabel,
+            });
+            let docRes = null;
+            let usedTemplateName = templateCandidates[0];
+            for (const candidateName of templateCandidates) {
+              usedTemplateName = candidateName;
+              docRes = await sendMetaWhatsAppDocumentTemplate({
+                mobile: mobile10,
+                pdfBuffer: signedBuf,
+                fileName,
+                templateName: candidateName,
+                bodyParams: docBodyParams,
+                lang: notifyLang,
+              }).catch((err) => ({ success: false, error: err?.message || 'Document send failed' }));
+              if (docRes?.success) break;
+            }
+            await prisma.messageLog
+              .create({
+                data: {
+                  channel: 'WHATSAPP',
+                  eventType: updated.agreementType,
+                  recipientMobile: mobile10,
+                  referenceId: updated.id,
+                  provider: 'META_CLOUD_DOC',
+                  status: docRes?.success ? 'SENT' : 'FAILED',
+                  errorMessage: docRes?.success ? null : redactRawGovIds(docRes?.error || 'PDF template send failed'),
+                  payload: {
+                    fileName,
+                    templateName: usedTemplateName,
+                    attemptedTemplates: templateCandidates,
+                    syncedVia: 'POLL_V33',
+                    lang: notifyLang,
+                  },
+                },
+              })
+              .catch(() => {});
+          }
+        }
+      }
+
       return updated;
     }
 

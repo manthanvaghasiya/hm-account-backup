@@ -108,97 +108,98 @@ export default function VehicleSaleInfoCard({
 
   return (
     <div className="bg-indigo-900 rounded-xl border border-indigo-800 shadow-lg overflow-hidden min-w-0">
-      <div className="p-3.5 sm:p-4 border-b border-indigo-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="p-2 bg-indigo-800 text-indigo-300 rounded-lg shrink-0 mt-0.5">
-            <IndianRupee size={20} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">Vehicle Sold For</span>
-              <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border whitespace-nowrap ${isDealerSale ? 'bg-amber-500/20 text-amber-200 border-amber-400/40' : 'bg-indigo-800 text-indigo-100 border-indigo-600'}`}>
-                {isDealerSale ? 'DEALER' : 'CUSTOMER'}
-              </span>
-              <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border whitespace-nowrap ${isSaleSigned ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-amber-500/20 text-amber-200 border-amber-400/40'}`}>
-                {saleAgr
-                  ? saleAgr.status === 'COMPLETED'
-                    ? 'Signed'
-                    : saleAgr.status === 'OFFLINE_SIGNED'
-                    ? 'Offline Signed'
-                    : saleAgr.status === 'PENDING_SIGN'
-                    ? 'Pending e-Sign'
-                    : saleAgr.status.replace('_', ' ')
-                  : isDealerSale
-                  ? 'No OTP'
-                  : 'Pending e-Sign'}
-              </span>
-              {isSaleDraftOutdated && (
-                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 whitespace-nowrap">
-                  Outdated Draft
+      <div className="p-3.5 sm:p-4 border-b border-indigo-800 flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap min-w-0">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <div className="p-2 bg-indigo-800 text-indigo-300 rounded-lg shrink-0 mt-0.5">
+              <IndianRupee size={18} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">Vehicle Sold For</span>
+                <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border whitespace-nowrap ${isDealerSale ? 'bg-amber-500/20 text-amber-200 border-amber-400/40' : 'bg-indigo-800 text-indigo-100 border-indigo-600'}`}>
+                  {isDealerSale ? 'DEALER' : 'CUSTOMER'}
                 </span>
+                <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border whitespace-nowrap ${isSaleSigned ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-amber-500/20 text-amber-200 border-amber-400/40'}`}>
+                  {saleAgr
+                    ? saleAgr.status === 'COMPLETED'
+                      ? 'Signed'
+                      : saleAgr.status === 'OFFLINE_SIGNED'
+                      ? 'Offline Signed'
+                      : saleAgr.status === 'PENDING_SIGN'
+                      ? 'Pending e-Sign'
+                      : saleAgr.status.replace('_', ' ')
+                    : isDealerSale
+                    ? 'No OTP'
+                    : 'Pending e-Sign'}
+                </span>
+                {isSaleDraftOutdated && (
+                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 whitespace-nowrap">
+                    Outdated Draft
+                  </span>
+                )}
+              </div>
+              <div className="num text-2xl font-black text-white leading-tight mt-0.5 break-words">₹{Number(car.salePrice).toLocaleString('en-IN')}</div>
+              {car.saleDate && (
+                <div className="num text-xs text-indigo-200 mt-0.5 flex items-center gap-1.5">
+                  <Calendar size={12} className="text-indigo-300 shrink-0" />
+                  <span>Sold on: <strong className="text-white">{new Date(car.saleDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></span>
+                </div>
               )}
             </div>
-            <div className="num text-2xl font-black text-white">₹{Number(car.salePrice).toLocaleString('en-IN')}</div>
-            {car.saleDate && (
-              <div className="num text-xs text-indigo-200 mt-0.5 flex items-center gap-1.5">
-                <Calendar size={12} className="text-indigo-300 shrink-0" />
-                <span>Sold on: <strong className="text-white">{new Date(car.saleDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></span>
-              </div>
-            )}
           </div>
-        </div>
-        
-        <div className="flex flex-col sm:items-end gap-2 w-full sm:w-auto min-w-0">
+
           {(car.customerName || car.customerMobile) && (
-            <div className="text-left sm:text-right min-w-0">
+            <div className="text-left sm:text-right min-w-0 max-w-full sm:max-w-[44%] pl-10 sm:pl-0 shrink-0">
               <div className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">Sold To</div>
-              {car.customerName && <div className="text-sm font-bold text-white capitalize break-words">{car.customerName}</div>}
-              {car.customerMobile && <div className="num text-xs text-indigo-200">{car.customerMobile}</div>}
+              {car.customerName && <div className="text-sm font-bold text-white capitalize break-words leading-snug">{car.customerName}</div>}
+              {car.customerMobile && <div className="num text-xs text-indigo-200 whitespace-nowrap">{car.customerMobile}</div>}
             </div>
           )}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              disabled={isLoadingAgreement}
-              onClick={() => handleOpenSaleAgreement(isSaleDraftOutdated)}
-              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-9 px-3 text-white rounded-lg text-[11px] font-bold transition-colors border shadow-sm cursor-pointer disabled:opacity-60 whitespace-nowrap ${
-                isSaleDraftOutdated
-                  ? 'bg-amber-600 hover:bg-amber-500 border-amber-400/50'
-                  : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500/50'
-              }`}
-              title={isSaleDraftOutdated ? 'Sale details changed — click to regenerate Sale Agreement PDF' : 'View or Re-print Sale Agreement'}
-            >
-              {isLoadingAgreement ? <Loader2 size={13} className="animate-spin shrink-0" /> : <Printer size={13} className="shrink-0" />}
-              <span>
-                {isSaleDraftOutdated
-                  ? 'Regenerate PDF'
-                  : saleAgr
-                  ? 'View / Re-print'
-                  : 'Generate Sale PDF'}
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label="Edit sale details"
-              onClick={() => {
-                setIsEditingSale(!isEditingSale);
-              }}
-              className="h-9 w-9 inline-flex items-center justify-center bg-indigo-800 hover:bg-indigo-700 text-indigo-200 hover:text-white rounded-lg transition-colors border border-indigo-700 shrink-0 shadow-sm cursor-pointer"
-              title="Edit Sale Details (Sale Date, Customer Info)"
-            >
-              <Pencil size={15} />
-            </button>
-            <button
-              type="button"
-              aria-label="Return car / cancel sale"
-              onClick={() => setShowReturnModal(true)}
-              className="h-9 inline-flex items-center justify-center gap-1 px-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-lg text-[11px] font-bold transition-colors border border-rose-400/50 shrink-0 shadow-sm cursor-pointer whitespace-nowrap"
-              title="Return Car / Cancel Sale (Reverses profit & puts car back in stock)"
-            >
-              <RotateCcw size={13} className="shrink-0" />
-              <span>Return</span>
-            </button>
-          </div>
+        </div>
+
+        <div className="flex items-center gap-2 pt-2.5 border-t border-indigo-800/70 w-full">
+          <button
+            type="button"
+            disabled={isLoadingAgreement}
+            onClick={() => handleOpenSaleAgreement(isSaleDraftOutdated)}
+            className={`flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 h-9 px-3 text-white rounded-lg text-[11px] font-bold transition-colors border shadow-sm cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+              isSaleDraftOutdated
+                ? 'bg-amber-600 hover:bg-amber-500 border-amber-400/50'
+                : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500/50'
+            }`}
+            title={isSaleDraftOutdated ? 'Sale details changed — click to regenerate Sale Agreement PDF' : 'View or Re-print Sale Agreement'}
+          >
+            {isLoadingAgreement ? <Loader2 size={13} className="animate-spin shrink-0" /> : <Printer size={13} className="shrink-0" />}
+            <span className="truncate">
+              {isSaleDraftOutdated
+                ? 'Regenerate PDF'
+                : saleAgr
+                ? 'View / Re-print'
+                : 'Generate Sale PDF'}
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label="Edit sale details"
+            onClick={() => {
+              setIsEditingSale(!isEditingSale);
+            }}
+            className="h-9 w-9 inline-flex items-center justify-center bg-indigo-800 hover:bg-indigo-700 text-indigo-200 hover:text-white rounded-lg transition-colors border border-indigo-700 shrink-0 shadow-sm cursor-pointer"
+            title="Edit Sale Details (Sale Date, Customer Info)"
+          >
+            <Pencil size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label="Return car / cancel sale"
+            onClick={() => setShowReturnModal(true)}
+            className="h-9 inline-flex items-center justify-center gap-1 px-3 bg-rose-600/90 hover:bg-rose-500 text-white rounded-lg text-[11px] font-bold transition-colors border border-rose-400/50 shrink-0 shadow-sm cursor-pointer whitespace-nowrap"
+            title="Return Car / Cancel Sale (Reverses profit & puts car back in stock)"
+          >
+            <RotateCcw size={13} className="shrink-0" />
+            <span>Return</span>
+          </button>
         </div>
       </div>
 

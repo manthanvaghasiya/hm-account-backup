@@ -42,19 +42,28 @@ export async function GET(request, context) {
       return NextResponse.json({ error: 'Agreement not found.' }, { status: 404, headers: errHeaders });
     }
 
-    const pdfKey = agreement.signedPdfKey || agreement.unsignedPdfKey;
-    if (!pdfKey || !isSafeDocumentKey(pdfKey)) {
-      return NextResponse.json({ error: 'Agreement PDF not available yet.' }, { status: 404, headers: errHeaders });
-    }
-
     const { searchParams } = new URL(request.url);
     const isDownload = searchParams.get('download') === '1';
+    const isAudit = searchParams.get('kind') === 'audit';
+
+    const auditKey = agreement.auditTrail && typeof agreement.auditTrail === 'object'
+      ? agreement.auditTrail.auditTrailPdfKey
+      : null;
+    const pdfKey = isAudit ? auditKey : (agreement.signedPdfKey || agreement.unsignedPdfKey);
+    if (!pdfKey || !isSafeDocumentKey(pdfKey)) {
+      return NextResponse.json(
+        { error: isAudit ? 'Audit trail PDF not available for this agreement.' : 'Agreement PDF not available yet.' },
+        { status: 404, headers: errHeaders }
+      );
+    }
 
     const { stream, contentType, contentLength } = await getFileStreamFromR2(pdfKey);
     const regSlug = (agreement.vehicle?.registration || 'UNREG')
       .replace(/[^a-zA-Z0-9_-]/g, '')
       .toUpperCase();
-    const filename = `Hariram-${agreement.agreementType}-${regSlug}.pdf`;
+    const filename = isAudit
+      ? `Hariram-${agreement.agreementType}-${regSlug}-AUDIT.pdf`
+      : `Hariram-${agreement.agreementType}-${regSlug}.pdf`;
 
     const headers = {
       'Content-Type': contentType || 'application/pdf',

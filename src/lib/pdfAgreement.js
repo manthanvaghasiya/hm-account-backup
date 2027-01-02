@@ -81,6 +81,104 @@ async function loadSaleBgBytes() {
   }
 }
 
+/**
+ * Draws a crisp vector Hariram Motors Authorised Seal/Stamp inside the dealer box.
+ * Drawn BEFORE sending to Leegality so Adobe Reader's cryptographic /ByteRange stays valid.
+ */
+function drawDealerSealStamp(page, box, fontBold, fontRegular, stampColor = rgb(0.494, 0.122, 0.122)) {
+  const isCompact = box.height < 60 || box.width < 160;
+  const r = isCompact ? 18 : 22;
+  const cx = box.x + box.width - r - (isCompact ? 8 : 14);
+  const cy = box.y + (isCompact ? box.height / 2 : box.height / 2 - 2);
+
+  page.drawCircle({
+    x: cx,
+    y: cy,
+    size: r,
+    borderColor: stampColor,
+    borderWidth: isCompact ? 1.15 : 1.35,
+    borderOpacity: 0.78,
+  });
+  page.drawCircle({
+    x: cx,
+    y: cy,
+    size: r - 2.6,
+    borderColor: stampColor,
+    borderWidth: 0.55,
+    borderOpacity: 0.6,
+  });
+
+  const lineHalf = r * 0.72;
+  page.drawLine({
+    start: { x: cx - lineHalf, y: cy + (isCompact ? 4.8 : 6.0) },
+    end: { x: cx + lineHalf, y: cy + (isCompact ? 4.8 : 6.0) },
+    thickness: 0.45,
+    color: stampColor,
+    opacity: 0.55,
+  });
+  page.drawLine({
+    start: { x: cx - lineHalf, y: cy - (isCompact ? 4.8 : 6.0) },
+    end: { x: cx + lineHalf, y: cy - (isCompact ? 4.8 : 6.0) },
+    thickness: 0.45,
+    color: stampColor,
+    opacity: 0.55,
+  });
+
+  const topTxt = 'HARIRAM';
+  const topSize = isCompact ? 4.5 : 5.2;
+  page.drawText(topTxt, {
+    x: cx - fontBold.widthOfTextAtSize(topTxt, topSize) / 2,
+    y: cy + (isCompact ? 7.2 : 8.7),
+    size: topSize,
+    font: fontBold,
+    color: stampColor,
+    opacity: 0.85,
+  });
+
+  const midTxt = 'AUTHORISED';
+  const midSize = isCompact ? 4.1 : 4.8;
+  page.drawText(midTxt, {
+    x: cx - fontBold.widthOfTextAtSize(midTxt, midSize) / 2,
+    y: cy - (isCompact ? 1.4 : 1.6),
+    size: midSize,
+    font: fontBold,
+    color: stampColor,
+    opacity: 0.88,
+  });
+
+  const botTxt = 'SURAT';
+  const botSize = isCompact ? 4.3 : 5.0;
+  page.drawText(botTxt, {
+    x: cx - fontRegular.widthOfTextAtSize(botTxt, botSize) / 2,
+    y: cy - (isCompact ? 10.6 : 12.6),
+    size: botSize,
+    font: fontRegular,
+    color: stampColor,
+    opacity: 0.82,
+  });
+}
+
+function drawCustomerEsignGuide(page, box, fontRegular, inkColor = rgb(0.42, 0.46, 0.54)) {
+  const isCompact = box.height < 60 || box.width < 160;
+  const guideTxt = isCompact ? 'Aadhaar OTP e-Sign' : 'Digitally verified via Aadhaar OTP (Leegality)';
+  const size = isCompact ? 5.2 : 6.2;
+  page.drawText(guideTxt, {
+    x: box.x + (isCompact ? 5 : 8),
+    y: box.y + (isCompact ? box.height / 2 + 1 : box.height / 2 + 3),
+    size,
+    font: fontRegular,
+    color: inkColor,
+    opacity: 0.65,
+  });
+  page.drawLine({
+    start: { x: box.x + (isCompact ? 5 : 8), y: box.y + (isCompact ? 13 : 20) },
+    end: { x: box.x + box.width - (isCompact ? 6 : 10), y: box.y + (isCompact ? 13 : 20) },
+    thickness: 0.45,
+    color: inkColor,
+    opacity: 0.35,
+  });
+}
+
 function formatInrPlain(amount) {
   const num = Number(amount || 0);
   if (!Number.isFinite(num)) return '0/-';
@@ -222,10 +320,12 @@ async function renderGujaratiSaleBillBookPdf({
   drawFittedText(page, dealDayEn, S.declDay, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
   drawFittedText(page, dealTimeStr, S.declTime, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
 
-  // Subtle helper text inside unsigned stacked signature boxes (will be stamped cleanly by e-Sign)
+  // Dealer box (TOP on SALE): vector Authorised Seal/Stamp; Customer box (BOTTOM): subtle e-Sign guide
   const sellerPdfBox = pxBoxToPdfBox(S.sellerSignBox);
   const buyerPdfBox = pxBoxToPdfBox(S.buyerSignBox);
-  page.drawText(wrapText(resolvedSeller, fontRegular, 6.2, sellerPdfBox.width - 10)[0] || '', {
+  drawDealerSealStamp(page, sellerPdfBox, fontBold, fontRegular, maroon);
+  drawCustomerEsignGuide(page, buyerPdfBox, fontRegular, muted);
+  page.drawText(wrapText(resolvedSeller, fontRegular, 6.2, sellerPdfBox.width - 52)[0] || '', {
     x: sellerPdfBox.x + 5,
     y: sellerPdfBox.y + 4.5,
     size: 6.2,
@@ -479,9 +579,11 @@ async function renderGujaratiPurchaseBillBookPdf({
   drawFittedText(page, dealDayEn, P.declDay, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
   drawFittedText(page, dealTimeStr, P.declTime, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
 
-  // Subtle unsigned signature labels (stamped cleanly by e-Sign)
+  // Customer box (TOP on PURCHASE): subtle e-Sign guide; Dealer box (BOTTOM): vector Authorised Seal/Stamp
   const sellerPdfBox = pxBoxToPdfBox(P.sellerSignBox);
   const buyerPdfBox = pxBoxToPdfBox(P.buyerSignBox);
+  drawCustomerEsignGuide(page, sellerPdfBox, fontRegular, muted);
+  drawDealerSealStamp(page, buyerPdfBox, fontBold, fontRegular, maroon);
   page.drawText(wrapText(resolvedSeller, fontRegular, 6.2, sellerPdfBox.width - 10)[0] || '', {
     x: sellerPdfBox.x + 5,
     y: sellerPdfBox.y + 4.5,
@@ -489,7 +591,7 @@ async function renderGujaratiPurchaseBillBookPdf({
     font: fontRegular,
     color: muted,
   });
-  page.drawText(wrapText('Hariram Motors', fontRegular, 6.2, buyerPdfBox.width - 10)[0] || '', {
+  page.drawText(wrapText('Hariram Motors', fontRegular, 6.2, buyerPdfBox.width - 52)[0] || '', {
     x: buyerPdfBox.x + 5,
     y: buyerPdfBox.y + 4.5,
     size: 6.2,
@@ -1685,6 +1787,7 @@ export async function generateAgreementPdfBuffer({
     font: fontBold,
     color: lavenderDark,
   });
+  drawCustomerEsignGuide(page, pBox, fontRegular, slateMuted);
   const clampedPartySignName =
     wrapText(`Name: ${sanitizeWinAnsi(partyName || 'Customer')}`, fontRegular, 7.9, pBox.width - 16)[0] ||
     'Name: Customer';
@@ -1712,6 +1815,22 @@ export async function generateAgreementPdfBuffer({
     size: 7.4,
     font: fontBold,
     color: obsidian,
+  });
+  drawDealerSealStamp(page, dBox, fontBold, fontRegular, obsidian);
+  page.drawLine({
+    start: { x: dBox.x + 8, y: dBox.y + 20 },
+    end: { x: dBox.x + dBox.width - 66, y: dBox.y + 20 },
+    thickness: 0.45,
+    color: slateMuted,
+    opacity: 0.45,
+  });
+  page.drawText('Authorised Signatory', {
+    x: dBox.x + 8,
+    y: dBox.y + 24,
+    size: 6.1,
+    font: fontRegular,
+    color: slateMuted,
+    opacity: 0.78,
   });
   page.drawText(`Hariram Motors | ${safePlace}`, {
     x: dBox.x + 8,

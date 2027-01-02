@@ -924,10 +924,30 @@ export default function AgreementPreviewModal({
                         Signed agreement is securely stored in your cloud vault and ready to print.
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        {agreement.status === 'COMPLETED' && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white border border-emerald-700">
+                            <ShieldCheck size={11} />
+                            Digitally Verified · Aadhaar e-Sign
+                          </span>
+                        )}
+                        {agreement.signedAt && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-slate-700 border border-emerald-200">
+                            {new Date(agreement.signedAt).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: true,
+                              timeZone: 'Asia/Kolkata',
+                            })}{' '}
+                            IST
+                          </span>
+                        )}
                         {agreement.signedPdfKey && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">
                             <CheckCircle2 size={11} />
-                            R2 Cloud Archived
+                            Cloud Archived
                           </span>
                         )}
                         {agreement.maskedAadhaar && (
@@ -936,7 +956,7 @@ export default function AgreementPreviewModal({
                             Aadhaar {agreement.maskedAadhaar}
                           </span>
                         )}
-                        {(agreement.auditTrail?.auditPdfKey || agreement.auditTrail?.termsConsent?.agreed) && (
+                        {(agreement.auditTrail?.auditTrailPdfKey || agreement.auditTrail?.termsConsent?.agreed) && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-teal-700 border border-teal-200">
                             <FileCheck2 size={11} />
                             Audit Verified
@@ -945,6 +965,16 @@ export default function AgreementPreviewModal({
                       </div>
                     </div>
                   </div>
+
+                  {agreement.auditTrail?.auditTrailPdfKey && (
+                    <a
+                      href={`/api/agreements/${agreement.id}/pdf?kind=audit&download=1`}
+                      className="w-full py-2 px-4 rounded-xl bg-white hover:bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold shadow-2xs transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Download size={14} />
+                      Download Audit Trail Certificate (PDF)
+                    </a>
+                  )}
 
                   <button
                     type="button"

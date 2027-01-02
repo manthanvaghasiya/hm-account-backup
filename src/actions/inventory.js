@@ -176,7 +176,9 @@ export async function getInventory(year, month) {
 
     const processVehicle = (v) => {
       const legacyExp = Number(v.legacyExpenses || 0);
-      const standardExpenses = v.expenses.reduce((sum, exp) => sum + Number(exp.amount), 0);
+      const standardExpenses = (v.expenses || [])
+        .filter((exp) => exp.expenseType !== 'INCOME' && exp.status === 'APPROVED')
+        .reduce((sum, exp) => math.add(sum, exp.amount), 0);
       const totalExpenses = standardExpenses + legacyExp;
       const totalCost = Number(v.purchasePrice) + totalExpenses;
 
@@ -308,7 +310,7 @@ export async function getInventory(year, month) {
 
 export async function addVehicle(formData) {
   try {
-    await requireAdmin();
+    const session = await requireAdmin();
     const rawData = {
       make: formData.get('make'),
       model: formData.get('model'),
@@ -695,7 +697,7 @@ export async function addVehicle(formData) {
                 accountId: partnerPayment1AccountId,
                 category: 'VEHICLE_PURCHASE',
                 referenceId: vehicle.id,
-                description: `Expense: Purchased car ${make} ${model} (${registration || 'Unregistered'}) - ${partnerName} Payment 1`
+                description: `Expense: Purchased car ${make} ${model} (${registration || 'Unregistered'}) - ${partnerName} Payment 1 (from Partner Capital)`
               }
             });
           }
@@ -709,7 +711,7 @@ export async function addVehicle(formData) {
                 accountId: partnerPayment2AccountId,
                 category: 'VEHICLE_PURCHASE',
                 referenceId: vehicle.id,
-                description: `Expense: Purchased car ${make} ${model} (${registration || 'Unregistered'}) - ${partnerName} Payment 2`
+                description: `Expense: Purchased car ${make} ${model} (${registration || 'Unregistered'}) - ${partnerName} Payment 2 (from Partner Capital)`
               }
             });
           }
@@ -719,6 +721,10 @@ export async function addVehicle(formData) {
 
     revalidatePath('/inventory');
     revalidatePath('/rojmel');
+    revalidatePath('/accounts');
+    revalidatePath('/dashboard');
+    revalidatePath('/history');
+    revalidatePath('/profit');
     if (Array.isArray(uploadedDocs) && uploadedDocs.length > 0) {
       scheduleAutoDriveDocsMirror(createdVehicleId, session?.name || session?.username || 'admin');
     }
@@ -856,7 +862,7 @@ export async function payVehiclePendingBalance(formData) {
 
 export async function sellVehicle(formData) {
   try {
-    await requireAdmin();
+    const session = await requireAdmin();
     const rawData = {
       vehicleId: formData.get('vehicleId'),
       salePrice: formData.get('salePrice'),
@@ -973,7 +979,9 @@ export async function sellVehicle(formData) {
         registration: vehicle.registration || 'Unregistered'
       };
 
-      const totalExpenses = vehicle.expenses.filter(exp => exp.status === 'APPROVED').reduce((sum, exp) => math.add(sum, exp.amount), 0);
+      const totalExpenses = vehicle.expenses
+        .filter((exp) => exp.status === 'APPROVED' && exp.expenseType !== 'INCOME')
+        .reduce((sum, exp) => math.add(sum, exp.amount), 0);
       const legacyExp = toDecimal(vehicle.legacyExpenses).toNumber();
       const totalCost = math.add(math.add(vehicle.purchasePrice, totalExpenses), legacyExp);
       const profit = math.sub(salePrice, totalCost);
@@ -1133,6 +1141,8 @@ export async function sellVehicle(formData) {
     revalidatePath('/dashboard');
     revalidatePath('/rojmel');
     revalidatePath('/accounts');
+    revalidatePath('/profit');
+    revalidatePath('/expenses');
     if (Array.isArray(newSaleDocs) && newSaleDocs.length > 0) {
       scheduleAutoDriveDocsMirror(vehicleId, session?.name || session?.username || 'admin');
     }
@@ -1234,19 +1244,10 @@ export async function returnSoldVehicle(formData) {
       return { success: false, error: 'Refund amount cannot be negative.' };
     }
 
-    // Aggregate balance check per account before mutation
+    // Aggregate balance check per account (enforced atomically inside the transaction with FOR UPDATE lock)
     const requiredByAccount = new Map();
     for (const r of refunds) {
       requiredByAccount.set(r.accountId, math.add(requiredByAccount.get(r.accountId) || 0, r.amount));
-    }
-    for (const [accId, reqAmt] of requiredByAccount.entries()) {
-      const check = await checkSufficientBalance(accId, reqAmt);
-      if (!check.sufficient) {
-        return {
-          success: false,
-          error: check.error || `Insufficient balance in selected refund account for ₹${reqAmt.toLocaleString('en-IN')}.`,
-        };
-      }
     }
 
     let summary = null;
@@ -1255,6 +1256,10 @@ export async function returnSoldVehicle(formData) {
       try {
         await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${vehicleId} FOR UPDATE`;
       } catch {}
+
+      for (const [accId, reqAmt] of requiredByAccount.entries()) {
+        await checkSufficientBalance(tx, accId, reqAmt);
+      }
 
       const vehicle = await tx.vehicle.findUnique({
         where: { id: vehicleId },
@@ -1598,6 +1603,7 @@ export async function addRepairExpense(formData) {
       } catch {}
       const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId } });
       if (!vehicle) throw new Error('Vehicle not found.');
+      await assertDayNotLocked(new Date(), tx);
 
       if (mode && accountId && amount > 0) {
         await checkSufficientBalance(tx, accountId, amount);
@@ -1980,7 +1986,9 @@ export async function editVehicleAdvanced(formData) {
           if (legacyExpenses !== undefined) dataToUpdate.legacyExpenses = legacyExpenses;
 
           const purchasePendingBalanceRaw = formData.get('purchasePendingBalance');
-          const purchasePendingBalance = purchasePendingBalanceRaw !== null ? Number(purchasePendingBalanceRaw.replace(/,/g, '')) : undefined;
+          const rawTrimmedPending = purchasePendingBalanceRaw !== null ? String(purchasePendingBalanceRaw).replace(/,/g, '').trim() : '';
+          const parsedPending = rawTrimmedPending !== '' ? Number(rawTrimmedPending) : undefined;
+          const purchasePendingBalance = parsedPending !== undefined && Number.isFinite(parsedPending) ? parsedPending : undefined;
           const payableAccountId = formData.get('payableAccountId') || null;
 
           if (purchasePendingBalance !== undefined) {
@@ -2654,7 +2662,9 @@ export async function getVehicleCyclesByRegistration(registration, excludeVehicl
       success: true,
       cycles: rows.map((v) => {
         const legacyExp = Number(v.legacyExpenses || 0);
-        const totalExpenses = v.expenses.reduce((s, e) => s + Number(e.amount || 0), 0) + legacyExp;
+        const totalExpenses = (v.expenses || [])
+          .filter((e) => e.expenseType !== 'INCOME' && e.status === 'APPROVED')
+          .reduce((s, e) => math.add(s, e.amount || 0), 0) + legacyExp;
         const purchasePrice = Number(v.purchasePrice || 0);
         return {
           ...v,

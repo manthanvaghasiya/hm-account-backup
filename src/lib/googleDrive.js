@@ -201,20 +201,18 @@ export async function driveUploadVerified({ folderParts, fileName, buffer, repla
   });
 
   if (appsScriptConfigured()) {
-    // The Apps Script's own same-name rule is outside this repo, so decide
-    // here: compare with the existing file first. Identical -> done.
-    // Different + no replace -> timestamped variant. If the compare
-    // download itself fails, fall through to the plain upload (the script
-    // still enforces its rules) rather than failing the save.
+    // Only pre-download compare when NOT replacing existing file (avoids downloading 12-15MB base64 twice)
     let targetName = fileName;
-    try {
-      const existing = await appsScriptCall('download', { pathParts: [...folderParts, fileName] });
-      if (existing.contentBase64) {
-        const existingBuf = Buffer.from(existing.contentBase64, 'base64');
-        if (sha256(existingBuf) === sha256(data)) return result(fileName, true);
-        if (!replaceExisting) targetName = variantName(fileName);
-      }
-    } catch { /* compare is best-effort; upload below is the real save */ }
+    if (!replaceExisting) {
+      try {
+        const existing = await appsScriptCall('download', { pathParts: [...folderParts, fileName] });
+        if (existing.contentBase64) {
+          const existingBuf = Buffer.from(existing.contentBase64, 'base64');
+          if (sha256(existingBuf) === sha256(data)) return result(fileName, true);
+          targetName = variantName(fileName);
+        }
+      } catch { /* compare is best-effort; upload below is the real save */ }
+    }
     const d = await appsScriptCall('upload',
       { folderParts, fileName: targetName, replaceExisting, contentBase64: data.toString('base64') }, 60000);
     if (Number(d.size) !== data.length) throw new Error(`Google Drive upload not verified for ${targetName}.`);
@@ -253,8 +251,9 @@ async function oauthUploadIntoFolder(token, folderId, fileName, data, replaceExi
     data,
     Buffer.from(`\r\n--${boundary}--`),
   ]);
-  const url = replaceId
-    ? `https://www.googleapis.com/upload/drive/v3/files/${replaceId}?uploadType=multipart&fields=id,name,size`
+  const safeReplaceId = replaceId ? assertSafeDriveId(replaceId) : null;
+  const url = safeReplaceId
+    ? `https://www.googleapis.com/upload/drive/v3/files/${safeReplaceId}?uploadType=multipart&fields=id,name,size`
     : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size';
   const r = await fetch(url, {
     method: replaceId ? 'PATCH' : 'POST',
@@ -287,7 +286,11 @@ export async function driveListFolder(folderParts) {
     const d = await appsScriptCall('list', { folderParts });
     const files = Array.isArray(d.files) ? d.files : [];
     const foldersSupported = Array.isArray(d.folders);
-    const folders = foldersSupported ? d.folders.filter((f) => typeof f === 'string') : [];
+    const folders = foldersSupported
+      ? d.folders
+          .map((f) => (typeof f === 'string' ? f : typeof f?.name === 'string' ? f.name : ''))
+          .filter(Boolean)
+      : [];
     if (!foldersSupported && !warnedMissingFoldersField) {
       warnedMissingFoldersField = true;
       console.warn(JSON.stringify({

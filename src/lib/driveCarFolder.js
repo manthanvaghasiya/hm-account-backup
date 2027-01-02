@@ -122,6 +122,7 @@ export async function findExistingCarFolder({
     const sectionParts = ['HARIRAM DATA', String(year), section];
     try {
       const listing = await listWithTimeout(sectionParts);
+      if (listing.foldersSupported === false) break;
       const folderName = pickExistingCarFolder(listing.folders, registration, canonicalName);
       if (folderName) return { folderParts: [...sectionParts, folderName], folderName, year };
     } catch { /* try next year; canonical fallback in caller */ }
@@ -152,9 +153,14 @@ export async function resolveCarFolderParts({
     preferExactYear,
   });
   if (existing) return existing.folderParts;
+  const nowYear = Number(istYear());
+  const parsedTarget =
+    targetYear !== null && targetYear !== undefined && String(targetYear).trim() !== ''
+      ? Number(targetYear)
+      : NaN;
   const fallbackYear =
-    targetYear != null && Number.isInteger(Number(targetYear))
-      ? String(Number(targetYear))
+    Number.isInteger(parsedTarget) && parsedTarget >= 2020 && parsedTarget <= nowYear + 1
+      ? String(parsedTarget)
       : istYear();
   return ['HARIRAM DATA', fallbackYear, section, carFolderName(carLabel, registration)];
 }

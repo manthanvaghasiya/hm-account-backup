@@ -172,7 +172,14 @@ assert.ok(agreementsSrc.includes('isAgreementTrulyCompleted('), 'agreements.js m
 assert.ok(agreementsSrc.includes("status: { notIn: ['COMPLETED', 'OFFLINE_SIGNED'] }"), 'agreements.js must use atomic completion claim');
 assert.ok(agreementsSrc.includes('reusedExisting: true'), 'initiateInAppEsign must reuse existing PENDING_SIGN session to avoid double credit burn');
 assert.ok(agreementsSrc.includes('sendAutoDealNotification('), 'POLL_V33 must fall back to text confirmation when PDF template unavailable (e.g. BOOKING_TOKEN)');
-assert.ok(webhookSrc.includes('isNonTerminalEvent'), 'webhook must ignore non-terminal SENT/VIEWED/OPENED events');
+assert.ok(
+  webhookSrc.includes('TERMINAL_SUCCESS_EXACT') && webhookSrc.includes('TERMINAL_FAIL_EXACT'),
+  'webhook must use exact terminal status allowlists (no SMS_FAILED or UNSIGNED substring bugs)'
+);
+assert.ok(
+  webhookSrc.includes('STALE_TRANSACTION'),
+  'webhook must reject stale events from replaced e-Sign transactions'
+);
 assert.ok(webhookSrc.includes('isAgreementTrulyCompleted('), 'webhook must verify provider completion & signature');
 assert.ok(webhookSrc.includes("status: { notIn: ['COMPLETED', 'OFFLINE_SIGNED'] }"), 'webhook must use atomic completion claim');
 assert.ok(esignSrc.includes('item?.invitationUrl'), 'esign.js must extract Leegality v3.3 invitationUrl');

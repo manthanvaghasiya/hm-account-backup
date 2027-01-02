@@ -1,4 +1,4 @@
-﻿import crypto from 'crypto';
+import crypto from 'crypto';
 
 // One single car-document PDF, always in Hariram Motors RTO sequence:
 // RC Front + Back (same A4 page when both present), then RC Book,
@@ -99,16 +99,21 @@ export function docMarker(label, dataUrl) {
 // - result is always returned in CAR_DOC_ORDER.
 export function dedupeAndOrderDocEntries(entries) {
   const byLabel = new Map();
-  let otherOverflow = 0;
+  const extraOthers = [];
   for (const [rawLabel, dataUrl] of entries || []) {
     if (!dataUrl) continue;
-    let label = normalizeDocLabel(rawLabel);
-    if (label === 'Other Document' && byLabel.has('Other Document') && otherOverflow === 0) {
-      label = 'Other Document 2';
-      otherOverflow = 1;
-    }
-    if (CAR_DOC_ORDER.includes(label)) {
+    const label = normalizeDocLabel(rawLabel);
+    if (label === 'Other Document' && byLabel.has('Other Document')) {
+      if (!byLabel.has('Other Document 2')) {
+        byLabel.set('Other Document 2', dataUrl);
+      } else {
+        // Keep ALL 3rd+ misc documents instead of silently overwriting earlier pages!
+        extraOthers.push([String(rawLabel || `Other Document ${extraOthers.length + 3}`).trim() || `Other Document ${extraOthers.length + 3}`, dataUrl]);
+      }
+    } else if (CAR_DOC_ORDER.includes(label)) {
       byLabel.set(label, dataUrl);
+    } else {
+      extraOthers.push([String(rawLabel || 'Other Document').trim() || 'Other Document', dataUrl]);
     }
   }
   // Front/back upgrade: a new Front replaces the legacy single Aadhaar
@@ -121,6 +126,12 @@ export function dedupeAndOrderDocEntries(entries) {
   for (const label of CAR_DOC_ORDER) {
     if (!byLabel.has(label)) continue;
     const dataUrl = byLabel.get(label);
+    const hash = docContentHash(dataUrl);
+    if (seenHashes.has(hash)) continue;
+    seenHashes.add(hash);
+    ordered.push([label, dataUrl]);
+  }
+  for (const [label, dataUrl] of extraOthers) {
     const hash = docContentHash(dataUrl);
     if (seenHashes.has(hash)) continue;
     seenHashes.add(hash);

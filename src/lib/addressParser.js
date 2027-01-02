@@ -7,10 +7,10 @@ const INDIAN_STATES_RE =
   /\b(GUJARAT|MAHARASHTRA|RAJASTHAN|MADHYA\s+PRADESH|UTTAR\s+PRADESH|DELHI|KARNATAKA|TAMIL\s+NADU|KERALA|PUNJAB|HARYANA|WEST\s+BENGAL|BIHAR|ODISHA|TELANGANA|ANDHRA\s+PRADESH|ASSAM|JHARKHAND|CHHATTISGARH|UTTARAKHAND|HIMACHAL\s+PRADESH|JAMMU|KASHMIR|GOA|SURAT|AHMEDABAD|VADODARA|RAJKOT|BHAVNAGAR|JAMNAGAR|GANDHINAGAR|JUNAGARH|NAVSARI|VALSAD|BHARUCH|ANAND|MEHSANA|MORBI|AMRELI|VAPI|BARDOLI)\b/i;
 
 const NOISE_LINE_RE =
-  /\b(unique\s+identification|authority\s+of\s+india|government\s+of\s+india|govt\.?\s+of\s+india|uidai\.gov\.in|help@uidai|www\.uidai|mera\s+aadhaar|meri\s+pehchan|enrolment|enrollment|download\s+date|issue\s+date|year\s+of\s+birth|yob|dob|date\s+of\s+birth|male|female|transgender|vid\s*:?|aadhaar|adhar|signature|qr\s+code|income\s+tax|permanent\s+account|validity|registration\s+authority|regn\.?\s*no|chassis|engine|cubic\s+cap|seating|fuel|colour|color|maker|model|body\s+type|wheel\s+base|emission|norms|fitness|insurance|hypothecation|financier)\b/i;
+  /\b(unique\s+identification|authority\s+of\s+india|government\s+of\s+india|govt\.?\s+of\s+india|uidai\.gov\.in|help@uidai|www\.uidai|mera\s+aadhaar|meri\s+pehchan|enrolment|enrollment|download\s+date|issue\s+date|year\s+of\s+birth|yob|dob|date\s+of\s+birth|male|female|transgender|vid\s*:?|aadhaar|adhar|signature\s*:|authorised\s+sign|qr\s+code|income\s+tax|permanent\s+account|validity|registration\s+authority|regn\.?\s*no|chassis|engine|cubic\s+cap|seating|fuel\s*:|colour\s*:|color\s*:|maker\s*:|model\s*:|body\s+type|wheel\s+base|emission|norms|fitness|insurance\s*:|hypothecation|financier)\b/i;
 
 const ADDRESS_ANCHOR_RE =
-  /\b(?:permanent\s+address|present\s+address|address\s*[:;\-.]?|addr\s*[:;\-.]?|add\s*[:;\-.]|પતા\s*[:;\-.]?)\s*/i;
+  /(?:\b(?:permanent\s+address|present\s+address|address\s*[:;\-.]?|addr\s*[:;\-.]?|add\s*[:;\-.])|પતા\s*[:;\-.]?)\s*/i;
 
 const CARE_OF_RE = /\b(?:C\s*\/\s*O|S\s*\/\s*O|D\s*\/\s*O|W\s*\/\s*O|R\s*\/\s*O|CIO|SIO|DIO|WIO)\s*[:;\-.]?\s*/i;
 
@@ -148,8 +148,11 @@ export function parseAddressFromOcrText(rawText) {
 
   for (let i = startIdx + 1; i < Math.min(rawLines.length, startIdx + 8); i += 1) {
     const line = rawLines[i];
-    // Stop cleanly when hitting the footer / signature / next major card section
-    if (collected.length > 0 && /\b(?:unique\s+identification|help@uidai|www\.uidai|1947|vid\s*:|enrolment|signature|regn\.?\s*validity|date\s+of\s+issue)\b/i.test(line)) {
+    // Stop cleanly when hitting the footer / next major card section (allow street names like "Signature Park")
+    if (
+      collected.length > 0 &&
+      /\b(?:unique\s+identification|help@uidai|www\.uidai|1947|vid\s*:|enrolment|authorised\s+sign|signature\s*:|regn\.?\s*validity|date\s+of\s+issue)\b/i.test(line)
+    ) {
       break;
     }
     const done = pushIfValid(line);
@@ -186,7 +189,8 @@ function finalizeAddress(parts) {
   // Final strict safety scrub before returning
   const safe = scrubGovIdsFromAddress(deduped.join(', '))
     .replace(/\s{2,}/g, ' ')
-    .replace(/,{2,}/g, ',')
+    .replace(/(,\s*){2,}/g, ', ')
+    .replace(/^[,.\-:\s]+|[,.\-:\s]+$/g, '')
     .trim();
 
   // Fit cleanly inside the 140-char PDF bill-book address limit
@@ -201,7 +205,8 @@ function scoreAddress(address, hasPin) {
   if (CARE_OF_RE.test(address)) score += 12;
   if (address.includes(',')) score += 10;
   if (address.length >= 18) score += 10;
-  // Require at least some real signal so random OCR junk never fills the box
-  if (score < 20) return { address: '', score: 0, hasPin: false };
+  // Require PIN or recognized state/city so random comma text never fills the address box
+  if (!hasPin && !INDIAN_STATES_RE.test(address) && score < 25) return { address: '', score: 0, hasPin: false };
+  if (score < 22) return { address: '', score: 0, hasPin: false };
   return { address, score, hasPin };
 }

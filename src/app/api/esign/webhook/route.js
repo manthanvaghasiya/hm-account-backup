@@ -166,6 +166,21 @@ export async function POST(request) {
       return noStoreJson({ error: 'Agreement record not found.' }, 404);
     }
 
+    // Reject stale webhooks from replaced/previous e-Sign sessions so an old expired/failed
+    // event can NEVER clobber a newer active session on the same VehicleAgreement row.
+    if (
+      transactionId &&
+      agreement.esignTransactionId &&
+      agreement.esignTransactionId !== transactionId
+    ) {
+      return noStoreJson({
+        success: true,
+        ignored: true,
+        reason: 'STALE_TRANSACTION',
+        status: agreement.status,
+      });
+    }
+
     // Idempotency guard: ignore duplicate callback retries & never downgrade COMPLETED / OFFLINE_SIGNED
     if (['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status) && agreement.signedPdfKey) {
       return noStoreJson({
@@ -191,50 +206,76 @@ export async function POST(request) {
         payload?.data?.status ||
         payload?.data?.document?.status ||
         (payload?.error ? 'FAILED' : '')
-    ).toUpperCase();
+    )
+      .trim()
+      .toUpperCase();
 
-    if (
-      Boolean(payload?.error) ||
-      ['FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'ERROR'].some((s) => rawStatus.includes(s))
-    ) {
+    // Exact token allowlists (prevents "SMS_FAILED" falsely failing a live session,
+    // or "UNSIGNED" / "PARTIALLY_SIGNED" slipping into completion logic).
+    const TERMINAL_FAIL_EXACT = new Set([
+      'FAILED', 'DOCUMENT_FAILED', 'SIGN_FAILED',
+      'REJECTED', 'DOCUMENT_REJECTED', 'SIGN_REJECTED',
+      'EXPIRED', 'DOCUMENT_EXPIRED', 'INVITATION_EXPIRED',
+      'CANCELLED', 'CANCELED', 'DOCUMENT_CANCELLED', 'DOCUMENT_DELETED',
+      'ERROR',
+    ]);
+    const TERMINAL_SUCCESS_EXACT = new Set([
+      'COMPLETED', 'DOCUMENT_COMPLETED', 'SIGNED', 'DOCUMENT_SIGNED',
+      'ALL_SIGNED', 'SUCCESS',
+    ]);
+
+    if (Boolean(payload?.error) || TERMINAL_FAIL_EXACT.has(rawStatus)) {
       const nextStatus = rawStatus.includes('EXPIRED') ? 'EXPIRED' : 'FAILED';
-      const incomingTrail =
-        payload?.auditTrail && typeof payload.auditTrail === 'object' && !Array.isArray(payload.auditTrail)
-          ? sanitizeAuditObject(payload.auditTrail)
-          : { providerStatus: rawStatus, failedAt: new Date().toISOString() };
-      const safeReason = redactRawGovIds(
-        payload?.reason || payload?.errorMessage || payload?.error || payload?.message || `Provider status: ${rawStatus}`
-      );
+      const rawReason =
+        payload?.reason ||
+        payload?.errorMessage ||
+        payload?.error ||
+        payload?.message ||
+        `Provider status: ${rawStatus}`;
+      const reasonStr =
+        typeof rawReason === 'string'
+          ? rawReason
+          : rawReason?.message || JSON.stringify(rawReason);
+      const safeReason = redactRawGovIds(String(reasonStr).slice(0, 300));
       await prisma.vehicleAgreement.updateMany({
         where: {
           id: agreement.id,
           status: { notIn: ['COMPLETED', 'OFFLINE_SIGNED'] },
+          ...(transactionId ? { esignTransactionId: transactionId } : {}),
         },
         data: {
           status: nextStatus,
           failureReason: safeReason,
           auditTrail: {
             ...prevTrail,
-            ...incomingTrail,
+            lastProviderStatus: rawStatus,
+            failedAt: new Date().toISOString(),
+            ...(payload?.auditTrail && typeof payload.auditTrail === 'object' && !Array.isArray(payload.auditTrail)
+              ? { providerAuditTrail: sanitizeAuditObject(payload.auditTrail) }
+              : {}),
           },
         },
       });
       return noStoreJson({ success: true, status: nextStatus });
     }
 
-    // Ignore non-terminal informational webhooks (SENT, VIEWED, OPENED, REMINDER, INVITEE_NOTIFIED, etc.)
-    // so an unsigned document is NEVER mistakenly marked COMPLETED.
-    const isNonTerminalEvent =
-      rawStatus &&
-      ['SENT', 'VIEWED', 'OPENED', 'CREATED', 'DRAFT', 'PENDING', 'REMINDER', 'NOTIFIED', 'INITIATED'].some((s) =>
-        rawStatus.includes(s)
-      ) &&
-      !['COMPLETED', 'SIGNED'].some((s) => rawStatus.includes(s));
-    if (isNonTerminalEvent) {
+    // Ignore every non-terminal or ambiguous informational webhook (SENT, VIEWED,
+    // OPENED, SMS_FAILED, INVITEE_SIGNED, PARTIALLY_SIGNED, UNSIGNED, etc.)
+    if (rawStatus && !TERMINAL_SUCCESS_EXACT.has(rawStatus)) {
       return noStoreJson({ success: true, ignored: true, status: agreement.status, event: rawStatus });
     }
 
-    const artifact = await resolveSignedArtifact(payload, agreement, transactionId);
+    // Security fix: for LEEGALITY / SIGNZY, treat the webhook strictly as a trigger
+    // and ALWAYS verify canonical completion + download signed PDF from the provider API.
+    // Never trust caller-supplied inline PDF/URL bytes authenticated by documentId-only MAC.
+    const mustVerifyWithProvider =
+      agreement.esignProvider === 'LEEGALITY' || agreement.esignProvider === 'SIGNZY';
+    const artifact = mustVerifyWithProvider
+      ? await fetchSignedArtifactFromProvider({
+          provider: agreement.esignProvider,
+          transactionId: transactionId || agreement.esignTransactionId,
+        })
+      : await resolveSignedArtifact(payload, agreement, transactionId);
     const signedBuffer = artifact?.pdfBuffer;
     const providerVerified = artifact?.providerStatus
       ? isAgreementTrulyCompleted({
@@ -303,15 +344,17 @@ export async function POST(request) {
         agreement.maskedAadhaar
       ) || null;
 
-    const completedTrail =
-      payload?.auditTrail && typeof payload.auditTrail === 'object' && !Array.isArray(payload.auditTrail)
-        ? sanitizeAuditObject(payload.auditTrail)
-        : sanitizeAuditObject({
-            provider: agreement.esignProvider,
-            transactionId: transactionId || agreement.esignTransactionId,
-            receivedAt: new Date().toISOString(),
-            ...(artifact?.auditMeta || {}),
-          });
+    // Namespace provider-supplied auditTrail so it can NEVER overwrite Hariram's internal
+    // keys (termsConsent, billBookDetails, rcDetails, drivePath, etc.)
+    const completedTrail = sanitizeAuditObject({
+      provider: agreement.esignProvider,
+      transactionId: transactionId || agreement.esignTransactionId,
+      receivedAt: new Date().toISOString(),
+      ...(artifact?.auditMeta || {}),
+      ...(payload?.auditTrail && typeof payload.auditTrail === 'object' && !Array.isArray(payload.auditTrail)
+        ? { providerAuditTrail: sanitizeAuditObject(payload.auditTrail) }
+        : {}),
+    });
     if (auditTrailPdfKey) {
       completedTrail.auditTrailPdfKey = auditTrailPdfKey;
     }

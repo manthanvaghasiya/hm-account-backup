@@ -249,12 +249,16 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
 
   // Calculate actual payments made by the firm from its OWN funds for this vehicle
   // Exclude payments funded from partner capital (these are pass-throughs of partner equity, not firm expenses)
+  const partnerNamesLower = (vehicle.partnerships || [])
+    .map((p) => String(p.partnerAccount?.name || '').trim().toLowerCase())
+    .filter(Boolean);
   const firmPaidForVehicle = txs
     .filter(t => {
       if (t.category !== 'VEHICLE_PURCHASE' || t.type !== 'DEBIT') return false;
       const desc = (t.description || '').toLowerCase();
       if (desc.includes('refund')) return false;
       if (desc.includes('partner capital') || desc.includes("partner's capital")) return false;
+      if (partnerNamesLower.some((pn) => desc.includes(`- ${pn} payment`))) return false;
       return true;
     })
     .reduce((sum, t) => math.add(sum, t.amount || 0), 0);
@@ -282,7 +286,9 @@ export function calculateVehicleFinancials(vehicle, txs = []) {
     finalPurchasePending = Math.max(0, math.sub(effectivePurchasePrice, firmPaidForVehicle));
   }
 
-  const totalExpenses = (vehicle.expenses || []).reduce((sum, exp) => math.add(sum, exp.amount || 0), 0);
+  const totalExpenses = (vehicle.expenses || [])
+    .filter((exp) => exp.expenseType !== 'INCOME' && (!exp.status || exp.status === 'APPROVED'))
+    .reduce((sum, exp) => math.add(sum, exp.amount || 0), 0);
   const legacyExp = toDecimal(vehicle.legacyExpenses || 0).toNumber();
   const totalCost = math.add(effectivePurchasePrice, math.add(totalExpenses, legacyExp));
 

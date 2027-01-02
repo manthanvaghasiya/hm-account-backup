@@ -79,8 +79,8 @@ export async function archiveAgreementToDrive({
     yearOverride != null
       ? resolveDealDriveYear(`${yearOverride}-06-01`)
       : resolveDealDriveYear(
-          agreement?.signedAt ||
-            agreement?.auditTrail?.billBookDetails?.dealDate ||
+          agreement?.auditTrail?.billBookDetails?.dealDate ||
+            agreement?.signedAt ||
             agreement?.createdAt ||
             new Date()
         );
@@ -181,15 +181,15 @@ export async function archiveVehicleDocsToDrive({ vehicle, tokenDocs = [], yearO
     yearOverride != null
       ? resolveDealDriveYear(`${yearOverride}-06-01`)
       : resolveDealDriveYear(vehicle.purchaseDate || vehicle.createdAt || new Date());
-  const fingerprint = computeDocsFingerprint(docs);
   const safeReg = sanitizeRegToken(vehicle.registration);
   const last4 = safeReg.slice(-4) || 'DOCS';
 
-  const sharpMod = await import('sharp');
-  const sharpFn = sharpMod.default || sharpMod;
-
+  let sharpFn = null;
   const imgEntries = [];
   const pdfEntries = [];
+  const succeededDocs = [];
+  const failedDocs = [];
+  const skippedDocs = [];
 
   for (const d of docs) {
     const keyLower = String(d.fileKey || '').toLowerCase();
@@ -197,16 +197,33 @@ export async function archiveVehicleDocsToDrive({ vehicle, tokenDocs = [], yearO
     const isPdf = mimeLower.includes('pdf') || keyLower.endsWith('.pdf');
 
     const { buffer } = await getFileBufferFromR2(d.fileKey).catch(() => ({ buffer: null }));
-    if (!buffer || buffer.length === 0) continue;
+    if (!buffer || buffer.length === 0) {
+      failedDocs.push(d.docType || d.fileKey);
+      continue;
+    }
 
     if (isPdf) {
       if (buffer.length <= MAX_DRIVE_FINAL_PDF_BYTES && buffer.subarray(0, 5).toString('ascii') === '%PDF-') {
         pdfEntries.push({ docType: d.docType || 'DOCUMENT', buffer, fileKey: d.fileKey });
+      } else {
+        skippedDocs.push(`${d.docType || 'PDF'} (invalid or >12 MB)`);
       }
       continue;
     }
 
-    if (imgEntries.length >= MAX_DRIVE_DOCS_PER_PDF || buffer.length > MAX_DRIVE_SOURCE_IMAGE_BYTES) continue;
+    if (imgEntries.length >= MAX_DRIVE_DOCS_PER_PDF || buffer.length > MAX_DRIVE_SOURCE_IMAGE_BYTES) {
+      skippedDocs.push(`${d.docType || 'Image'} (>8 MB or packet cap)`);
+      continue;
+    }
+    if (!sharpFn) {
+      try {
+        const sharpMod = await import('sharp');
+        sharpFn = sharpMod.default || sharpMod;
+      } catch {
+        failedDocs.push(`${d.docType || 'Image'} (image encoder unavailable)`);
+        continue;
+      }
+    }
     try {
       const jpegBuf = await sharpFn(buffer)
         .rotate()
@@ -214,13 +231,19 @@ export async function archiveVehicleDocsToDrive({ vehicle, tokenDocs = [], yearO
         .jpeg({ quality: 78, mozjpeg: true })
         .toBuffer();
       imgEntries.push([d.docType || 'Other Document', `data:image/jpeg;base64,${jpegBuf.toString('base64')}`]);
+      succeededDocs.push(d);
     } catch {
-      // Skip unreadable image gracefully
+      failedDocs.push(`${d.docType || 'Image'} (unreadable)`);
     }
   }
 
   if (imgEntries.length === 0 && pdfEntries.length === 0) {
-    return { ok: false, error: 'No readable image or PDF documents found in R2 (no empty folder created).' };
+    return {
+      ok: false,
+      failedDocs,
+      skippedDocs,
+      error: 'No readable image or PDF documents found in R2 (no empty folder created).',
+    };
   }
 
   try {
@@ -246,6 +269,8 @@ export async function archiveVehicleDocsToDrive({ vehicle, tokenDocs = [], yearO
         });
         if (up?.path) uploadedPaths.push(up.path);
         totalBytes += pdfBuffer.length;
+      } else {
+        failedDocs.push(`${last4}.pdf (exceeded 12 MB Drive limit)`);
       }
     }
 
@@ -255,26 +280,38 @@ export async function archiveVehicleDocsToDrive({ vehicle, tokenDocs = [], yearO
       const count = (usedPdfNames.get(slug) || 0) + 1;
       usedPdfNames.set(slug, count);
       const fileName = count === 1 ? `${safeReg}-${slug}.pdf` : `${safeReg}-${slug}-${count}.pdf`;
-      const up = await driveUploadVerified({
-        folderParts,
-        fileName,
-        buffer: p.buffer,
-        replaceExisting: true,
-      });
-      if (up?.path) uploadedPaths.push(up.path);
-      totalBytes += p.buffer.length;
+      try {
+        const up = await driveUploadVerified({
+          folderParts,
+          fileName,
+          buffer: p.buffer,
+          replaceExisting: true,
+        });
+        if (up?.path) uploadedPaths.push(up.path);
+        totalBytes += p.buffer.length;
+        succeededDocs.push({ fileKey: p.fileKey });
+      } catch {
+        failedDocs.push(fileName);
+      }
     }
 
     if (uploadedPaths.length === 0) {
-      return { ok: false, error: 'Document packet exceeded Drive size limit or failed to upload.' };
+      return { ok: false, failedDocs, skippedDocs, error: 'Document packet exceeded Drive size limit or failed to upload.' };
     }
+
+    // Only record full synced fingerprint when ZERO docs failed so partial syncs get retried cleanly!
+    const isComplete = failedDocs.length === 0 && skippedDocs.length === 0;
+    const fingerprint = isComplete ? computeDocsFingerprint(docs) : '';
 
     return {
       ok: true,
+      partial: !isComplete,
+      failedDocs,
+      skippedDocs,
       year: targetYear,
       path: uploadedPaths[0],
       allPaths: uploadedPaths,
-      count: imgEntries.length + pdfEntries.length,
+      count: succeededDocs.length,
       imageCount: imgEntries.length,
       pdfCount: pdfEntries.length,
       totalBytes,

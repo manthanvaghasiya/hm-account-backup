@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, Loader2, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { extractAddressFromDocument } from '@/lib/addressOcr';
@@ -18,13 +18,25 @@ export default function AddressScanButton({
   disabled = false,
 }) {
   const inputRef = useRef(null);
+  const mountedRef = useRef(true);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleScanSource = async (source, label) => {
     setBusy(true);
     const toastId = toast.loading(`Reading address from ${label}...`);
     try {
       const result = await extractAddressFromDocument(source);
+      if (!mountedRef.current) {
+        toast.dismiss(toastId);
+        return;
+      }
       if (result?.address) {
         onAddressCaptured?.(result.address, label);
         toast.success(
@@ -40,12 +52,16 @@ export default function AddressScanButton({
         });
       }
     } catch (err) {
-      toast.error(err?.message || 'Address scan failed. Please type manually.', {
-        id: toastId,
-        duration: 4000,
-      });
+      if (mountedRef.current) {
+        toast.error(err?.message || 'Address scan failed. Please type manually.', {
+          id: toastId,
+          duration: 4000,
+        });
+      } else {
+        toast.dismiss(toastId);
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -60,7 +76,18 @@ export default function AddressScanButton({
     await handleScanSource(file, 'photo');
   };
 
-  const preferredDoc = existingDocs.find((d) => d?.fileKey);
+  const DOC_PRIORITY = ['aadhaar back', 'aadhar card', 'rc back', 'aadhaar front', 'rc front', 'rc book'];
+  const preferredDoc = (existingDocs || [])
+    .filter((d) => {
+      if (!d?.fileKey) return false;
+      const mime = String(d.mimeType || '').toLowerCase();
+      return !mime.includes('pdf') && !String(d.fileKey).toLowerCase().endsWith('.pdf');
+    })
+    .sort((a, b) => {
+      const ai = DOC_PRIORITY.indexOf(String(a.docType || '').trim().toLowerCase());
+      const bi = DOC_PRIORITY.indexOf(String(b.docType || '').trim().toLowerCase());
+      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    })[0];
 
   return (
     <div className="inline-flex items-center gap-1.5 shrink-0 flex-wrap justify-end">

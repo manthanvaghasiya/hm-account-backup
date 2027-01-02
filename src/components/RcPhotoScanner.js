@@ -52,8 +52,10 @@ function loadTesseract() {
       window.Tesseract
         ? resolve(window.Tesseract)
         : reject(new Error('Tesseract loaded but global missing'));
-    el.onerror = () =>
+    el.onerror = () => {
+      el.remove();
       reject(new Error('Could not download OCR engine (internet needed the first time).'));
+    };
     document.head.appendChild(el);
   });
 }
@@ -356,8 +358,10 @@ export default function RcPhotoScanner({
         if (mountedRef.current && previewsRef.current[docType] === dataUrl) {
           setPreviews((prev) => ({ ...prev, [docType]: rotatedFull }));
           setAutoStraightened((prev) => ({ ...prev, [docType]: best.deg }));
-          // Update stored R2 file with upright version in background
-          uploadRcToCloud(docType, rotatedFull, seqRef.current[docType]);
+          // Bump seqRef so the sideways upload can never overwrite the upright rotated file!
+          const uprightSeq = (seqRef.current[docType] || 0) + 1;
+          seqRef.current[docType] = uprightSeq;
+          uploadRcToCloud(docType, rotatedFull, uprightSeq);
         }
       }
 

@@ -1,4 +1,4 @@
-﻿// Parse OCR text from an Indian RC (smart card / paper) front+back.
+// Parse OCR text from an Indian RC (smart card / paper) front+back.
 // Pure function, no dependencies — unit-testable. Tolerant of common OCR
 // errors. Returns only fields it is reasonably confident about; the user
 // always sees and can correct auto-filled values before eSign/submit.
@@ -118,13 +118,18 @@ function parseMfg(s) {
   return '';
 }
 
-const MAKES = ['MARUTI SUZUKI', 'MARUTI', 'SUZUKI', 'HYUNDAI', 'TATA', 'MAHINDRA', 'KIA', 'TOYOTA', 'HONDA', 'RENAULT', 'NISSAN', 'FORD', 'VOLKSWAGEN', 'SKODA', 'MG', 'JEEP', 'AUDI', 'BMW', 'MERCEDES', 'CHEVROLET', 'FIAT', 'DATSUN', 'ISUZU', 'FORCE', 'ASHOK LEYLAND', 'MERCEDES-BENZ', 'LAND ROVER', 'JAGUAR', 'VOLVO', 'PORSCHE', 'MINI', 'CITROEN', 'LEXUS'];
+const MAKES = ['MARUTI SUZUKI', 'MERCEDES-BENZ', 'LAND ROVER', 'ASHOK LEYLAND', 'MARUTI', 'SUZUKI', 'HYUNDAI', 'TATA', 'MAHINDRA', 'KIA', 'TOYOTA', 'HONDA', 'RENAULT', 'NISSAN', 'FORD', 'VOLKSWAGEN', 'SKODA', 'MG', 'JEEP', 'AUDI', 'BMW', 'MERCEDES', 'CHEVROLET', 'FIAT', 'DATSUN', 'ISUZU', 'FORCE', 'JAGUAR', 'VOLVO', 'PORSCHE', 'MINI', 'CITROEN', 'LEXUS'];
 // Maker line often OCRs as "ONDA CARS INDIA LTD" (first letter eaten by
-// the QR block) — match make names with the first letter optional.
-function findMake(hay) {
+// the QR block) — match exact word boundaries first, then 1-missing-first-letter only on length >= 5.
+function findMake(makerHay, fullHay) {
   for (const mk of MAKES) {
-    if (hay.includes(mk)) return mk;
-    if (mk.length >= 4 && new RegExp(`\\b${mk.slice(1)}\\b`).test(hay)) return mk;
+    if (new RegExp(`\\b${mk}\\b`).test(makerHay)) return mk;
+  }
+  for (const mk of MAKES) {
+    if (mk.length >= 5 && new RegExp(`\\b${mk.slice(1)}\\b`).test(makerHay)) return mk;
+  }
+  for (const mk of MAKES) {
+    if (mk.length >= 3 && new RegExp(`\\b${mk}\\b`).test(fullHay)) return mk;
   }
   return '';
 }
@@ -158,11 +163,11 @@ export function parseRcText(frontText, backText) {
     if (!words.length || words.every((w) => LABEL_WORDS.test(w))) return '';
     return words.join(' ');
   });
-  const mk = findMake(`${makerRaw} ${modelRaw} ${up}`);
+  const mk = findMake(`${makerRaw} ${modelRaw}`, up);
   if (mk) out.make = mk === 'MARUTI' ? 'Maruti Suzuki' : title(mk);
   if (modelRaw) {
     let model = modelRaw;
-    for (const m2 of MAKES) model = model.replace(m2, ' ');
+    for (const m2 of MAKES) model = model.replace(new RegExp(`\\b${m2}\\b`, 'g'), ' ');
     model = model.replace(/\bCARS?\b|\bINDIA\b|\bLTD\b|\bLIMITED\b/g, ' ').replace(/\s+/g, ' ').trim();
     // VR-V is the common OCR read of Honda WR-V.
     model = model.split(/\b(?:MONTH|YEAR OF MFG|COLOUR|COLOR|BODY TYPE|SEATING|FUEL)\b/)[0];
@@ -209,7 +214,12 @@ export function parseRcText(frontText, backText) {
 
   const fuelMatch = up.match(/\b(PETROL|DIESEL|CNG|LPG|ELECTRIC|HYBRID)\b/);
   if (fuelMatch) out.fuel = title(fuelMatch[1]);
-  const colour = COLOURS.find((c) => up.includes(c));
+  const colourLabel = afterLabel(lines, /colou?r/i, (c) => {
+    const cu = c.toUpperCase();
+    return COLOURS.find((col) => new RegExp(`\\b${col}\\b`).test(cu)) || '';
+  });
+  // Strictly use word boundaries so 'RED' never matches 'REGISTERED' or 'MANUFACTURED'
+  const colour = colourLabel || COLOURS.find((c) => new RegExp(`\\b${c}\\b`).test(up));
   if (colour) out.colour = title(colour);
 
   return out;

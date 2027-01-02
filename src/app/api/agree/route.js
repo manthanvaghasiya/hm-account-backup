@@ -8,7 +8,12 @@ function safeSigningUrl(raw) {
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (/^https:\/\//i.test(trimmed)) return trimmed;
-  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(trimmed)) return trimmed;
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(trimmed)
+  ) {
+    return trimmed;
+  }
   return null;
 }
 

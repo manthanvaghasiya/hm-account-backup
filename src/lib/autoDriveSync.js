@@ -9,8 +9,12 @@ import { driveConfigured } from './googleDrive.js';
 import { archiveVehicleDocsToDrive } from './driveArchive.js';
 import { logAuditEvent, logStructuredError } from './auditLog.js';
 
+const inFlightVehicleSyncs = new Set();
+
 async function runAutoMirrorVehicleDocs(vehicleId, actorName = 'system-auto') {
   if (!vehicleId || !driveConfigured()) return;
+  if (inFlightVehicleSyncs.has(vehicleId)) return;
+  inFlightVehicleSyncs.add(vehicleId);
   try {
     const v = await prisma.vehicle.findUnique({
       where: { id: vehicleId },
@@ -37,7 +41,19 @@ async function runAutoMirrorVehicleDocs(vehicleId, actorName = 'system-auto') {
     const res = await archiveVehicleDocsToDrive({ vehicle: v, tokenDocs });
     if (!res.ok) {
       if (!res.skipped) {
-        logStructuredError({ action: 'autoDriveSync.vehicleDocs', error: new Error(res.error || 'Drive mirror failed') });
+        const errMsg = res.error || 'Drive mirror failed';
+        logStructuredError({ action: 'autoDriveSync.vehicleDocs', error: new Error(errMsg) });
+        await prisma.auditLog
+          .create({
+            data: {
+              actor: String(actorName || 'system-auto').slice(0, 80),
+              action: 'DRIVE_MIRROR_FAILED',
+              entity: 'Vehicle',
+              entityId: v.id,
+              detail: String(errMsg).slice(0, 400),
+            },
+          })
+          .catch(() => {});
       }
       return;
     }
@@ -45,7 +61,7 @@ async function runAutoMirrorVehicleDocs(vehicleId, actorName = 'system-auto') {
     logAuditEvent({
       event: 'DRIVE_MIRROR_DOCS',
       target: `Vehicle:${v.id}`,
-      outcome: 'SUCCESS',
+      outcome: res.partial ? 'PARTIAL' : 'SUCCESS',
       meta: { count: res.count, imageCount: res.imageCount, pdfCount: res.pdfCount, path: res.path, year: res.year },
     });
 
@@ -53,15 +69,17 @@ async function runAutoMirrorVehicleDocs(vehicleId, actorName = 'system-auto') {
       .create({
         data: {
           actor: String(actorName || 'system-auto').slice(0, 80),
-          action: 'DRIVE_MIRROR_DOCS',
+          action: res.partial ? 'DRIVE_MIRROR_PARTIAL' : 'DRIVE_MIRROR_DOCS',
           entity: 'Vehicle',
           entityId: v.id,
-          detail: `Auto-mirrored ${res.count} doc(s) (${res.imageCount} img, ${res.pdfCount} pdf) [${res.fingerprint}] to ${res.path}`,
+          detail: `Auto-mirrored ${res.count} doc(s) (${res.imageCount} img, ${res.pdfCount} pdf)${res.fingerprint ? ` [${res.fingerprint}]` : ''} to ${res.path}`,
         },
       })
       .catch(() => {});
   } catch (err) {
     logStructuredError({ action: 'autoDriveSync.vehicleDocs', error: err });
+  } finally {
+    inFlightVehicleSyncs.delete(vehicleId);
   }
 }
 

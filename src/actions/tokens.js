@@ -15,7 +15,7 @@ import { scheduleAutoDriveDocsMirror } from '@/lib/autoDriveSync';
  */
 export async function addToken(formData) {
   try {
-    await requireAdmin();
+    const actor = await requireAdmin();
 
     const vehicleId = formData.get('vehicleId');
     const rawPartyType = formData.get('partyType')?.toString().trim().toUpperCase();
@@ -218,10 +218,11 @@ export async function addToken(formData) {
     revalidatePath('/accounts');
     revalidatePath('/rojmel');
     revalidatePath('/dashboard');
+    revalidatePath('/profit');
 
     // Non-blocking WhatsApp/SMS confirmation for Dealer tokens (Customer deals trigger after e-Sign / wet-sign to avoid duplicates)
     if (Array.isArray(uploadedDocs) && uploadedDocs.length > 0) {
-      scheduleAutoDriveDocsMirror(vehicleId, 'token-upload');
+      scheduleAutoDriveDocsMirror(vehicleId, actor?.name || actor?.username || 'admin');
     }
     if (customerMobile && partyType === 'DEALER') {
       const vehicleLabel = `${vehicle.make} ${vehicle.model}${
@@ -267,7 +268,7 @@ export async function addToken(formData) {
  */
 export async function editToken(formData) {
   try {
-    await requireAdmin();
+    const actor = await requireAdmin();
 
     const tokenId = formData.get('tokenId');
     const vehicleId = formData.get('vehicleId');
@@ -361,11 +362,12 @@ export async function editToken(formData) {
       const paymentMode = isSplit ? 'SPLIT' : primaryPayment.mode;
       const paymentAccountId = primaryPayment.accountId;
 
-      // 1. Update VehicleToken
+      // 1. Update VehicleToken (persist partyType & uploadedDocs when provided)
       await tx.vehicleToken.update({
         where: { id: tokenId },
         data: {
           vehicleId,
+          partyType,
           customerName,
           customerMobile,
           amount: totalAmount,
@@ -373,7 +375,8 @@ export async function editToken(formData) {
           date: primaryPayment.date,
           paymentAccountId,
           paymentMode,
-          status
+          status,
+          ...(uploadedDocsRaw !== null && uploadedDocsRaw !== undefined ? { uploadedDocs } : {}),
         }
       });
 
@@ -456,7 +459,7 @@ export async function editToken(formData) {
     revalidatePath('/dashboard');
     revalidatePath('/profit');
     if (Array.isArray(uploadedDocs) && uploadedDocs.length > 0) {
-      scheduleAutoDriveDocsMirror(vehicleId, 'token-upload');
+      scheduleAutoDriveDocsMirror(vehicleId, actor?.name || actor?.username || 'admin');
     }
     return { success: true };
   } catch (error) {

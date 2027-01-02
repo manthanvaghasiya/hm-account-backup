@@ -40,6 +40,7 @@ function AgreeContent() {
 
   const [loading, setLoading] = useState(Boolean(token));
   const [error, setError] = useState(token ? '' : 'Missing consent link token. Please open the link sent by Hariram Motors.');
+  const [actionError, setActionError] = useState('');
   const [summary, setSummary] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -47,12 +48,19 @@ function AgreeContent() {
 
   const loadSummary = async (showSpinner = false) => {
     if (!token) return;
-    if (showSpinner) setRefreshing(true);
+    if (showSpinner) {
+      setRefreshing(true);
+      setActionError('');
+    }
     try {
       const res = await fetch(`/api/agree?token=${encodeURIComponent(token)}`, { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        setError(data.error || 'This link is invalid or expired.');
+        if ([400, 404, 410].includes(res.status)) {
+          setError(data.error || 'This link is invalid or expired.');
+        } else {
+          setActionError(data.error || 'Could not refresh status right now. Please try again.');
+        }
         return;
       }
       setSummary(data.summary);
@@ -61,7 +69,7 @@ function AgreeContent() {
       }
     } catch {
       if (showSpinner) {
-        setError('Could not connect. Please check your internet and try again.');
+        setActionError('Network issue — please check your internet and tap again.');
       }
     } finally {
       if (showSpinner) setRefreshing(false);
@@ -99,7 +107,7 @@ function AgreeContent() {
   const handleAgree = async () => {
     if (!token || submitting) return;
     setSubmitting(true);
-    setError('');
+    setActionError('');
     try {
       const res = await fetch('/api/agree', {
         method: 'POST',
@@ -108,7 +116,11 @@ function AgreeContent() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        setError(data.error || 'Could not confirm agreement. Please try again.');
+        if ([400, 404, 410].includes(res.status)) {
+          setError(data.error || 'This link is invalid or expired.');
+        } else {
+          setActionError(data.error || 'Could not confirm agreement. Please tap again.');
+        }
         return;
       }
       setAgreedAt(data.agreedAt || new Date().toISOString());
@@ -124,7 +136,7 @@ function AgreeContent() {
           : prev
       );
     } catch {
-      setError('Network error. Please try again.');
+      setActionError('Network error. Please check your internet and tap again.');
     } finally {
       setSubmitting(false);
     }
@@ -176,6 +188,12 @@ function AgreeContent() {
           <div className="rounded-2xl bg-rose-950/60 border border-rose-500/40 p-5 text-center flex flex-col items-center gap-3">
             <AlertTriangle className="w-9 h-9 text-rose-400" />
             <p className="text-sm font-semibold text-rose-100 m-0 leading-relaxed">{error}</p>
+          </div>
+        )}
+
+        {!loading && !error && actionError && (
+          <div className="rounded-xl bg-rose-950/70 border border-rose-500/40 px-3.5 py-2.5 text-xs font-semibold text-rose-100 text-center">
+            {actionError}
           </div>
         )}
 

@@ -314,8 +314,9 @@ export default function AgreementPreviewModal({
   const savedRc = agreement?.auditTrail?.rcDetails || {};
   const currentRc =
     rcEditedForId === agreement?.id
-      ? rcForm
+      ? { ...savedRc, ...rcForm }
       : {
+          ...savedRc,
           engineNumber: savedRc.engineNumber || '',
           chassisNumber: savedRc.chassisNumber || '',
           color: savedRc.color || '',
@@ -645,6 +646,9 @@ export default function AgreementPreviewModal({
       }
       if (res.agreement) {
         onAgreementUpdated?.(res.agreement);
+      }
+      if (res.esignError && !res.hasSigningUrl) {
+        toast.error(`e-Sign link could not start yet: ${res.esignError}`);
       }
       if (mode === 'whatsapp' && res.whatsappUrl) {
         window.open(res.whatsappUrl, '_blank', 'noopener,noreferrer');
@@ -1286,6 +1290,7 @@ export default function AgreementPreviewModal({
                         <input
                           type="text"
                           required={isAddressRequired}
+                          maxLength={140}
                           value={currentBill.partyAddress}
                           onChange={(e) => updateBillField('partyAddress', e.target.value)}
                           placeholder="Type address or tap Scan Address (Aadhaar Back / RC)"
@@ -1877,6 +1882,54 @@ export default function AgreementPreviewModal({
               </div>
 
               {/* Compact Quick Document Utilities (useful on mobile when Actions tab is active) */}
+              {!isSigned && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-3.5 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-900">
+                      Offline Wet-Sign (Paper Backup)
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isUploadingOffline}
+                      onClick={() => offlineInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 text-[10.5px] font-bold disabled:opacity-60 cursor-pointer"
+                    >
+                      {isUploadingOffline ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+                      Wet-Sign Upload
+                    </button>
+                  </div>
+                  <p className="m-0 text-[10px] text-amber-800/80 leading-snug">
+                    Use only if the customer cannot complete digital e-Sign and signed a printed copy by pen.
+                  </p>
+                  {pendingOfflineFile && (
+                    <div className="rounded-xl bg-white border border-amber-300 p-2.5 flex flex-col gap-2">
+                      <div className="text-[10.5px] font-bold text-amber-950 truncate">
+                        Ready: {pendingOfflineFile.name} ({Math.max(1, Math.round(pendingOfflineFile.size / 1024))} KB)
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={isUploadingOffline}
+                          onClick={handleCancelPendingOffline}
+                          className="flex-1 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-200 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isUploadingOffline}
+                          onClick={handleConfirmOfflineUpload}
+                          className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          {isUploadingOffline ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                          {isUploadingOffline ? 'Uploading...' : 'Attach Signed Copy'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="lg:hidden grid grid-cols-3 gap-2">
                 <button
                   type="button"
@@ -1889,6 +1942,9 @@ export default function AgreementPreviewModal({
                 </button>
                 <a
                   href={`${pdfUrl}&download=1`}
+                  onClick={(e) => {
+                    if (!guardPdfSaved()) e.preventDefault();
+                  }}
                   className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5"
                 >
                   <Download size={13} />
@@ -1898,6 +1954,9 @@ export default function AgreementPreviewModal({
                   href={pdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => {
+                    if (!guardPdfSaved()) e.preventDefault();
+                  }}
                   className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5"
                 >
                   <ExternalLink size={13} />

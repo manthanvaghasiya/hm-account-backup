@@ -253,6 +253,7 @@ export async function generateVehicleAgreement({
             failureReason: null,
             auditTrail: sanitizeAuditObject({
               ...prevTrail,
+              ...(prevTrail.termsConsent ? { previousTermsConsent: prevTrail.termsConsent, termsConsent: null } : {}),
               place: redactRawGovIds(resolvedPlace),
               rcDetails: resolvedRcDetails,
               billBookDetails: resolvedBillDetails,
@@ -472,18 +473,31 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
       return { success: false, error: 'Cannot overwrite an already Aadhaar e-Signed legal agreement.' };
     }
 
-    let updated = await prisma.vehicleAgreement.update({
-      where: { id: agreementId },
+    // Atomic guard: NEVER overwrite a concurrently COMPLETED Aadhaar e-Signed agreement
+    const claimOffline = await prisma.vehicleAgreement.updateMany({
+      where: {
+        id: agreementId,
+        status: { not: 'COMPLETED' },
+      },
       data: {
         signedPdfKey: signedFileKey,
         esignProvider: 'OFFLINE',
         status: 'OFFLINE_SIGNED',
         signedAt: new Date(),
+        signingUrl: null,
+        failureReason: null,
       },
+    });
+    if (claimOffline.count === 0) {
+      return { success: false, error: 'Cannot overwrite an already completed e-Signed legal agreement.' };
+    }
+    let updated = await prisma.vehicleAgreement.findUnique({
+      where: { id: agreementId },
       include: { vehicle: true, token: true },
     });
 
-    // Archive wet-signed copy strictly into the deal's year-wise Google Drive folder
+    // Archive wet-signed copy strictly into the deal's year-wise Google Drive folder.
+    // KEEP unsignedPdfKey intact so "Revert to Unsigned Draft" always has a valid PDF!
     if (driveConfigured() && updated.vehicle?.registration) {
       try {
         const { buffer: wetBuf } = await getFileBufferFromR2(signedFileKey);
@@ -499,19 +513,10 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
           updated.auditTrail && typeof updated.auditTrail === 'object' && !Array.isArray(updated.auditTrail)
             ? updated.auditTrail
             : {};
-        let cleanedUnsigned = false;
-        if (driveRes.ok && updated.unsignedPdfKey && isSafeDocumentKey(updated.unsignedPdfKey)) {
-          await deleteFileFromR2(updated.unsignedPdfKey)
-            .then(() => {
-              cleanedUnsigned = true;
-            })
-            .catch(() => {});
-        }
         updated = await prisma.vehicleAgreement
           .update({
             where: { id: updated.id },
             data: {
-              ...(cleanedUnsigned ? { unsignedPdfKey: null } : {}),
               auditTrail: sanitizeAuditObject({
                 ...prevTrail,
                 ...(driveRes.ok
@@ -519,7 +524,6 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
                       drivePath: driveRes.drivePath,
                       driveYear: driveRes.year,
                       driveError: null,
-                      ...(cleanedUnsigned ? { unsignedCleanedFromR2: true } : {}),
                     }
                   : { driveError: driveRes.error || 'Drive upload failed.' }),
               }),
@@ -645,8 +649,8 @@ export async function cancelOfflineSignedAgreement({ agreementId }) {
         ? existing.auditTrail
         : {};
 
-    const reverted = await prisma.vehicleAgreement.update({
-      where: { id: agreementId },
+    const revertClaim = await prisma.vehicleAgreement.updateMany({
+      where: { id: agreementId, status: 'OFFLINE_SIGNED' },
       data: {
         signedPdfKey: null,
         esignProvider: getConfiguredEsignProvider() || 'LEEGALITY',
@@ -655,10 +659,17 @@ export async function cancelOfflineSignedAgreement({ agreementId }) {
         failureReason: null,
         auditTrail: {
           ...prevTrail,
+          drivePath: null,
+          driveYear: null,
+          driveError: null,
           offlineCancelledAt: new Date().toISOString(),
         },
       },
     });
+    if (revertClaim.count === 0) {
+      return { success: false, error: 'Agreement status changed before revert completed. Please refresh.' };
+    }
+    const reverted = await prisma.vehicleAgreement.findUnique({ where: { id: agreementId } });
 
     if (oldSignedKey && isSafeDocumentKey(oldSignedKey)) {
       await deleteFileFromR2(oldSignedKey).catch(() => {});
@@ -721,13 +732,22 @@ export async function initiateInAppEsign({
     if (['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status)) {
       return { success: true, agreement: serializeAgreement(agreement), signingUrl: agreement.signingUrl };
     }
+    if (
+      agreement.agreementType !== 'BOOKING_TOKEN' &&
+      !String(agreement.auditTrail?.billBookDetails?.partyAddress || '').trim()
+    ) {
+      return {
+        success: false,
+        error: 'Customer Full Address is required before starting e-Sign. Enter address & tap Save & Regenerate PDF first.',
+      };
+    }
     // Reuse existing live signing session unless caller explicitly requested a fresh session (prevents burning duplicate credits)
     if (
       !forceNew &&
       agreement.status === 'PENDING_SIGN' &&
       agreement.signingUrl &&
       agreement.esignTransactionId &&
-      (!isVirtual || agreement.auditTrail?.signMethod === 'virtual')
+      Boolean(isVirtual) === (agreement.auditTrail?.signMethod === 'virtual')
     ) {
       return {
         success: true,
@@ -763,8 +783,12 @@ export async function initiateInAppEsign({
         ? agreement.auditTrail
         : {};
 
-    const updated = await prisma.vehicleAgreement.update({
-      where: { id: agreement.id },
+    // Atomic guard: never downgrade a concurrently COMPLETED / OFFLINE_SIGNED agreement
+    const startClaim = await prisma.vehicleAgreement.updateMany({
+      where: {
+        id: agreement.id,
+        status: { notIn: ['COMPLETED', 'OFFLINE_SIGNED'] },
+      },
       data: {
         esignProvider: session.provider,
         esignTransactionId: session.transactionId,
@@ -779,6 +803,14 @@ export async function initiateInAppEsign({
         }),
       },
     });
+    const updated = await prisma.vehicleAgreement.findUnique({ where: { id: agreement.id } });
+    if (startClaim.count === 0) {
+      return {
+        success: true,
+        agreement: serializeAgreement(updated),
+        signingUrl: updated?.signingUrl || null,
+      };
+    }
 
     revalidatePath('/inventory');
     revalidatePath('/agreements');
@@ -828,6 +860,15 @@ export async function resendEsignSessionLink({
     }
     if (['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status)) {
       return { success: false, error: 'This agreement is already signed and finalized.' };
+    }
+    if (
+      agreement.agreementType !== 'BOOKING_TOKEN' &&
+      !String(agreement.auditTrail?.billBookDetails?.partyAddress || '').trim()
+    ) {
+      return {
+        success: false,
+        error: 'Customer Full Address is required before creating a signing link. Enter address & save PDF first.',
+      };
     }
     if (!agreement.unsignedPdfKey) {
       return { success: false, error: 'Draft PDF has not been generated yet. Refresh Draft first.' };
@@ -1148,12 +1189,27 @@ async function syncPendingAgreementFromProvider(
               signerName: updated.signerName,
               vehicleLabel,
             });
-            const tokenBodyParams = [
-              updated.signerName || 'Customer',
-              vehicleLabel,
-              Number(updated.token?.amount || updated.dealAmount || 0).toLocaleString('en-IN'),
-              Number(updated.token?.agreedSalePrice || updated.dealAmount || 0).toLocaleString('en-IN'),
-            ];
+            const dealBodyParams =
+              updated.agreementType === 'BOOKING_TOKEN'
+                ? [
+                    updated.signerName || 'Customer',
+                    vehicleLabel,
+                    Number(updated.token?.amount || updated.dealAmount || 0).toLocaleString('en-IN'),
+                    Number(updated.token?.agreedSalePrice || updated.dealAmount || 0).toLocaleString('en-IN'),
+                  ]
+                : [
+                    updated.signerName || 'Customer',
+                    vehicleLabel,
+                    Number(updated.dealAmount || 0).toLocaleString('en-IN'),
+                    Math.max(
+                      0,
+                      Number(
+                        updated.agreementType === 'PURCHASE'
+                          ? updated.vehicle.purchasePendingBalance || 0
+                          : updated.vehicle.salePendingBalance || 0
+                      )
+                    ).toLocaleString('en-IN'),
+                  ];
             let docRes = null;
             let usedTemplateName = templateCandidates[0];
             for (const candidateName of templateCandidates) {
@@ -1168,7 +1224,7 @@ async function syncPendingAgreementFromProvider(
                 pdfBuffer: signedBuf,
                 fileName,
                 templateName: candidateName,
-                bodyParams: isTwoParam ? docBodyParams : tokenBodyParams,
+                bodyParams: isTwoParam ? docBodyParams : dealBodyParams,
                 lang: notifyLang,
               }).catch((err) => ({ success: false, error: err?.message || 'Document send failed' }));
               if (docRes?.success) break;
@@ -1687,19 +1743,18 @@ export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
             });
     const fallbackUrl = `https://wa.me/91${mobile10}?text=${encodeURIComponent(fallbackText)}`;
 
+    // NEVER substitute the blank unsigned draft PDF disguised as "-signed.pdf"!
     const isSignedImageFile = Boolean(agreement.signedPdfKey && /\.(webp|png|jpe?g)$/i.test(agreement.signedPdfKey));
-    const pdfKey = isSignedImageFile
-      ? agreement.unsignedPdfKey
-      : (agreement.signedPdfKey || agreement.unsignedPdfKey);
-    if (!pdfKey || !isSafeDocumentKey(pdfKey)) {
-      return { success: false, error: 'Signed PDF file is missing in storage.', fallbackUrl };
-    }
-    if (isSignedImageFile && !agreement.unsignedPdfKey) {
+    if (isSignedImageFile) {
       return {
         success: false,
-        error: 'Uploaded copy is a photo, not a PDF. Share via Phone Share Menu or upload a PDF copy.',
+        error: 'Uploaded wet-signed copy is a photo, not a PDF. Use Phone Share Menu to send the photo directly.',
         fallbackUrl,
       };
+    }
+    const pdfKey = agreement.signedPdfKey || agreement.unsignedPdfKey;
+    if (!pdfKey || !isSafeDocumentKey(pdfKey)) {
+      return { success: false, error: 'Signed PDF file is missing in storage.', fallbackUrl };
     }
 
     const templateCandidates =
@@ -1821,10 +1876,23 @@ export async function createTermsConsentLink({ agreementId, ttlHours = 72 }) {
       return { success: false, error: 'Agreement not found.' };
     }
 
+    // Enforce mandatory customer address server-side for non-token customer deals
+    if (
+      agreement.partyType !== 'DEALER' &&
+      agreement.agreementType !== 'BOOKING_TOKEN' &&
+      !String(agreement.auditTrail?.billBookDetails?.partyAddress || '').trim()
+    ) {
+      return {
+        success: false,
+        error: 'Customer Full Address is required before sending the 1-Link. Enter address & click Save & Regenerate PDF first.',
+      };
+    }
+
     // Auto-prepare the Leegality e-Sign session (reusing existing active session!)
     // so the single customer link seamlessly flows: Terms → Accept → Next → e-Sign.
     let activeAgreement = agreement;
     let serializedUpdated = null;
+    let esignError = null;
     if (
       agreement.partyType !== 'DEALER' &&
       !['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status) &&
@@ -1841,6 +1909,8 @@ export async function createTermsConsentLink({ agreementId, ttlHours = 72 }) {
           status: esignRes.agreement.status,
           auditTrail: esignRes.agreement.auditTrail,
         };
+      } else {
+        esignError = esignRes?.error || 'Could not start e-Sign session right now.';
       }
     }
 
@@ -1891,6 +1961,7 @@ export async function createTermsConsentLink({ agreementId, ttlHours = 72 }) {
       expiresAt,
       whatsappUrl,
       hasSigningUrl: Boolean(activeAgreement.signingUrl),
+      esignError,
       agreement: serializedUpdated,
       agreed: Boolean(prevTrail.termsConsent?.agreed),
       agreedAt: prevTrail.termsConsent?.agreedAt || null,

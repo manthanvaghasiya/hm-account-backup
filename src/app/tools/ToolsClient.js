@@ -17,6 +17,8 @@ import {
   unlockDailyClosing,
   checkDuplicateExpense,
   sendDuePaymentReminder,
+  getDriveArchiveStatus,
+  syncAllMissingToGoogleDrive,
 } from '@/actions/tools';
 import { checkWhatsAppTemplateStatuses } from '@/actions/health';
 import { PageHeader, Card, KpiCard, StatusBadge, Button, EmptyState } from '@/components/ui';
@@ -37,6 +39,44 @@ export default function ToolsClient({ initialData, loadError }) {
   const [waBusy, setWaBusy] = useState(false);
   const [waTemplates, setWaTemplates] = useState(null);
   const [waError, setWaError] = useState(null);
+  const [driveStatus, setDriveStatus] = useState(null);
+  const [driveAuditBusy, setDriveAuditBusy] = useState(false);
+  const [driveSyncBusy, setDriveSyncBusy] = useState(false);
+  const [driveYearFilter, setDriveYearFilter] = useState('ALL');
+  const [driveSyncResult, setDriveSyncResult] = useState(null);
+
+  const handleCheckDriveStatus = async (year = driveYearFilter) => {
+    setDriveAuditBusy(true);
+    try {
+      const res = await getDriveArchiveStatus({ yearFilter: year });
+      if (res?.success) {
+        setDriveStatus(res);
+      } else {
+        toast.error(res?.error || 'Could not audit Google Drive status.');
+      }
+    } finally {
+      setDriveAuditBusy(false);
+    }
+  };
+
+  const handleSyncMissingToDrive = async () => {
+    setDriveSyncBusy(true);
+    setDriveSyncResult(null);
+    try {
+      const res = await syncAllMissingToGoogleDrive({ yearFilter: driveYearFilter, maxItems: 10 });
+      if (res?.success) {
+        setDriveSyncResult(res);
+        toast.success(
+          `Synced ${res.syncedAgreements} agreement(s) & ${res.syncedVehicles} car doc packet(s)!`
+        );
+        await handleCheckDriveStatus(driveYearFilter);
+      } else {
+        toast.error(res?.error || 'Google Drive sync failed.');
+      }
+    } finally {
+      setDriveSyncBusy(false);
+    }
+  };
 
   const handleCheckWaTemplates = async () => {
     setWaBusy(true);
@@ -304,6 +344,95 @@ export default function ToolsClient({ initialData, loadError }) {
                 </Button>
               </div>
             ))}
+          </div>
+        )}
+      </Card>
+
+      {/* Google Drive Year-Wise Archive & Sync */}
+      <Card
+        title="Google Drive Year-Wise Archive & Sync"
+        subtitle="Saves Purchase agreements (PURCHASE E-SIGN DOC), Sale & Token agreements (HARIRAM KARAR), and all vehicle documents including PDFs (HARIRAM PEPAR) strictly inside 2026/, 2027/ year folders."
+        headerAction={
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Drive archive year filter"
+              value={driveYearFilter}
+              onChange={(e) => {
+                setDriveYearFilter(e.target.value);
+                if (driveStatus) handleCheckDriveStatus(e.target.value);
+              }}
+              className="h-9 px-2.5 rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] text-xs font-bold text-[var(--erp-text-primary)]"
+            >
+              <option value="ALL">All Years</option>
+              <option value="2027">2027 Only</option>
+              <option value="2026">2026 Only</option>
+            </select>
+            <Button size="sm" variant="secondary" icon={SearchCheck} loading={driveAuditBusy} onClick={() => handleCheckDriveStatus()}>
+              Audit Missing
+            </Button>
+            <Button
+              size="sm"
+              icon={Cloud}
+              loading={driveSyncBusy}
+              disabled={!data?.driveConfigured}
+              onClick={handleSyncMissingToDrive}
+            >
+              Sync Missing to Drive
+            </Button>
+          </div>
+        }
+      >
+        {!driveStatus && !driveSyncResult && (
+          <p className="text-xs text-[var(--erp-text-muted)] m-0">
+            Tap <strong>Audit Missing</strong> to check exact 2026 / 2027 counts of agreements and vehicle docs (images + PDFs) not yet saved in Google Drive, or <strong>Sync Missing to Drive</strong> to archive them in safe batches of 10.
+          </p>
+        )}
+
+        {driveStatus && (
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] p-2.5">
+                <div className="text-[10px] font-bold uppercase text-[var(--erp-text-muted)]">Agreements Missing</div>
+                <div className={`text-lg font-black ${driveStatus.missingAgreementsCount > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                  {driveStatus.missingAgreementsCount}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] p-2.5">
+                <div className="text-[10px] font-bold uppercase text-[var(--erp-text-muted)]">Car Docs Missing</div>
+                <div className={`text-lg font-black ${driveStatus.missingVehiclesCount > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                  {driveStatus.missingVehiclesCount}
+                </div>
+              </div>
+              {(driveStatus.years || []).slice(0, 2).map((yr) => {
+                const row = driveStatus.byYear[yr];
+                return (
+                  <div key={yr} className="rounded-xl border border-[var(--erp-border)] bg-[var(--erp-surface-subtle)] p-2.5">
+                    <div className="text-[10px] font-bold uppercase text-[var(--erp-text-muted)]">Folder {yr}/</div>
+                    <div className="text-[11px] font-bold text-[var(--erp-text-primary)] mt-0.5">
+                      Agr: {row.agrSynced} ✓ / {row.agrMissing} left
+                    </div>
+                    <div className="text-[11px] font-bold text-[var(--erp-text-primary)]">
+                      Docs: {row.docSynced} ✓ / {row.docMissing} left
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {driveSyncResult && (
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 p-3 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                Batch done: synced <strong>{driveSyncResult.syncedAgreements}</strong> agreement(s) and{' '}
+                <strong>{driveSyncResult.syncedVehicles}</strong> car doc packet(s).
+                {driveSyncResult.remaining > 0 ? ` (${driveSyncResult.remaining} remaining — tap Sync again!)` : ' All caught up!'}
+                {(driveSyncResult.errors || []).length > 0 && (
+                  <div className="mt-1.5 text-rose-700 dark:text-rose-300 space-y-0.5">
+                    {driveSyncResult.errors.slice(0, 5).map((err, i) => (
+                      <div key={i} className="break-words">• {err}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Card>

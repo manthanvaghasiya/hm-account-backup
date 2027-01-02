@@ -8,8 +8,8 @@ import {
   isAgreementTrulyCompleted,
 } from '@/lib/esign';
 import { buildAgreementPdfKey, uploadFileToR2, deleteFileFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
-import { driveConfigured, driveUploadVerified } from '@/lib/googleDrive';
-import { resolveCarFolderParts } from '@/lib/driveCarFolder';
+import { driveConfigured } from '@/lib/googleDrive';
+import { archiveAgreementToDrive } from '@/lib/driveArchive';
 import { redactRawGovIds, sanitizeAuditObject } from '@/lib/validations';
 import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
 import { logStructuredError, toFriendlyErrorMessage } from '@/lib/auditLog';
@@ -316,52 +316,32 @@ export async function POST(request) {
       completedTrail.auditTrailPdfKey = auditTrailPdfKey;
     }
 
-    // Best-effort Google Drive mirror (Primary Archive) + Option A Auto-Clean of redundant unsigned R2 draft
+    // Strict year-wise Google Drive archive (Primary Archive) + Option A Auto-Clean of redundant unsigned R2 draft
     let cleanedUnsignedKey = false;
     if (driveConfigured() && agreement.vehicle?.registration) {
-      try {
-        const section = agreement.agreementType === 'PURCHASE' ? 'PURCHASE E-SIGN DOC' : 'HARIRAM KARAR';
-        const yearHint = agreement.vehicle.purchaseDate
-          ? new Date(agreement.vehicle.purchaseDate).getFullYear()
-          : undefined;
-        const folderParts = await resolveCarFolderParts({
-          section,
-          registration: agreement.vehicle.registration,
-          carLabel: `${agreement.vehicle.make || ''} ${agreement.vehicle.model || ''}`.trim(),
-          yearHints: yearHint ? [yearHint] : [],
-        });
-        const safeReg = agreement.vehicle.registration.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-        const uploaded = await driveUploadVerified({
-          folderParts,
-          fileName: `${safeReg}-${agreement.agreementType}-SIGNED.pdf`,
-          buffer: signedBuffer,
-          replaceExisting: true,
-        });
-        if (uploaded?.path) {
-          completedTrail.drivePath = uploaded.path;
-          if (
-            artifact?.auditPdfBuffer &&
-            artifact.auditPdfBuffer.length >= 100 &&
-            artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
-          ) {
-            const auditUp = await driveUploadVerified({
-              folderParts,
-              fileName: `${safeReg}-${agreement.agreementType}-AUDIT.pdf`,
-              buffer: artifact.auditPdfBuffer,
-              replaceExisting: true,
-            }).catch(() => null);
-            if (auditUp?.path) completedTrail.driveAuditPath = auditUp.path;
-          }
-          if (agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
-            await deleteFileFromR2(agreement.unsignedPdfKey)
-              .then(() => {
-                cleanedUnsignedKey = true;
-                completedTrail.unsignedCleanedFromR2 = true;
-              })
-              .catch(() => {});
-          }
+      const driveRes = await archiveAgreementToDrive({
+        agreement: { ...agreement, signedAt: new Date() },
+        pdfBuffer: signedBuffer,
+        auditPdfBuffer: artifact?.auditPdfBuffer || null,
+        fileExt: 'pdf',
+        variant: 'SIGNED',
+      });
+      if (driveRes?.ok && driveRes.drivePath) {
+        completedTrail.drivePath = driveRes.drivePath;
+        completedTrail.driveYear = driveRes.year;
+        completedTrail.driveError = null;
+        if (driveRes.driveAuditPath) completedTrail.driveAuditPath = driveRes.driveAuditPath;
+        if (agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
+          await deleteFileFromR2(agreement.unsignedPdfKey)
+            .then(() => {
+              cleanedUnsignedKey = true;
+              completedTrail.unsignedCleanedFromR2 = true;
+            })
+            .catch(() => {});
         }
-      } catch {}
+      } else if (driveRes?.error && !driveRes.skipped) {
+        completedTrail.driveError = driveRes.error;
+      }
     }
 
     // Atomic completion claim: prevents webhook and POLL_V33 racing into duplicate Drive uploads or WhatsApp sends

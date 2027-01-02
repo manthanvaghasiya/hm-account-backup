@@ -18,8 +18,8 @@ import {
   fetchSignedArtifactFromProvider,
   isAgreementTrulyCompleted,
 } from '@/lib/esign';
-import { driveConfigured, driveUploadVerified } from '@/lib/googleDrive';
-import { resolveCarFolderParts } from '@/lib/driveCarFolder';
+import { driveConfigured } from '@/lib/googleDrive';
+import { archiveAgreementToDrive } from '@/lib/driveArchive';
 import { redactRawGovIds, sanitizeAuditObject } from '@/lib/validations';
 import {
   sendDealNotification,
@@ -393,6 +393,36 @@ export async function generateVehicleAgreement({
       throw dbErr;
     }
 
+    // For DEALER agreements (which skip e-Sign), auto-archive the PDF directly into
+    // the exact year-wise Google Drive folder so zero Dealer agreements are left behind.
+    if (partyType === 'DEALER' && driveConfigured() && vehicle?.registration) {
+      const prevTrail =
+        updated.auditTrail && typeof updated.auditTrail === 'object' && !Array.isArray(updated.auditTrail)
+          ? updated.auditTrail
+          : {};
+      const driveRes = await archiveAgreementToDrive({
+        agreement: { ...updated, vehicle },
+        pdfBuffer,
+        fileExt: 'pdf',
+        variant: 'DEALER',
+      });
+      if (driveRes?.ok || (driveRes?.error && !driveRes.skipped)) {
+        updated = await prisma.vehicleAgreement
+          .update({
+            where: { id: updated.id },
+            data: {
+              auditTrail: sanitizeAuditObject({
+                ...prevTrail,
+                ...(driveRes.ok
+                  ? { drivePath: driveRes.drivePath, driveYear: driveRes.year, driveError: null }
+                  : { driveError: driveRes.error }),
+              }),
+            },
+          })
+          .catch(() => updated);
+      }
+    }
+
     revalidatePath('/inventory');
     return {
       success: true,
@@ -442,7 +472,7 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
       return { success: false, error: 'Cannot overwrite an already Aadhaar e-Signed legal agreement.' };
     }
 
-    const updated = await prisma.vehicleAgreement.update({
+    let updated = await prisma.vehicleAgreement.update({
       where: { id: agreementId },
       data: {
         signedPdfKey: signedFileKey,
@@ -452,6 +482,70 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
       },
       include: { vehicle: true, token: true },
     });
+
+    // Archive wet-signed copy strictly into the deal's year-wise Google Drive folder
+    if (driveConfigured() && updated.vehicle?.registration) {
+      try {
+        const { buffer: wetBuf } = await getFileBufferFromR2(signedFileKey);
+        const extMatch = String(signedFileKey).toLowerCase().match(/\.(pdf|jpg|jpeg|png|webp)$/);
+        const fileExt = extMatch ? extMatch[1] : 'pdf';
+        const driveRes = await archiveAgreementToDrive({
+          agreement: updated,
+          pdfBuffer: wetBuf,
+          fileExt,
+          variant: 'WET-SIGNED',
+        });
+        const prevTrail =
+          updated.auditTrail && typeof updated.auditTrail === 'object' && !Array.isArray(updated.auditTrail)
+            ? updated.auditTrail
+            : {};
+        let cleanedUnsigned = false;
+        if (driveRes.ok && updated.unsignedPdfKey && isSafeDocumentKey(updated.unsignedPdfKey)) {
+          await deleteFileFromR2(updated.unsignedPdfKey)
+            .then(() => {
+              cleanedUnsigned = true;
+            })
+            .catch(() => {});
+        }
+        updated = await prisma.vehicleAgreement
+          .update({
+            where: { id: updated.id },
+            data: {
+              ...(cleanedUnsigned ? { unsignedPdfKey: null } : {}),
+              auditTrail: sanitizeAuditObject({
+                ...prevTrail,
+                ...(driveRes.ok
+                  ? {
+                      drivePath: driveRes.drivePath,
+                      driveYear: driveRes.year,
+                      driveError: null,
+                      ...(cleanedUnsigned ? { unsignedCleanedFromR2: true } : {}),
+                    }
+                  : { driveError: driveRes.error || 'Drive upload failed.' }),
+              }),
+            },
+            include: { vehicle: true, token: true },
+          })
+          .catch(() => updated);
+      } catch (driveErr) {
+        const prevTrail =
+          updated.auditTrail && typeof updated.auditTrail === 'object' && !Array.isArray(updated.auditTrail)
+            ? updated.auditTrail
+            : {};
+        updated = await prisma.vehicleAgreement
+          .update({
+            where: { id: updated.id },
+            data: {
+              auditTrail: sanitizeAuditObject({
+                ...prevTrail,
+                driveError: String(driveErr?.message || 'Drive sync failed.').slice(0, 200),
+              }),
+            },
+            include: { vehicle: true, token: true },
+          })
+          .catch(() => updated);
+      }
+    }
 
     if (
       updated.signerMobile &&
@@ -919,50 +1013,30 @@ async function syncPendingAgreementFromProvider(
 
       let drivePath = prevTrail.drivePath || null;
       let driveAuditPath = prevTrail.driveAuditPath || null;
+      let driveYear = prevTrail.driveYear || null;
+      let driveError = null;
       let cleanedUnsignedKey = false;
       if (driveConfigured() && agreement.vehicle?.registration) {
-        try {
-          const section =
-            agreement.agreementType === 'PURCHASE' ? 'PURCHASE E-SIGN DOC' : 'HARIRAM KARAR';
-          const yearHint = agreement.vehicle.purchaseDate
-            ? new Date(agreement.vehicle.purchaseDate).getFullYear()
-            : undefined;
-          const folderParts = await resolveCarFolderParts({
-            section,
-            registration: agreement.vehicle.registration,
-            carLabel: `${agreement.vehicle.make || ''} ${agreement.vehicle.model || ''}`.trim(),
-            yearHints: yearHint ? [yearHint] : [],
-          });
-          const safeReg = agreement.vehicle.registration.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-          const uploaded = await driveUploadVerified({
-            folderParts,
-            fileName: `${safeReg}-${agreement.agreementType}-SIGNED.pdf`,
-            buffer: signedBuf,
-            replaceExisting: true,
-          });
-          drivePath = uploaded?.path || null;
-
-          if (
-            artifact?.auditPdfBuffer &&
-            artifact.auditPdfBuffer.length >= 100 &&
-            artifact.auditPdfBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
-          ) {
-            const auditUp = await driveUploadVerified({
-              folderParts,
-              fileName: `${safeReg}-${agreement.agreementType}-AUDIT.pdf`,
-              buffer: artifact.auditPdfBuffer,
-              replaceExisting: true,
-            }).catch(() => null);
-            driveAuditPath = auditUp?.path || null;
-          }
-
+        const driveRes = await archiveAgreementToDrive({
+          agreement: { ...agreement, signedAt: new Date() },
+          pdfBuffer: signedBuf,
+          auditPdfBuffer: artifact?.auditPdfBuffer || null,
+          fileExt: 'pdf',
+          variant: 'SIGNED',
+        });
+        if (driveRes?.ok && driveRes.drivePath) {
+          drivePath = driveRes.drivePath;
+          driveYear = driveRes.year;
+          if (driveRes.driveAuditPath) driveAuditPath = driveRes.driveAuditPath;
           // Option A Auto-Clean: once verified SIGNED PDF is confirmed in Google Drive, remove redundant unsigned draft from R2
-          if (drivePath && agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
+          if (agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
             await deleteFileFromR2(agreement.unsignedPdfKey)
               .then(() => { cleanedUnsignedKey = true; })
               .catch(() => {});
           }
-        } catch {}
+        } else if (driveRes?.error && !driveRes.skipped) {
+          driveError = driveRes.error;
+        }
       }
 
       // Atomic completion claim: prevents webhook + POLL_V33 + multiple tabs racing into duplicate WhatsApp sends
@@ -984,7 +1058,9 @@ async function syncPendingAgreementFromProvider(
             lastProviderStatus: pStatus || 'COMPLETED',
             ...(auditTrailPdfKey ? { auditTrailPdfKey } : {}),
             ...(drivePath ? { drivePath } : {}),
+            ...(driveYear ? { driveYear } : {}),
             ...(driveAuditPath ? { driveAuditPath } : {}),
+            driveError,
             ...(cleanedUnsignedKey ? { unsignedCleanedFromR2: true } : {}),
           }),
         },
@@ -1897,5 +1973,92 @@ export async function getVehicleAddressDocs({ vehicleId, tokenId = null } = {}) 
   } catch (error) {
     console.error('getVehicleAddressDocs error:', error?.message);
     return { success: false, docs: [] };
+  }
+}
+
+/**
+ * 1-tap retry to archive any agreement (e-Signed, Wet-Signed, or Dealer PDF) into
+ * its exact year-wise Google Drive folder (`HARIRAM DATA/<YYYY>/<section>/<CAR>/`).
+ */
+export async function retryAgreementDriveSync(agreementId) {
+  try {
+    await requireAdmin();
+    if (!driveConfigured()) {
+      return { success: false, error: 'Google Drive is not configured on Render.' };
+    }
+    const agreement = await prisma.vehicleAgreement.findUnique({
+      where: { id: agreementId },
+      include: { vehicle: true },
+    });
+    if (!agreement) {
+      return { success: false, error: 'Agreement not found.' };
+    }
+    const sourceKey = agreement.signedPdfKey || agreement.unsignedPdfKey;
+    if (!sourceKey || !isSafeDocumentKey(sourceKey)) {
+      return { success: false, error: 'No stored agreement file found in R2 to upload.' };
+    }
+
+    const { buffer } = await getFileBufferFromR2(sourceKey);
+    const prevTrail =
+      agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
+        ? agreement.auditTrail
+        : {};
+    let auditPdfBuffer = null;
+    if (prevTrail.auditTrailPdfKey && isSafeDocumentKey(prevTrail.auditTrailPdfKey)) {
+      auditPdfBuffer = await getFileBufferFromR2(prevTrail.auditTrailPdfKey)
+        .then((r) => r.buffer)
+        .catch(() => null);
+    }
+
+    const extMatch = String(sourceKey).toLowerCase().match(/\.(pdf|jpg|jpeg|png|webp)$/);
+    const fileExt = extMatch ? extMatch[1] : 'pdf';
+    const variant =
+      agreement.status === 'COMPLETED'
+        ? 'SIGNED'
+        : agreement.status === 'OFFLINE_SIGNED'
+          ? 'WET-SIGNED'
+          : agreement.partyType === 'DEALER'
+            ? 'DEALER'
+            : 'DRAFT';
+
+    const driveRes = await archiveAgreementToDrive({
+      agreement,
+      pdfBuffer: buffer,
+      auditPdfBuffer,
+      fileExt,
+      variant,
+    });
+
+    if (!driveRes.ok) {
+      await prisma.vehicleAgreement.update({
+        where: { id: agreement.id },
+        data: {
+          auditTrail: sanitizeAuditObject({ ...prevTrail, driveError: driveRes.error || 'Drive sync failed.' }),
+        },
+      });
+      return { success: false, error: driveRes.error || 'Google Drive upload failed.' };
+    }
+
+    const updated = await prisma.vehicleAgreement.update({
+      where: { id: agreement.id },
+      data: {
+        auditTrail: sanitizeAuditObject({
+          ...prevTrail,
+          drivePath: driveRes.drivePath,
+          driveYear: driveRes.year,
+          ...(driveRes.driveAuditPath ? { driveAuditPath: driveRes.driveAuditPath } : {}),
+          driveError: null,
+        }),
+      },
+    });
+    revalidatePath('/inventory');
+    revalidatePath('/agreements');
+    return {
+      success: true,
+      drivePath: driveRes.drivePath,
+      agreement: serializeAgreement(updated),
+    };
+  } catch (error) {
+    return { success: false, error: error?.message || 'Google Drive retry failed.' };
   }
 }

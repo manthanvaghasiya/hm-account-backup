@@ -43,6 +43,7 @@ import {
   resendSignedAgreementPdf,
   createTermsConsentLink,
   getVehicleAddressDocs,
+  retryAgreementDriveSync,
 } from '@/actions/agreements';
 
 import {
@@ -72,6 +73,7 @@ export default function AgreementPreviewModal({
   const [pendingOfflineFile, setPendingOfflineFile] = useState(null);
   const [isSendingConfirm, setIsSendingConfirm] = useState(false);
   const [isSendingSignedPdf, setIsSendingSignedPdf] = useState(false);
+  const [isRetryingDrive, setIsRetryingDrive] = useState(false);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [lastSyncNote, setLastSyncNote] = useState('');
   const [waLog, setWaLog] = useState(null);
@@ -675,6 +677,22 @@ export default function AgreementPreviewModal({
       recipientMobile: agreement.signerMobile || '',
       onCopiedFallback: () => toast.success('PDF share link copied'),
     });
+  };
+
+  const handleRetryDriveSync = async () => {
+    if (!agreement?.id || isRetryingDrive) return;
+    setIsRetryingDrive(true);
+    try {
+      const res = await retryAgreementDriveSync(agreement.id);
+      if (res?.success) {
+        if (res.agreement) onAgreementUpdated?.(res.agreement);
+        toast.success('Saved to Google Drive!');
+      } else {
+        toast.error(res?.error || 'Could not sync to Google Drive.');
+      }
+    } finally {
+      setIsRetryingDrive(false);
+    }
   };
 
   const handleCheckStatusNow = async () => {
@@ -1464,10 +1482,28 @@ export default function AgreementPreviewModal({
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-600">2. Drive + R2 Archive</span>
-                      <span className={agreement.auditTrail?.drivePath || agreement.signedPdfKey ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'}>
-                        {agreement.auditTrail?.drivePath ? 'Drive Saved ✓' : agreement.signedPdfKey ? 'R2 Saved ✓' : 'Pending'}
+                      <span className={agreement.auditTrail?.drivePath ? 'text-emerald-700 font-bold' : agreement.signedPdfKey ? 'text-amber-700 font-bold' : 'text-amber-700 font-bold'}>
+                        {agreement.auditTrail?.drivePath ? 'Drive Saved ✓' : agreement.signedPdfKey ? 'R2 Only (Not in Drive)' : 'Pending'}
                       </span>
                     </div>
+                    {!agreement.auditTrail?.drivePath && (agreement.signedPdfKey || agreement.unsignedPdfKey) && (
+                      <div className="flex flex-col gap-1">
+                        {agreement.auditTrail?.driveError && (
+                          <div className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1 break-words">
+                            Drive error: {agreement.auditTrail.driveError}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isRetryingDrive}
+                          onClick={handleRetryDriveSync}
+                          className="w-full py-1.5 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer"
+                        >
+                          <RefreshCw size={11} className={isRetryingDrive ? 'animate-spin' : ''} />
+                          {isRetryingDrive ? 'Saving to Drive...' : 'Save / Retry Google Drive Now'}
+                        </button>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-600">3. WhatsApp Bill</span>
                       <span className={

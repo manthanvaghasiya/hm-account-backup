@@ -22,6 +22,30 @@ export function istYear(date = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(safe);
 }
 
+/**
+ * Resolves the exact IST calendar year (e.g. 2026, 2027) for year-wise Drive folders.
+ * Safely accepts ISO strings, Date objects, or falls back to current IST year.
+ */
+export function resolveDealDriveYear(dateInput = null) {
+  const nowYear = Number(istYear());
+  if (!dateInput) return nowYear;
+  const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(parsed.getTime())) return nowYear;
+  const y = Number(istYear(parsed));
+  if (!Number.isInteger(y) || y < 2020 || y > nowYear + 1) return nowYear;
+  return y;
+}
+
+/**
+ * Maps agreement types to the client's exact Google Drive folder names under
+ * `HARIRAM DATA/<YYYY>/`.
+ */
+export function driveSectionForAgreement(agreementType) {
+  return String(agreementType || '').toUpperCase() === 'PURCHASE'
+    ? 'PURCHASE E-SIGN DOC'
+    : 'HARIRAM KARAR';
+}
+
 export function carFolderName(carLabel = '', registration = '') {
   const cleanReg = String(registration || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const formattedReg = cleanReg.match(/^([A-Z]{2})([0-9]{2})([A-Z]{1,3})([0-9]{4})$/)
@@ -74,13 +98,25 @@ const listWithTimeout = (parts) => Promise.race([
 // year } for the first match (hint/current years win), or null.
 // Never creates anything; listing failures fall through to null so the
 // caller uses its exact-folder/canonical fallback.
-export async function findExistingCarFolder({ section, registration, carLabel = '', yearHints = [] }) {
+export async function findExistingCarFolder({
+  section,
+  registration,
+  carLabel = '',
+  yearHints = [],
+  targetYear = null,
+  preferExactYear = false,
+}) {
   if (!driveConfigured() || !registration) return null;
   const nowYear = Number(istYear());
-  const years = [...new Set([
-    ...yearHints,
-    nowYear, nowYear - 1, nowYear - 2, nowYear - 3,
-  ].filter((y) => Number.isInteger(y) && y >= 2020 && y <= nowYear))];
+  const exactY = targetYear != null ? Number(targetYear) : null;
+  const years =
+    preferExactYear && Number.isInteger(exactY) && exactY >= 2020 && exactY <= nowYear + 1
+      ? [exactY]
+      : [...new Set([
+          ...(Number.isInteger(exactY) ? [exactY] : []),
+          ...yearHints,
+          nowYear, nowYear - 1, nowYear - 2, nowYear - 3,
+        ].filter((y) => Number.isInteger(y) && y >= 2020 && y <= nowYear + 1))];
   const canonicalName = carFolderName(carLabel, registration);
   for (const year of years) {
     const sectionParts = ['HARIRAM DATA', String(year), section];
@@ -93,11 +129,32 @@ export async function findExistingCarFolder({ section, registration, carLabel = 
   return null;
 }
 
-// Resolve the folder to write into: existing same-car folder if one
-// exists in the section (any searched year), otherwise the canonical
-// current-year folder (created only by the upload that writes into it).
-export async function resolveCarFolderParts({ section, registration, carLabel = '', yearHints = [] }) {
-  const existing = await findExistingCarFolder({ section, registration, carLabel, yearHints });
+// Resolve the folder to write into:
+// - When `preferExactYear: true` + `targetYear` is set, strictly keeps the file
+//   in `HARIRAM DATA/<targetYear>/<section>/` (reusing any matching car folder
+//   inside that exact year so zero duplicate/empty folders are created).
+// - Otherwise searches existing folders across recent years before falling back
+//   to the canonical current-year folder.
+export async function resolveCarFolderParts({
+  section,
+  registration,
+  carLabel = '',
+  yearHints = [],
+  targetYear = null,
+  preferExactYear = false,
+}) {
+  const existing = await findExistingCarFolder({
+    section,
+    registration,
+    carLabel,
+    yearHints,
+    targetYear,
+    preferExactYear,
+  });
   if (existing) return existing.folderParts;
-  return ['HARIRAM DATA', istYear(), section, carFolderName(carLabel, registration)];
+  const fallbackYear =
+    targetYear != null && Number.isInteger(Number(targetYear))
+      ? String(Number(targetYear))
+      : istYear();
+  return ['HARIRAM DATA', fallbackYear, section, carFolderName(carLabel, registration)];
 }

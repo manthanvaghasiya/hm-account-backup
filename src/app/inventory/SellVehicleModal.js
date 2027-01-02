@@ -322,7 +322,7 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
   const deliveryDueInfo = computeDueDateInfo(effectiveDeliveryDate, balanceDueDays);
 
   const buildAgreementExtras = () => ({
-    place: buyerCity.trim() || 'Surat, Gujarat',
+    place: buyerAddress.trim(),
     rcDetails: {
       chassisNumber: chassisAsPerRc ? 'As per RC Book' : chassisNumber.trim(),
       engineNumber: engineAsPerRc ? 'As per RC Book' : engineNumber.trim(),
@@ -330,7 +330,7 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
     },
     billBookDetails: {
       partyAddress: buyerAddress.trim(),
-      buyerCity: buyerCity.trim(),
+      buyerCity: buyerAddress.trim(),
       sellerName: useExternalSeller ? externalSellerName.trim() : '',
       sellerMobile: useExternalSeller ? externalSellerMobile.replace(/[^\d]/g, '').slice(0, 10) : '',
       handoverTime: handoverTime.trim(),
@@ -405,6 +405,10 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
     const cleanMobile = customerMobile.trim();
     if (salePartyType !== 'DEALER' && !/^[6-9]\d{9}$/.test(cleanMobile)) {
       toast.error('Please enter a valid 10-digit Indian Customer Mobile Number (starting with 6-9).');
+      return false;
+    }
+    if (salePartyType === 'CUSTOMER' && !buyerAddress.trim()) {
+      toast.error('Please enter Customer Full Address (Village / City) manually.');
       return false;
     }
     if (salePartyType === 'DEALER' && cleanMobile && !/^[6-9]\d{9}$/.test(cleanMobile)) {
@@ -873,6 +877,26 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
                       </div>
                     </div>
 
+                    {salePartyType === 'CUSTOMER' && (
+                      <div className="mt-3">
+                        <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">
+                          Customer Full Address (Village / City) <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={buyerAddress}
+                          onChange={(e) => {
+                            setBuyerAddress(e.target.value);
+                            setBuyerCity(e.target.value);
+                          }}
+                          maxLength={140}
+                          placeholder="Type full address manually (Village / Area, City)"
+                          className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700"
+                        />
+                      </div>
+                    )}
+
                     {/* Collapsible Gujarati Bill-Book & Delivery Note Details (PDF metadata only) */}
                     {salePartyType === 'CUSTOMER' && (
                       <div className="shrink-0 mt-2 rounded-2xl border border-rose-200/70 bg-white overflow-hidden shadow-sm">
@@ -906,38 +930,8 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
                         {showBillBookFields && (
                           <div className="p-4 flex flex-col gap-4 border-t border-rose-100">
                             <p className="text-[11px] text-slate-600 bg-amber-50/80 border border-amber-200/70 rounded-xl px-3 py-2 font-medium leading-relaxed">
-                              Tip: Enter dynamic names, cities, and addresses in <strong>English / Roman letters</strong> for crisp PDF print. All static Gujarati headings, bill-book layout, and 9 legal rules print automatically.
+                              Tip: Enter dynamic names and addresses in <strong>English / Roman letters</strong> for crisp PDF print. All static Gujarati headings, bill-book layout, and 9 legal rules print automatically.
                             </p>
-
-                            {/* Buyer Address & City */}
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                              <div className="sm:col-span-2">
-                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1.5 block tracking-wider">
-                                  Buyer Full Address (સરનામું)
-                                </label>
-                                <textarea
-                                  rows={2}
-                                  value={buyerAddress}
-                                  onChange={(e) => setBuyerAddress(e.target.value)}
-                                  maxLength={140}
-                                  placeholder="House / Society, Landmark, Area (English)"
-                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white transition-all resize-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1.5 block tracking-wider">
-                                  City / District (ગામ/શહેર)
-                                </label>
-                                <input
-                                  type="text"
-                                  value={buyerCity}
-                                  onChange={(e) => setBuyerCity(e.target.value)}
-                                  maxLength={64}
-                                  placeholder="e.g. Surat, Gujarat"
-                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white transition-all min-h-[40px]"
-                                />
-                              </div>
-                            </div>
 
                             {/* Masked KYC Last-4 (Zero Raw 12-Digit Gov IDs) */}
                             <div className="grid grid-cols-2 gap-3">

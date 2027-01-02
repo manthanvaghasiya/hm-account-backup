@@ -20,7 +20,6 @@ import {
   MessageSquare,
   Copy,
   Share2,
-  QrCode,
   FileText,
   AlertTriangle,
   Sparkles,
@@ -66,7 +65,6 @@ export default function AgreementPreviewModal({
   const [isStartingEsign, setIsStartingEsign] = useState(false);
   const [isResendingLink, setIsResendingLink] = useState(false);
   const [isSendingLink, setIsSendingLink] = useState(false);
-  const [dealerSignModeOverride, setDealerSignModeOverride] = useState(''); // '' | 'AUTO_STAMP' | 'DUAL_PARTY'
   const [signMethod, setSignMethod] = useState('aadhaar'); // 'aadhaar' | 'virtual'
   const [virtualEmail, setVirtualEmail] = useState('');
   const [isUploadingOffline, setIsUploadingOffline] = useState(false);
@@ -86,14 +84,11 @@ export default function AgreementPreviewModal({
     updatePrefs({ waLang: nextLang === 'GU' ? 'GU' : 'EN' });
   };
   const [qrState, setQrState] = useState({ url: '', dataUrl: '' });
-  const [showQr, setShowQr] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
   const [termsBusy, setTermsBusy] = useState(false);
   const [copiedTerms, setCopiedTerms] = useState(false);
-  const [agreementPlace, setAgreementPlace] = useState('Surat, Gujarat');
-  const [placeEditedForId, setPlaceEditedForId] = useState(null);
-  const [showRcEditor, setShowRcEditor] = useState(false);
-  const [rcForm, setRcForm] = useState({ engineNumber: '', chassisNumber: '', odometerKm: '', color: '', fuelType: '' });
+  const [showRcEditor, setShowRcEditor] = useState(true);
+  const [rcForm, setRcForm] = useState({ engineNumber: '', chassisNumber: '', color: '' });
   const [rcEditedForId, setRcEditedForId] = useState(null);
   const [billForm, setBillForm] = useState({ partyAddress: '', handoverTime: '', commissionAmount: '', balanceDueDays: '' });
   const [billEditedForId, setBillEditedForId] = useState(null);
@@ -294,11 +289,6 @@ export default function AgreementPreviewModal({
     }
   };
 
-  const currentPlace =
-    placeEditedForId === agreement?.id
-      ? agreementPlace
-      : agreement?.auditTrail?.place || 'Surat, Gujarat';
-
   const savedRc = agreement?.auditTrail?.rcDetails || {};
   const currentRc =
     rcEditedForId === agreement?.id
@@ -306,9 +296,7 @@ export default function AgreementPreviewModal({
       : {
           engineNumber: savedRc.engineNumber || '',
           chassisNumber: savedRc.chassisNumber || '',
-          odometerKm: savedRc.odometerKm || '',
           color: savedRc.color || '',
-          fuelType: savedRc.fuelType || '',
         };
   const savedBill = agreement?.auditTrail?.billBookDetails || {};
   const currentBill =
@@ -322,12 +310,13 @@ export default function AgreementPreviewModal({
           balanceDueDays: savedBill.balanceDueDays || '',
         };
 
+  const hasAddress = Boolean(String(currentBill.partyAddress || '').trim());
+  const isAddressRequired = isCustomerDeal && agreement.agreementType !== 'BOOKING_TOKEN';
+
   const hasAnyRc = Boolean(
     currentRc.engineNumber ||
       currentRc.chassisNumber ||
-      currentRc.odometerKm ||
       currentRc.color ||
-      currentRc.fuelType ||
       currentBill.partyAddress ||
       currentBill.handoverTime ||
       currentBill.commissionAmount ||
@@ -345,6 +334,12 @@ export default function AgreementPreviewModal({
   };
 
   const handleRefreshPdf = async () => {
+    const cleanAddr = String(currentBill.partyAddress || '').trim();
+    if (isAddressRequired && !cleanAddr) {
+      setShowRcEditor(true);
+      toast.error('Please type the Customer Full Address (Village / City) first.');
+      return;
+    }
     if (
       agreement?.status === 'PENDING_SIGN' &&
       !confirm('This agreement already has an active signing link. Regenerating will replace that link and reset status to Draft. Continue?')
@@ -357,14 +352,17 @@ export default function AgreementPreviewModal({
         vehicleId: agreement.vehicleId,
         tokenId: agreement.tokenId,
         agreementType: agreement.agreementType,
-        place: currentPlace.trim() || 'Surat, Gujarat',
+        place: cleanAddr || 'Surat, Gujarat',
         rcDetails: currentRc,
-        billBookDetails: currentBill,
+        billBookDetails: {
+          ...currentBill,
+          partyAddress: cleanAddr,
+          buyerCity: cleanAddr,
+        },
         forceRegenerate: true,
       });
       if (res?.success && res.agreement) {
         setCacheBust((c) => c + 1);
-        setPlaceEditedForId(null);
         setRcEditedForId(null);
         setBillEditedForId(null);
         setShowRcEditor(false);
@@ -379,6 +377,11 @@ export default function AgreementPreviewModal({
   };
 
   const handleStartInAppEsign = async () => {
+    if (isAddressRequired && !String(currentBill.partyAddress || '').trim()) {
+      setShowRcEditor(true);
+      toast.error('Please enter Customer Full Address & click Save & Regenerate PDF first.');
+      return;
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       toast.error('You are offline. Reconnect before starting e-Sign.');
       return;
@@ -391,7 +394,6 @@ export default function AgreementPreviewModal({
     try {
       const res = await initiateInAppEsign({
         agreementId: agreement.id,
-        dealerSignMode: dealerSignModeOverride || null,
         signMethod,
         signerEmail: virtualEmail.trim(),
       });
@@ -418,7 +420,6 @@ export default function AgreementPreviewModal({
         agreementId: agreement.id,
         channel,
         lang: msgLang,
-        dealerSignMode: dealerSignModeOverride || null,
         signMethod,
         signerEmail: virtualEmail.trim(),
       });
@@ -460,7 +461,12 @@ export default function AgreementPreviewModal({
         toast.success(`Signing link sent via ${channel}!`);
       } else if (res?.fallbackUrl) {
         window.open(res.fallbackUrl, '_blank', 'noopener,noreferrer');
-        toast.success(`Opened ${channel} with signing link`);
+        toast(
+          channel === 'WHATSAPP'
+            ? 'Auto-WhatsApp needs a 24h chat or approved template — opened WhatsApp manually!'
+            : `Opened ${channel} with signing link`,
+          { icon: '💬' }
+        );
       } else if (res?.signingUrl && navigator?.clipboard) {
         await navigator.clipboard.writeText(res.signingUrl);
         toast.success('Signing link copied! Share with customer on phone.');
@@ -686,14 +692,12 @@ export default function AgreementPreviewModal({
     setPendingOfflineFile(null);
     setViewMode('PDF');
     setMobileTab('ACTIONS');
-    setShowRcEditor(false);
-    setPlaceEditedForId(null);
+    setShowRcEditor(true);
     setRcEditedForId(null);
     setBillEditedForId(null);
     setCopiedLink(false);
     setLastSyncNote('');
     setWaLog(null);
-    setDealerSignModeOverride('');
     setSignMethod('aadhaar');
     setVirtualEmail('');
     if (offlineInputRef.current) offlineInputRef.current.value = '';
@@ -928,32 +932,6 @@ export default function AgreementPreviewModal({
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                {!isSigned && (
-                  <>
-                    <input
-                      type="text"
-                      value={currentPlace}
-                      maxLength={40}
-                      onChange={(e) => {
-                        setPlaceEditedForId(agreement.id);
-                        setAgreementPlace(e.target.value);
-                      }}
-                      placeholder="Surat, Gujarat"
-                      title="Agreement Place (default: Surat, Gujarat) — click Refresh to apply"
-                      className="hidden xl:block w-32 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-500"
-                    />
-                    <button
-                      type="button"
-                      disabled={isRegenerating}
-                      onClick={handleRefreshPdf}
-                      title="Refresh Draft PDF"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-bold transition-colors disabled:opacity-50"
-                    >
-                      <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
-                      <span className="hidden sm:inline">Refresh</span>
-                    </button>
-                  </>
-                )}
                 <a
                   href={pdfUrl}
                   target="_blank"
@@ -1075,7 +1053,49 @@ export default function AgreementPreviewModal({
                         <FileText size={13} />
                         Back to PDF
                       </button>
+                      <button
+                        type="button"
+                        disabled={isUploadingOffline}
+                        onClick={() => offlineInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-[11px] font-bold disabled:opacity-60 cursor-pointer"
+                        title="Upload pen-signed paper copy if customer cannot do Aadhaar OTP"
+                      >
+                        {isUploadingOffline ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Upload size={13} />
+                        )}
+                        Wet-Sign Upload
+                      </button>
                     </div>
+
+                    {/* Pending Offline File Confirmation (shown right next to Wet-Sign Upload) */}
+                    {pendingOfflineFile && (
+                      <div className="w-full max-w-md rounded-xl bg-amber-50 border border-amber-200 p-3 flex flex-col gap-2 text-left">
+                        <div className="text-[11px] font-bold text-amber-900 truncate">
+                          Ready: {pendingOfflineFile.name} ({Math.max(1, Math.round(pendingOfflineFile.size / 1024))} KB)
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={isUploadingOffline}
+                            onClick={handleCancelPendingOffline}
+                            className="flex-1 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-bold hover:bg-slate-50 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUploadingOffline}
+                            onClick={handleConfirmOfflineUpload}
+                            className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            {isUploadingOffline ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                            {isUploadingOffline ? 'Uploading...' : 'Attach Signed Copy'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )
               ) : viewMode === 'ORIGINAL' && canShowOriginalPdf ? (
@@ -1128,6 +1148,119 @@ export default function AgreementPreviewModal({
             }`}
           >
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4" style={{ scrollbarWidth: 'thin' }}>
+              {/* EDIT PDF DETAILS (MOVED TO FIRST POSITION — SINGLE COMPULSORY ADDRESS, NO KM/FUEL) */}
+              {!isSigned && (
+                <div className={`rounded-2xl border p-3.5 flex flex-col gap-2.5 ${isAddressRequired && !hasAddress ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50/60'}`}>
+                  <button
+                    type="button"
+                    onClick={() => setShowRcEditor((prev) => !prev)}
+                    className="flex items-center justify-between gap-2 text-left w-full"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] uppercase font-black tracking-wider text-slate-700 flex items-center gap-1.5">
+                        <FileText size={13} className="text-amber-600" />
+                        <span>Edit PDF Details</span>
+                        {isAddressRequired && !hasAddress ? (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-bold normal-case tracking-normal">
+                            Address Required
+                          </span>
+                        ) : hasAnyRc ? (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold normal-case tracking-normal">
+                            Added
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-medium truncate mt-0.5">
+                        Customer Address *, Color, Engine, Chassis, Time &amp; Comm.
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-indigo-600 shrink-0">
+                      {showRcEditor ? 'Hide' : 'Edit'}
+                    </span>
+                  </button>
+
+                  {showRcEditor && (
+                    <div className="flex flex-col gap-2 pt-2 border-t border-slate-200/80">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                          Customer Full Address (Village / City){isAddressRequired ? <span className="text-rose-600"> *</span> : null}
+                        </label>
+                        <input
+                          type="text"
+                          required={isAddressRequired}
+                          value={currentBill.partyAddress}
+                          onChange={(e) => updateBillField('partyAddress', e.target.value)}
+                          placeholder="Type full address manually (Village / Area, City)"
+                          className={`w-full px-2.5 py-2 rounded-lg bg-white border text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500 ${
+                            isAddressRequired && !hasAddress ? 'border-rose-400 ring-1 ring-rose-200' : 'border-slate-200'
+                          }`}
+                        />
+                        {isAddressRequired && !hasAddress && (
+                          <p className="m-0 mt-1 text-[10px] font-semibold text-rose-600">
+                            Compulsory: enter customer address manually before saving PDF.
+                          </p>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        value={currentRc.engineNumber}
+                        onChange={(e) => updateRcField('engineNumber', e.target.value.toUpperCase())}
+                        placeholder="Engine Number (e.g. K12MN123456)"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold uppercase text-slate-800 outline-none focus:border-indigo-500"
+                      />
+                      <input
+                        type="text"
+                        value={currentRc.chassisNumber}
+                        onChange={(e) => updateRcField('chassisNumber', e.target.value.toUpperCase())}
+                        placeholder="Chassis Number (e.g. MA3EWB12S...)"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold uppercase text-slate-800 outline-none focus:border-indigo-500"
+                      />
+                      <input
+                        type="text"
+                        value={currentRc.color}
+                        onChange={(e) => updateRcField('color', e.target.value)}
+                        placeholder="Color (e.g. White / Silver)"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                      />
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <input
+                          type="text"
+                          value={currentBill.handoverTime}
+                          onChange={(e) => updateBillField('handoverTime', e.target.value)}
+                          placeholder="Time (11:10 AM)"
+                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                        />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={currentBill.commissionAmount}
+                          onChange={(e) => updateBillField('commissionAmount', e.target.value.replace(/[^\d.,]/g, ''))}
+                          placeholder="Comm. (₹)"
+                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                        />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={currentBill.balanceDueDays}
+                          onChange={(e) => updateBillField('balanceDueDays', e.target.value.replace(/[^\d]/g, ''))}
+                          placeholder="Due Days"
+                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isRegenerating}
+                        onClick={handleRefreshPdf}
+                        className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                      >
+                        <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
+                        {isRegenerating ? 'Updating PDF...' : 'Save & Regenerate PDF'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* SIGNED VERIFICATION CARD */}
               {isSigned && (
                 <div className="rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/70 border border-emerald-200 p-4 flex flex-col gap-3">
@@ -1527,140 +1660,6 @@ export default function AgreementPreviewModal({
                     </div>
                   )}
 
-                  {/* Subtle Dealer Sign Mode Selector (Auto-Stamp vs Dual-Party OTP) */}
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider shrink-0">
-                      Dealer Sign
-                    </span>
-                    <div className="inline-flex rounded-md bg-slate-100 p-0.5">
-                      {[
-                        { id: '', label: 'Default' },
-                        { id: 'AUTO_STAMP', label: 'Stamp' },
-                        { id: 'DUAL_PARTY', label: 'Dual OTP' },
-                      ].map((opt) => (
-                        <button
-                          key={opt.id || 'default'}
-                          type="button"
-                          onClick={() => setDealerSignModeOverride(opt.id)}
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
-                            dealerSignModeOverride === opt.id
-                              ? 'bg-slate-900 text-white shadow-2xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Desk-to-Phone QR Card */}
-                  {agreement.signingUrl && qrDataUrl && (
-                    <div className="rounded-xl bg-white border border-indigo-100 p-3 flex flex-col gap-2.5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-[11px] font-black text-indigo-950">
-                          <QrCode size={13} className="text-indigo-600" />
-                          <span>Scan on Customer Phone</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setShowQr((prev) => !prev)}
-                          className="text-[10px] font-bold text-indigo-600 hover:underline"
-                        >
-                          {showQr ? 'Hide' : 'Show'}
-                        </button>
-                      </div>
-                      {showQr && (
-                        <div className="flex items-center gap-3">
-                          <Image
-                            src={qrDataUrl}
-                            alt="Aadhaar e-Sign QR"
-                            width={116}
-                            height={116}
-                            unoptimized
-                            className="w-[116px] h-[116px] rounded-xl border border-slate-200 bg-white p-1.5 shrink-0 shadow-2xs"
-                          />
-                          <div className="flex flex-col gap-2 min-w-0">
-                            <p className="text-[11px] text-slate-600 leading-snug m-0">
-                              Buyer scans with camera to sign with Aadhaar OTP on their own phone.
-                            </p>
-                            <a
-                              href={agreement.signingUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 hover:text-teal-800"
-                            >
-                              <ExternalLink size={11} />
-                              Open Fullscreen Link
-                            </a>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Secondary Sign Methods */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={isStartingEsign}
-                      onClick={handleCopySigningUrl}
-                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
-                    >
-                      {copiedLink ? (
-                        <>
-                          <Check size={13} className="text-emerald-600" />
-                          <span className="text-emerald-700">Copied!</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy size={13} />
-                          <span>Copy Link</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isUploadingOffline}
-                      onClick={() => offlineInputRef.current?.click()}
-                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-200 text-slate-700 hover:text-amber-800 text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
-                    >
-                      {isUploadingOffline ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : (
-                        <Upload size={13} />
-                      )}
-                      <span>Wet-Sign Upload</span>
-                    </button>
-                  </div>
-
-                  {/* Pending Offline File Confirmation */}
-                  {pendingOfflineFile && (
-                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 flex flex-col gap-2">
-                      <div className="text-[11px] font-bold text-amber-900 truncate">
-                        Ready: {pendingOfflineFile.name} ({Math.max(1, Math.round(pendingOfflineFile.size / 1024))} KB)
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={isUploadingOffline}
-                          onClick={handleCancelPendingOffline}
-                          className="flex-1 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-bold hover:bg-slate-50"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isUploadingOffline}
-                          onClick={handleConfirmOfflineUpload}
-                          className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1"
-                        >
-                          {isUploadingOffline ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
-                          {isUploadingOffline ? 'Uploading...' : 'Attach'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -1730,185 +1729,40 @@ export default function AgreementPreviewModal({
                 )}
 
                 {/* Compact Secondary Share Options */}
-                <div className={`grid gap-2 ${agreement.signerMobile ? (isCustomerDeal && !isSigned ? 'grid-cols-3' : 'grid-cols-2') : 'grid-cols-1'}`}>
-                  {agreement.signerMobile && (
-                    <button
-                      type="button"
-                      disabled={isSendingConfirm}
-                      onClick={() => handleSendConfirmation('WHATSAPP')}
-                      className="py-2 px-2 rounded-xl bg-green-50 hover:bg-green-100 border border-green-200 text-green-800 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60"
-                      title="Send Deal Confirmation on WhatsApp"
-                    >
-                      <MessageSquare size={12} />
-                      <span>{isCustomerDeal && !isSigned ? 'Receipt' : 'WhatsApp'}</span>
-                    </button>
-                  )}
-                  {agreement.signerMobile && (
-                    <button
-                      type="button"
-                      disabled={isSendingConfirm}
-                      onClick={() => handleSendConfirmation('SMS')}
-                      className="py-2 px-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60"
-                      title="Send Confirmation SMS"
-                    >
-                      <MessageSquare size={12} />
-                      <span>SMS</span>
-                    </button>
-                  )}
-                  {isCustomerDeal && !isSigned && (
-                    <button
-                      type="button"
-                      onClick={handleSharePdf}
-                      className="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors flex items-center justify-center gap-1"
-                      title="Share PDF file"
-                    >
-                      <Share2 size={12} />
-                      <span>Share PDF</span>
-                    </button>
-                  )}
-                </div>
-                {!isSigned && (
-                  <div className="xl:hidden pt-1 border-t border-slate-100 flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={currentPlace}
-                      maxLength={40}
-                      onChange={(e) => {
-                        setPlaceEditedForId(agreement.id);
-                        setAgreementPlace(e.target.value);
-                      }}
-                      placeholder="Agreement Place (Surat, Gujarat)"
-                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-500"
-                    />
-                    <button
-                      type="button"
-                      disabled={isRegenerating}
-                      onClick={handleRefreshPdf}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold shrink-0 disabled:opacity-50"
-                    >
-                      Apply Place
-                    </button>
+                {(agreement.signerMobile || (isCustomerDeal && !isSigned)) && (
+                  <div
+                    className={`grid gap-2 ${
+                      agreement.signerMobile && isCustomerDeal && !isSigned
+                        ? 'grid-cols-2'
+                        : 'grid-cols-1'
+                    }`}
+                  >
+                    {agreement.signerMobile && (
+                      <button
+                        type="button"
+                        disabled={isSendingConfirm}
+                        onClick={() => handleSendConfirmation('WHATSAPP')}
+                        className="py-2 px-2 rounded-xl bg-green-50 hover:bg-green-100 border border-green-200 text-green-800 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60"
+                        title="Send Deal Confirmation on WhatsApp"
+                      >
+                        <MessageSquare size={12} />
+                        <span>{isCustomerDeal && !isSigned ? 'Receipt' : 'WhatsApp'}</span>
+                      </button>
+                    )}
+                    {isCustomerDeal && !isSigned && (
+                      <button
+                        type="button"
+                        onClick={handleSharePdf}
+                        className="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors flex items-center justify-center gap-1"
+                        title="Share PDF file"
+                      >
+                        <Share2 size={12} />
+                        <span>Share PDF</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
-
-              {/* Legal RC Technical Details (Optional, zero-migration, stored on agreement auditTrail) */}
-              {!isSigned && (
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 flex flex-col gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowRcEditor((prev) => !prev)}
-                    className="flex items-center justify-between gap-2 text-left w-full"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[11px] uppercase font-black tracking-wider text-slate-700 flex items-center gap-1.5">
-                        <FileText size={13} className="text-amber-600" />
-                        <span>RC &amp; Bill Book Details</span>
-                        {hasAnyRc && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold normal-case tracking-normal">
-                            Added
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-500 font-medium truncate mt-0.5">
-                        Address, Time, Commission, Engine &amp; Chassis
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-bold text-indigo-600 shrink-0">
-                      {showRcEditor ? 'Hide' : 'Edit'}
-                    </span>
-                  </button>
-
-                  {showRcEditor && (
-                    <div className="flex flex-col gap-2 pt-2 border-t border-slate-200/80">
-                      <input
-                        type="text"
-                        value={currentRc.engineNumber}
-                        onChange={(e) => updateRcField('engineNumber', e.target.value.toUpperCase())}
-                        placeholder="Engine Number (e.g. K12MN123456)"
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold uppercase text-slate-800 outline-none focus:border-indigo-500"
-                      />
-                      <input
-                        type="text"
-                        value={currentRc.chassisNumber}
-                        onChange={(e) => updateRcField('chassisNumber', e.target.value.toUpperCase())}
-                        placeholder="Chassis Number (e.g. MA3EWB12S...)"
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold uppercase text-slate-800 outline-none focus:border-indigo-500"
-                      />
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={currentRc.odometerKm}
-                          onChange={(e) => updateRcField('odometerKm', e.target.value.replace(/[^\d]/g, ''))}
-                          placeholder="KM Reading"
-                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
-                        />
-                        <input
-                          type="text"
-                          value={currentRc.color}
-                          onChange={(e) => updateRcField('color', e.target.value)}
-                          placeholder="Color"
-                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
-                        />
-                        <select
-                          value={currentRc.fuelType}
-                          onChange={(e) => updateRcField('fuelType', e.target.value)}
-                          className="px-1.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
-                        >
-                          <option value="">Fuel</option>
-                          <option value="Petrol">Petrol</option>
-                          <option value="Diesel">Diesel</option>
-                          <option value="CNG">CNG</option>
-                          <option value="Electric">Electric</option>
-                          <option value="Hybrid">Hybrid</option>
-                        </select>
-                      </div>
-                      <input
-                        type="text"
-                        value={currentBill.partyAddress}
-                        onChange={(e) => updateBillField('partyAddress', e.target.value)}
-                        placeholder="Buyer / Party Full Address (Village / City)"
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
-                      />
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <input
-                          type="text"
-                          value={currentBill.handoverTime}
-                          onChange={(e) => updateBillField('handoverTime', e.target.value)}
-                          placeholder="Time (11:10 AM)"
-                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
-                        />
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={currentBill.commissionAmount}
-                          onChange={(e) => updateBillField('commissionAmount', e.target.value.replace(/[^\d.,]/g, ''))}
-                          placeholder="Comm. (₹)"
-                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
-                        />
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={currentBill.balanceDueDays}
-                          onChange={(e) => updateBillField('balanceDueDays', e.target.value.replace(/[^\d]/g, ''))}
-                          placeholder="Due Days"
-                          className="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isRegenerating}
-                        onClick={handleRefreshPdf}
-                        className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
-                      >
-                        <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
-                        {isRegenerating ? 'Updating PDF...' : 'Save & Regenerate PDF'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
 
               {/* Compact Quick Document Utilities (useful on mobile when Actions tab is active) */}
               <div className="lg:hidden grid grid-cols-3 gap-2">

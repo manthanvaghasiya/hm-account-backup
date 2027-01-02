@@ -273,7 +273,8 @@ async function renderGujaratiSaleBillBookPdf({
   const { weekday: dealDayEn, timeStr: dealTimeStr } = formatDayAndTime(dealDate, handoverTime);
   const resolvedSeller = sanitizeWinAnsi(sellerName || 'Hariram Motors') || 'Hariram Motors';
   const resolvedSellerMobile = sanitizeWinAnsi(sellerMobile || '');
-  const resolvedBuyerCity = sanitizeWinAnsi(buyerCity || place || 'Surat, Gujarat');
+  // Single manually-typed address printed on the `રહેવાસી` line (no duplicate under customer name)
+  const resolvedBuyerAddress = sanitizeWinAnsi(partyAddress || buyerCity || place || '').trim() || '-';
   const rc = rcDetails && typeof rcDetails === 'object' ? rcDetails : {};
   const makeModel = sanitizeWinAnsi(`${vehicle?.make || ''} ${vehicle?.model || ''}`.trim());
   const regNo = sanitizeWinAnsi(vehicle?.registration || 'UNREGISTERED').toUpperCase();
@@ -288,21 +289,34 @@ async function renderGujaratiSaleBillBookPdf({
     drawFittedText(page, resolvedSellerMobile, S.sellerMobile, fontBold, 9.5, ink, { yOffsetPt: 3.5 });
   }
 
-  // Row 2: Names & Multi-line Address
-  drawFittedText(page, partyName || '-', S.buyerName, fontBold, 9.5, ink, { yOffsetPt: 3.5 });
-  drawFittedText(page, resolvedSeller, S.sellerName, fontBold, 9.2, ink, { yOffsetPt: 3.5 });
-
-  const addrBox = pxBoxToPdfBox(S.buyerAddress);
-  const addrLines = wrapText(partyAddress || resolvedBuyerCity || '-', fontRegular, 8.2, addrBox.width - 4).slice(0, 2);
-  addrLines.forEach((line, idx) => {
-    page.drawText(line, {
-      x: addrBox.x + 2,
-      y: addrBox.y + addrBox.height - 13 - idx * 17,
-      size: 8.2,
-      font: fontRegular,
+  // Row 2: Names — NO duplicate address below buyer name, so long customer names get full 2-line room!
+  const buyerNameBox = pxBoxToPdfBox(S.buyerName);
+  const buyerSpaceBox = pxBoxToPdfBox(S.buyerAddress);
+  const cleanBuyerName = sanitizeWinAnsi(partyName || '-').trim() || '-';
+  const buyerNameSingleW = fontBold.widthOfTextAtSize(cleanBuyerName, 9.5);
+  if (buyerNameSingleW <= buyerNameBox.width - 6) {
+    drawFittedText(page, cleanBuyerName, S.buyerName, fontBold, 9.5, ink, { yOffsetPt: 3.5 });
+  } else {
+    // Wrap gracefully onto 2 clean lines using the extra vertical space below `buyerName`
+    const nameLines = wrapText(cleanBuyerName, fontBold, 9.0, buyerNameBox.width - 4).slice(0, 2);
+    page.drawText(nameLines[0] || cleanBuyerName, {
+      x: buyerNameBox.x + 2,
+      y: buyerNameBox.y + 3.5,
+      size: 9.0,
+      font: fontBold,
       color: ink,
     });
-  });
+    if (nameLines[1]) {
+      page.drawText(nameLines[1], {
+        x: buyerSpaceBox.x + 2,
+        y: buyerSpaceBox.y + buyerSpaceBox.height - 13,
+        size: 9.0,
+        font: fontBold,
+        color: ink,
+      });
+    }
+  }
+  drawFittedText(page, resolvedSeller, S.sellerName, fontBold, 9.2, ink, { yOffsetPt: 3.5 });
 
   // Row 3: 3 Framed Pills (Reg No, Model Year, Date)
   drawFittedText(page, regNo, S.regNo, fontBold, 10, ink, { align: 'center', yOffsetPt: 5 });
@@ -315,7 +329,7 @@ async function renderGujaratiSaleBillBookPdf({
   drawFittedText(page, colorVal, S.color, fontBold, 9, ink, { yOffsetPt: 3 });
   drawFittedText(page, engineVal, S.engineNo, fontBold, 8.8, ink, { yOffsetPt: 3 });
   drawFittedText(page, partyName || '-', S.declBuyerName, fontBold, 9.2, ink, { yOffsetPt: 3 });
-  drawFittedText(page, resolvedBuyerCity, S.declBuyerCity, fontRegular, 8.8, ink, { yOffsetPt: 3 });
+  drawFittedText(page, resolvedBuyerAddress, S.declBuyerCity, fontRegular, 8.8, ink, { yOffsetPt: 3 });
   drawFittedText(page, dateDisplay, S.declDate, fontBold, 8.8, ink, { align: 'center', yOffsetPt: 3 });
   drawFittedText(page, dealDayEn, S.declDay, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
   drawFittedText(page, dealTimeStr, S.declTime, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });

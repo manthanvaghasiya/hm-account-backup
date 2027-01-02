@@ -439,7 +439,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
   const billBalanceRemaining = Math.max(0, billNetPayable - billPaidTotal);
 
   const buildPurchaseAgreementExtras = () => ({
-    place: sellerCity.trim() || 'Surat, Gujarat',
+    place: sellerAddress.trim(),
     rcDetails: {
       chassisNumber: chassisAsPerRc ? 'As per RC Book' : chassisNumber.trim(),
       engineNumber: engineAsPerRc ? 'As per RC Book' : engineNumber.trim(),
@@ -447,7 +447,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     },
     billBookDetails: {
       partyAddress: sellerAddress.trim(),
-      buyerCity: sellerCity.trim(),
+      buyerCity: sellerAddress.trim(),
       handoverTime: handoverTime.trim(),
       deliveryDate: purchaseDate || '',
       deliveryTime: handoverTime.trim(),
@@ -553,6 +553,10 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
     }
     if (purchasePartyType === 'CUSTOMER' && !isLegacy && !sellerName.trim()) {
       toast.error('Please enter Seller Name for Customer purchase agreement.');
+      return false;
+    }
+    if (purchasePartyType === 'CUSTOMER' && !isLegacy && !sellerAddress.trim()) {
+      toast.error('Please enter Seller Full Address (Village / City) manually.');
       return false;
     }
     if (sellerMobile.trim() && !/^[6-9]\d{9}$/.test(sellerMobile.trim())) {
@@ -1152,6 +1156,26 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                       </div>
                     </div>
 
+                    {needsEsignStep && (
+                      <div className="flex flex-col gap-1.5">
+                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500">
+                          Seller Full Address (Village / City) <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={sellerAddress}
+                          onChange={(e) => {
+                            setSellerAddress(e.target.value);
+                            setSellerCity(e.target.value);
+                          }}
+                          maxLength={140}
+                          placeholder="Type full address manually (Village / Area, City)"
+                          className="w-full p-3.5 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 font-semibold transition-all"
+                        />
+                      </div>
+                    )}
+
                     {/* Collapsible Gujarati Purchase Bill-Book Details (AUTO-HIDDEN in DEALER mode for speed) */}
                     {needsEsignStep && (
                       <div className="shrink-0 mt-1 rounded-2xl border border-rose-200/70 bg-white overflow-hidden shadow-sm">
@@ -1185,37 +1209,8 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                         {showPurchaseBillFields && (
                           <div className="p-4 flex flex-col gap-3.5 border-t border-rose-100">
                             <p className="text-[11px] text-slate-600 bg-amber-50/80 border border-amber-200/70 rounded-xl px-3 py-2 font-medium leading-relaxed m-0">
-                              Tip: Enter dynamic names, cities &amp; addresses in <strong>English / Roman letters</strong> for crisp PDF print. All static Gujarati headings, checklist labels &amp; 6 rules print automatically.
+                              Tip: Enter dynamic names &amp; addresses in <strong>English / Roman letters</strong> for crisp PDF print. All static Gujarati headings, checklist labels &amp; 6 rules print automatically.
                             </p>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                              <div className="sm:col-span-2">
-                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
-                                  Seller Full Address (સરનામું)
-                                </label>
-                                <textarea
-                                  rows={2}
-                                  value={sellerAddress}
-                                  onChange={(e) => setSellerAddress(e.target.value)}
-                                  maxLength={140}
-                                  placeholder="House / Society, Area, Landmark (English)"
-                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white resize-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[11px] uppercase font-bold text-slate-500 mb-1 block tracking-wider">
-                                  City / District
-                                </label>
-                                <input
-                                  type="text"
-                                  value={sellerCity}
-                                  onChange={(e) => setSellerCity(e.target.value)}
-                                  maxLength={64}
-                                  placeholder="Surat, Gujarat"
-                                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-rose-400 focus:bg-white min-h-[40px]"
-                                />
-                              </div>
-                            </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>

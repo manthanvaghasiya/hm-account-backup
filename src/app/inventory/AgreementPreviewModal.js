@@ -76,6 +76,7 @@ export default function AgreementPreviewModal({
   const [isSendingSignedPdf, setIsSendingSignedPdf] = useState(false);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [lastSyncNote, setLastSyncNote] = useState('');
+  const [waLog, setWaLog] = useState(null);
   const [isPrinting, setIsPrinting] = useState(false);
   const [cacheBust, setCacheBust] = useState(0);
   const [prefs, updatePrefs] = usePreferences();
@@ -130,6 +131,20 @@ export default function AgreementPreviewModal({
     };
   }, [isOpen, agreementSigningUrl, isSigned]);
 
+  // Fetch latest WhatsApp delivery status whenever a signed agreement opens
+  useEffect(() => {
+    if (!isOpen || !agreementId || !isSigned) return;
+    let active = true;
+    getAgreementStatus(agreementId)
+      .then((res) => {
+        if (active && res?.lastWhatsAppLog) setWaLog(res.lastWhatsAppLog);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, agreementId, isSigned]);
+
   // Listen for postMessage from in-app embedded e-Sign iframe
   useEffect(() => {
     if (!isOpen || !agreementId) return;
@@ -139,6 +154,7 @@ export default function AgreementPreviewModal({
         const res = await getAgreementStatus(agreementId);
         if (res?.success && res.agreement) {
           onAgreementUpdated?.(res.agreement);
+          if (res.lastWhatsAppLog) setWaLog(res.lastWhatsAppLog);
           setCacheBust((c) => c + 1);
           setViewMode('PDF');
           setMobileTab('PREVIEW');
@@ -160,11 +176,15 @@ export default function AgreementPreviewModal({
         const res = await getAgreementStatus(agreementId);
         if (res?.success && res.agreement && res.agreement.status !== 'PENDING_SIGN') {
           onAgreementUpdated?.(res.agreement);
+          if (res.lastWhatsAppLog) setWaLog(res.lastWhatsAppLog);
           if (['COMPLETED', 'OFFLINE_SIGNED'].includes(res.agreement.status)) {
             setCacheBust((c) => c + 1);
             setViewMode('PDF');
             setMobileTab('PREVIEW');
-            toast.success('Customer signed! Final PDF archived & ready to print.');
+            const waText = res.lastWhatsAppLog?.status === 'SENT'
+              ? ' & auto-sent on WhatsApp!'
+              : '.';
+            toast.success(`Aadhaar OTP verified! Final PDF saved${waText}`);
           }
         }
       } catch {
@@ -588,6 +608,7 @@ export default function AgreementPreviewModal({
       const res = await getAgreementStatus(agreement.id, { forceSync: true });
       if (res?.success && res.agreement) {
         onAgreementUpdated?.(res.agreement);
+        if (res.lastWhatsAppLog) setWaLog(res.lastWhatsAppLog);
         if (['COMPLETED', 'OFFLINE_SIGNED'].includes(res.agreement.status)) {
           setCacheBust((c) => c + 1);
           setViewMode('PDF');
@@ -619,11 +640,23 @@ export default function AgreementPreviewModal({
     try {
       const res = await resendSignedAgreementPdf(agreement.id, msgLang);
       if (res?.success && !res?.isMock) {
+        setWaLog({
+          status: 'SENT',
+          provider: 'META_CLOUD_DOC',
+          errorMessage: null,
+          createdAt: new Date().toISOString(),
+        });
         toast.success(`Signed PDF sent to customer on WhatsApp (${res.fileName || 'PDF'})!`);
       } else if (res?.fallbackUrl) {
         window.open(res.fallbackUrl, '_blank', 'noopener,noreferrer');
         toast.success(res?.error || 'Opened manual WhatsApp fallback.');
       } else {
+        setWaLog({
+          status: 'FAILED',
+          provider: 'META_CLOUD_DOC',
+          errorMessage: res?.error || 'Failed to send signed PDF',
+          createdAt: new Date().toISOString(),
+        });
         toast.error(res?.error || 'Could not send signed PDF on WhatsApp.');
       }
     } finally {
@@ -641,6 +674,7 @@ export default function AgreementPreviewModal({
     setBillEditedForId(null);
     setCopiedLink(false);
     setLastSyncNote('');
+    setWaLog(null);
     setDealerSignModeOverride('');
     setSignMethod('aadhaar');
     setVirtualEmail('');
@@ -945,16 +979,29 @@ export default function AgreementPreviewModal({
                 <>
                   <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-[11px] text-amber-900 font-semibold shrink-0">
                     <span className="min-w-0 truncate">
-                      If Aadhaar OTP screen looks blank, open in a new tab or scan QR on customer&apos;s phone.
+                      Blank screen? Tap <strong>Open in New Tab</strong> or scan QR on customer&apos;s phone.
                     </span>
-                    <a
-                      href={agreement.signingUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] shrink-0 whitespace-nowrap"
-                    >
-                      Open in New Tab
-                    </a>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewMode('PDF');
+                          setMobileTab('ACTIONS');
+                          setShowQr(true);
+                        }}
+                        className="lg:hidden px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold text-[10px] whitespace-nowrap"
+                      >
+                        Show QR
+                      </button>
+                      <a
+                        href={agreement.signingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] whitespace-nowrap"
+                      >
+                        Open in New Tab
+                      </a>
+                    </div>
                   </div>
                   <iframe
                     src={agreement.signingUrl}
@@ -1078,6 +1125,46 @@ export default function AgreementPreviewModal({
                     <Share2 size={13} />
                     Share PDF File (Phone Share Menu)
                   </button>
+
+                  <div className="flex flex-col gap-1.5 rounded-xl bg-white/85 border border-emerald-200 p-2.5 text-[10.5px] font-semibold">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-600">1. Aadhaar OTP Sign</span>
+                      <span className="text-emerald-700 font-bold">
+                        {agreement.status === 'OFFLINE_SIGNED' ? 'Wet-Sign ✓' : 'Verified ✓'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-600">2. Drive + R2 Archive</span>
+                      <span className={agreement.auditTrail?.drivePath || agreement.signedPdfKey ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'}>
+                        {agreement.auditTrail?.drivePath ? 'Drive Saved ✓' : agreement.signedPdfKey ? 'R2 Saved ✓' : 'Pending'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-600">3. WhatsApp Bill</span>
+                      <span className={
+                        waLog?.status === 'SENT'
+                          ? 'text-emerald-700 font-bold'
+                          : waLog?.status === 'FAILED'
+                            ? 'text-rose-700 font-bold'
+                            : 'text-slate-500 font-bold'
+                      }>
+                        {waLog?.status === 'SENT'
+                          ? waLog.provider === 'META_CLOUD_DOC'
+                            ? 'PDF Sent ✓'
+                            : 'Sent ✓'
+                          : waLog?.status === 'FAILED'
+                            ? 'Failed (Tap Below)'
+                            : agreement.signerMobile
+                              ? 'Tap Send Below'
+                              : 'No Mobile'}
+                      </span>
+                    </div>
+                    {waLog?.status === 'FAILED' && waLog.errorMessage && (
+                      <div className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1 break-words">
+                        {waLog.errorMessage}
+                      </div>
+                    )}
+                  </div>
 
                   {agreement.auditTrail?.drivePath && (
                     <div className="text-[10px] font-semibold text-teal-800 bg-white/80 border border-teal-200 rounded-lg px-2.5 py-1.5 break-all">

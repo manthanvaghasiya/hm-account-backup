@@ -1204,7 +1204,41 @@ export async function getAgreementStatus(agreementId, options = {}) {
       skipRevalidate: false,
       forceSync: Boolean(options?.forceSync),
     });
-    return { success: true, agreement: serializeAgreement(synced), syncMeta };
+    let lastWhatsAppLog = null;
+    if (['COMPLETED', 'OFFLINE_SIGNED'].includes(synced?.status)) {
+      const log = await prisma.messageLog
+        .findFirst({
+          where: {
+            referenceId: synced.id,
+            channel: 'WHATSAPP',
+            eventType: synced.agreementType,
+          },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            status: true,
+            provider: true,
+            errorMessage: true,
+            payload: true,
+            createdAt: true,
+          },
+        })
+        .catch(() => null);
+      if (log) {
+        lastWhatsAppLog = {
+          status: log.status,
+          provider: log.provider || null,
+          errorMessage: log.errorMessage || null,
+          templateName: log.payload?.templateName || null,
+          createdAt: log.createdAt ? log.createdAt.toISOString() : null,
+        };
+      }
+    }
+    return {
+      success: true,
+      agreement: serializeAgreement(synced),
+      syncMeta,
+      lastWhatsAppLog,
+    };
   } catch (error) {
     console.error('Failed to fetch agreement status:', error);
     return { success: false, error: 'Failed to check agreement status.' };

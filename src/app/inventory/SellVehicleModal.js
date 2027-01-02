@@ -1433,6 +1433,17 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
                             {savedSaleInfo?.salePrice ? ` for ₹${Number(savedSaleInfo.salePrice).toLocaleString('en-IN')}` : ''}.
                             {!isSignedSale && ' Agreement is NOT signed yet — complete Aadhaar e-Sign below before handover so the signed PDF saves to Drive & auto-sends on WhatsApp.'}
                           </p>
+                          <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[10.5px] font-bold">
+                            <div className="px-2.5 py-1.5 rounded-lg bg-white/80 border border-emerald-200 text-emerald-800">
+                              1. Deal Saved ✓
+                            </div>
+                            <div className={`px-2.5 py-1.5 rounded-lg border ${isSignedSale ? 'bg-white/80 border-emerald-200 text-emerald-800' : 'bg-white/90 border-amber-300 text-amber-900'}`}>
+                              2. Aadhaar OTP {isSignedSale ? 'Verified ✓' : 'Pending…'}
+                            </div>
+                            <div className={`px-2.5 py-1.5 rounded-lg border ${isSignedSale ? 'bg-white/80 border-emerald-200 text-emerald-800' : 'bg-white/70 border-slate-200 text-slate-600'}`}>
+                              3. Drive + WhatsApp {isSignedSale ? 'Ready ✓' : 'Auto after OTP'}
+                            </div>
+                          </div>
                         </div>
                       </div>
                     );

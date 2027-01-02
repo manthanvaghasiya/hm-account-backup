@@ -113,6 +113,112 @@ function safeHttpsUrl(raw) {
   }
 }
 
+function extractLeegalitySignUrl(data) {
+  const d = data?.data || data || {};
+  const inv = d.invitations || d.invitees || [];
+  for (const item of Array.isArray(inv) ? inv : [inv]) {
+    const candidate = safeHttpsUrl(
+      item?.invitationUrl ||
+        item?.request ||
+        item?.signUrl ||
+        item?.signURL ||
+        item?.signingUrl ||
+        item?.url ||
+        item?.link
+    );
+    if (candidate) return candidate;
+  }
+  return safeHttpsUrl(
+    deepFindValue(data, ['invitationUrl', 'signUrl', 'signURL', 'signingUrl', 'request'])
+  );
+}
+
+/**
+ * Checks whether a PDF buffer is genuinely a valid PDF containing a cryptographic
+ * digital signature dictionary (`/ByteRange` + `/Type /Sig`).
+ */
+export function hasValidPdfSignature(pdfBuffer) {
+  if (!pdfBuffer || pdfBuffer.length < 100) return false;
+  if (pdfBuffer.subarray(0, 5).toString('ascii') !== '%PDF-') return false;
+  const latin = pdfBuffer.toString('latin1');
+  return latin.includes('/ByteRange') && /\/Type\s*\/Sig\b/.test(latin);
+}
+
+/**
+ * Strict completion gate so an unsigned provider draft (`status: "SENT"` with unsigned `data.file`)
+ * can NEVER be falsely marked COMPLETED, uploaded as `-SIGNED.pdf`, or WhatsApped to a customer.
+ */
+export function isAgreementTrulyCompleted({
+  provider = 'LEEGALITY',
+  providerStatus = null,
+  invitationsSummary = null,
+  pdfBuffer = null,
+}) {
+  if (!pdfBuffer || pdfBuffer.length < 100) return false;
+  if (pdfBuffer.subarray(0, 5).toString('ascii') !== '%PDF-') return false;
+
+  const upperStatus = String(providerStatus || '').trim().toUpperCase();
+  const upperProvider = String(provider || '').trim().toUpperCase();
+
+  // Never treat non-terminal statuses as complete even if provider returns draft PDF bytes
+  const terminalOk = upperStatus === 'COMPLETED' || upperStatus === 'SIGNED';
+  if (upperProvider === 'LEEGALITY') {
+    if (!terminalOk) return false;
+    if (invitationsSummary && invitationsSummary.totalSigners > 0 && !invitationsSummary.allSigned) {
+      return false;
+    }
+    return hasValidPdfSignature(pdfBuffer);
+  }
+
+  if (upperProvider === 'SIGNZY') {
+    if (upperStatus && !terminalOk) return false;
+    return hasValidPdfSignature(pdfBuffer);
+  }
+
+  return terminalOk;
+}
+
+function summarizeLeegalityInvitations(rawInvitations) {
+  const list = Array.isArray(rawInvitations) ? rawInvitations : [];
+  const signers = list.filter((i) => !i?.inviteeType || String(i.inviteeType).toUpperCase() === 'SIGNER');
+  let signedCount = 0;
+  let anyRejected = false;
+  let anyExpired = false;
+  let activeSignUrl = null;
+  let expiryDate = null;
+  let usedSignatureType = null;
+  let latestSignDate = null;
+
+  for (const inv of signers) {
+    const st = inv?.invitationStatus || {};
+    if (st.signed === true) {
+      signedCount += 1;
+      if (inv.usedSignatureType) usedSignatureType = String(inv.usedSignatureType);
+      if (st.signDate) latestSignDate = String(st.signDate);
+    }
+    if (st.rejected === true) anyRejected = true;
+    if (st.expired === true) anyExpired = true;
+    if (!activeSignUrl) {
+      activeSignUrl = safeHttpsUrl(
+        inv?.invitationUrl || inv?.request || inv?.signUrl || inv?.signURL || inv?.signingUrl
+      );
+    }
+    if (!expiryDate && st.expiryDate) expiryDate = String(st.expiryDate);
+  }
+
+  return {
+    totalSigners: signers.length,
+    signedCount,
+    allSigned: signers.length > 0 && signedCount === signers.length,
+    anyRejected,
+    anyExpired,
+    activeSignUrl,
+    expiryDate,
+    usedSignatureType,
+    latestSignDate,
+  };
+}
+
 async function recoverLeegalitySignUrl(base, authToken, documentId) {
   if (!authToken || !documentId) return null;
   try {
@@ -125,15 +231,7 @@ async function recoverLeegalitySignUrl(base, authToken, documentId) {
     );
     if (!res.ok) return null;
     const data = await res.json().catch(() => ({}));
-    const d = data?.data || data || {};
-    const inv = d.invitations || d.invitees || [];
-    for (const item of Array.isArray(inv) ? inv : [inv]) {
-      const candidate = safeHttpsUrl(
-        item?.request || item?.signUrl || item?.signURL || item?.signingUrl || item?.url || item?.link
-      );
-      if (candidate) return candidate;
-    }
-    return safeHttpsUrl(deepFindValue(data, ['signUrl', 'signURL', 'signingUrl', 'request']));
+    return extractLeegalitySignUrl(data);
   } catch {
     // Recovery is best-effort
   }
@@ -505,8 +603,8 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
     // Always use v3.3 /document/details unless an explicit LEEGALITY_DETAILS_URL is set.
     const v33Base = base.includes('/v3.3') ? base : base.replace(/\/v\d+\.\d+$/, '/v3.3');
     const detailsEndpoint = detailsUrlOverride
-      ? `${detailsUrlOverride}?documentId=${encodeURIComponent(transactionId)}&file=true&auditTrail=true`
-      : `${v33Base}/document/details?documentId=${encodeURIComponent(transactionId)}&file=true&auditTrail=true`;
+      ? `${detailsUrlOverride}?documentId=${encodeURIComponent(transactionId)}&file=true&auditTrail=true&invitations=true`
+      : `${v33Base}/document/details?documentId=${encodeURIComponent(transactionId)}&file=true&auditTrail=true&invitations=true`;
 
     const res = await fetchWithTimeout(
       detailsEndpoint,
@@ -523,45 +621,59 @@ export async function fetchSignedArtifactFromProvider({ provider, transactionId 
 
     const docObj = data?.data?.document || {};
     const providerStatus = String(docObj.status || data?.data?.status || '').toUpperCase() || null;
+    const invitationsSummary = summarizeLeegalityInvitations(
+      data?.data?.invitations || data?.data?.invitees || []
+    );
 
-    // Only download file bytes when document is completed (avoids wasted calls while still PENDING)
-    const rawFile = data?.data?.file || data?.data?.signedFile;
+    // CRITICAL FIX: Leegality v3.3 returns `data.file` (the UNSIGNED draft PDF!) even while status is `SENT`.
+    // Only download signed PDF & audit trail when Leegality confirms COMPLETED/SIGNED and all signers signed.
+    const readyToDownload =
+      (providerStatus === 'COMPLETED' || providerStatus === 'SIGNED') &&
+      (invitationsSummary.totalSigners === 0 || invitationsSummary.allSigned);
+
     let pdfBuffer = null;
-    if (typeof rawFile === 'string' && rawFile.startsWith('https://')) {
-      pdfBuffer = await downloadHttpsBuffer(rawFile, 'Leegality signed PDF');
-    } else if (typeof rawFile === 'string' && rawFile.length > 100) {
-      const cleaned = rawFile.replace(/^data:application\/pdf;base64,/, '');
-      const candidate = Buffer.from(cleaned, 'base64');
-      if (candidate.subarray(0, 5).toString('ascii') === '%PDF-') {
-        pdfBuffer = candidate;
-      }
-    } else {
-      pdfBuffer = await downloadHttpsBuffer(
-        data?.data?.fileUrl || data?.data?.signedFileUrl,
-        'Leegality signed PDF'
-      );
-    }
-
     let auditPdfBuffer = null;
-    const rawAudit = data?.data?.auditTrail;
-    if (typeof rawAudit === 'string' && rawAudit.startsWith('https://')) {
-      auditPdfBuffer = await downloadHttpsBuffer(rawAudit, 'Leegality audit trail').catch(() => null);
-    } else if (typeof rawAudit === 'string' && rawAudit.startsWith('JVBERi')) {
-      auditPdfBuffer = Buffer.from(rawAudit, 'base64');
-    } else if (typeof data?.data?.auditTrailUrl === 'string') {
-      auditPdfBuffer = await downloadHttpsBuffer(data.data.auditTrailUrl, 'Leegality audit trail').catch(() => null);
+    if (readyToDownload) {
+      const rawFile = data?.data?.file || data?.data?.signedFile;
+      if (typeof rawFile === 'string' && rawFile.startsWith('https://')) {
+        pdfBuffer = await downloadHttpsBuffer(rawFile, 'Leegality signed PDF');
+      } else if (typeof rawFile === 'string' && rawFile.length > 100) {
+        const cleaned = rawFile.replace(/^data:application\/pdf;base64,/, '');
+        const candidate = Buffer.from(cleaned, 'base64');
+        if (candidate.subarray(0, 5).toString('ascii') === '%PDF-') {
+          pdfBuffer = candidate;
+        }
+      } else {
+        pdfBuffer = await downloadHttpsBuffer(
+          data?.data?.fileUrl || data?.data?.signedFileUrl,
+          'Leegality signed PDF'
+        );
+      }
+
+      const rawAudit = data?.data?.auditTrail;
+      if (typeof rawAudit === 'string' && rawAudit.startsWith('https://')) {
+        auditPdfBuffer = await downloadHttpsBuffer(rawAudit, 'Leegality audit trail').catch(() => null);
+      } else if (typeof rawAudit === 'string' && rawAudit.startsWith('JVBERi')) {
+        auditPdfBuffer = Buffer.from(rawAudit, 'base64');
+      } else if (typeof data?.data?.auditTrailUrl === 'string') {
+        auditPdfBuffer = await downloadHttpsBuffer(data.data.auditTrailUrl, 'Leegality audit trail').catch(() => null);
+      }
     }
 
     return {
       providerStatus,
-      completedAt: docObj.completionDate || null,
+      completedAt: docObj.completionDate || invitationsSummary.latestSignDate || null,
+      invitationsSummary,
       pdfBuffer,
       auditPdfBuffer,
       auditMeta: {
         provider: 'LEEGALITY',
         documentId: docObj.id || data?.data?.documentId || transactionId,
         providerStatus,
-        completionDate: docObj.completionDate || null,
+        completionDate: docObj.completionDate || invitationsSummary.latestSignDate || null,
+        usedSignatureType: invitationsSummary.usedSignatureType || null,
+        signedCount: invitationsSummary.signedCount,
+        totalSigners: invitationsSummary.totalSigners,
         archivedAt: new Date().toISOString(),
       },
     };
@@ -636,11 +748,19 @@ export function verifyEsignWebhookSecret(request, rawBody = '') {
   }
 
   // 1) Leegality Basic/Standard plan native MAC: HMAC-SHA1(documentId, privateSalt)
-  if (leegalitySalt && rawBody) {
+  if (leegalitySalt && (rawBody || request.headers.get('x-leegality-mac'))) {
     try {
-      const parsed = JSON.parse(rawBody);
-      const docId = parsed?.documentId || parsed?.data?.documentId;
-      const incomingMac = parsed?.mac || parsed?.data?.mac;
+      const parsed = rawBody ? JSON.parse(rawBody) : {};
+      const docId =
+        parsed?.documentId ||
+        parsed?.data?.documentId ||
+        parsed?.data?.document?.id ||
+        null;
+      const incomingMac =
+        parsed?.mac ||
+        parsed?.data?.mac ||
+        request.headers.get('x-leegality-mac') ||
+        null;
       if (docId && incomingMac && typeof incomingMac === 'string') {
         const expectedMac = crypto
           .createHmac('sha1', leegalitySalt)

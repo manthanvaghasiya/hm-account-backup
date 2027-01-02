@@ -16,6 +16,7 @@ import {
   getConfiguredEsignProvider,
   getDealerSignMode,
   fetchSignedArtifactFromProvider,
+  isAgreementTrulyCompleted,
 } from '@/lib/esign';
 import { driveConfigured, driveUploadVerified } from '@/lib/googleDrive';
 import { resolveCarFolderParts } from '@/lib/driveCarFolder';
@@ -599,6 +600,7 @@ export async function initiateInAppEsign({
   dealerSignMode = null,
   signMethod = 'aadhaar',
   signerEmail = '',
+  forceNew = false,
 }) {
   try {
     await requireAdmin();
@@ -625,8 +627,23 @@ export async function initiateInAppEsign({
     if (['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status)) {
       return { success: true, agreement: serializeAgreement(agreement), signingUrl: agreement.signingUrl };
     }
+    // Reuse existing live signing session unless caller explicitly requested a fresh session (prevents burning duplicate credits)
+    if (
+      !forceNew &&
+      agreement.status === 'PENDING_SIGN' &&
+      agreement.signingUrl &&
+      agreement.esignTransactionId &&
+      (!isVirtual || agreement.auditTrail?.signMethod === 'virtual')
+    ) {
+      return {
+        success: true,
+        reusedExisting: true,
+        agreement: serializeAgreement(agreement),
+        signingUrl: agreement.signingUrl,
+      };
+    }
     if (!agreement.unsignedPdfKey) {
-      return { success: false, error: 'Draft PDF has not been generated yet.' };
+      return { success: false, error: 'Draft PDF has not been generated yet. Tap Generate Draft PDF first.' };
     }
     const provider = getConfiguredEsignProvider();
     if ((provider === 'LEEGALITY' || provider === 'SIGNZY') && !cleanTenDigitMobile(agreement.signerMobile)) {
@@ -813,17 +830,23 @@ const providerPollThrottle = new Map();
  * so even if a webhook is delayed or missed, signed PDFs are downloaded to R2,
  * mirrored to Google Drive under `<CAR NAME> <REG>`, and marked COMPLETED immediately.
  */
-async function syncPendingAgreementFromProvider(agreement, { skipRevalidate = false } = {}) {
+async function syncPendingAgreementFromProvider(
+  agreement,
+  { skipRevalidate = false, forceSync = false } = {}
+) {
   if (
     !agreement ||
     agreement.status !== 'PENDING_SIGN' ||
     !agreement.esignTransactionId ||
     (agreement.esignProvider !== 'LEEGALITY' && agreement.esignProvider !== 'SIGNZY')
   ) {
-    return agreement;
+    return { agreement, syncMeta: null };
   }
+  const minIntervalMs = forceSync ? 2_000 : 5_000;
   const lastPollAt = providerPollThrottle.get(agreement.id) || 0;
-  if (Date.now() - lastPollAt < 5_000) return agreement;
+  if (Date.now() - lastPollAt < minIntervalMs) {
+    return { agreement, syncMeta: { throttled: true, checkedAt: new Date(lastPollAt).toISOString() } };
+  }
   providerPollThrottle.set(agreement.id, Date.now());
 
   try {
@@ -833,12 +856,24 @@ async function syncPendingAgreementFromProvider(agreement, { skipRevalidate = fa
     });
     const signedBuf = artifact?.pdfBuffer;
     const pStatus = String(artifact?.providerStatus || '').toUpperCase();
-    const isCompleted =
-      pStatus === 'COMPLETED' ||
-      pStatus === 'SIGNED' ||
-      (Boolean(signedBuf) && signedBuf.length >= 100 && signedBuf.subarray(0, 5).toString('ascii') === '%PDF-');
+    const inv = artifact?.invitationsSummary || null;
+    const isCompleted = isAgreementTrulyCompleted({
+      provider: agreement.esignProvider,
+      providerStatus: pStatus,
+      invitationsSummary: inv,
+      pdfBuffer: signedBuf,
+    });
+    const baseSyncMeta = {
+      providerStatus: pStatus || 'SENT',
+      signedCount: inv?.signedCount ?? 0,
+      totalSigners: inv?.totalSigners ?? 0,
+      allSigned: Boolean(inv?.allSigned),
+      expiryDate: inv?.expiryDate || null,
+      usedSignatureType: inv?.usedSignatureType || null,
+      checkedAt: new Date().toISOString(),
+    };
 
-    if (isCompleted && signedBuf && signedBuf.length >= 100 && signedBuf.subarray(0, 5).toString('ascii') === '%PDF-') {
+    if (isCompleted) {
       const signedPdfKey = buildAgreementPdfKey({
         vehicleId: agreement.vehicleId,
         agreementId: agreement.id,
@@ -921,7 +956,7 @@ async function syncPendingAgreementFromProvider(agreement, { skipRevalidate = fa
             driveAuditPath = auditUp?.path || null;
           }
 
-          // Option A Auto-Clean: once signed PDF is verified in Google Drive, remove the redundant unsigned draft from R2
+          // Option A Auto-Clean: once verified SIGNED PDF is confirmed in Google Drive, remove redundant unsigned draft from R2
           if (drivePath && agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
             await deleteFileFromR2(agreement.unsignedPdfKey)
               .then(() => { cleanedUnsignedKey = true; })
@@ -930,8 +965,12 @@ async function syncPendingAgreementFromProvider(agreement, { skipRevalidate = fa
         } catch {}
       }
 
-      const updated = await prisma.vehicleAgreement.update({
-        where: { id: agreement.id },
+      // Atomic completion claim: prevents webhook + POLL_V33 + multiple tabs racing into duplicate WhatsApp sends
+      const claim = await prisma.vehicleAgreement.updateMany({
+        where: {
+          id: agreement.id,
+          status: { notIn: ['COMPLETED', 'OFFLINE_SIGNED'] },
+        },
         data: {
           signedPdfKey,
           ...(cleanedUnsignedKey ? { unsignedPdfKey: null } : {}),
@@ -942,68 +981,122 @@ async function syncPendingAgreementFromProvider(agreement, { skipRevalidate = fa
             ...prevTrail,
             ...(artifact?.auditMeta || {}),
             syncedVia: 'POLL_V33',
+            lastProviderStatus: pStatus || 'COMPLETED',
             ...(auditTrailPdfKey ? { auditTrailPdfKey } : {}),
             ...(drivePath ? { drivePath } : {}),
             ...(driveAuditPath ? { driveAuditPath } : {}),
             ...(cleanedUnsignedKey ? { unsignedCleanedFromR2: true } : {}),
           }),
         },
-        include: { vehicle: true },
       });
 
-      if (!skipRevalidate) {
-        revalidatePath('/inventory');
-        revalidatePath('/agreements');
-        revalidatePath('/bill-desk');
-      }
+      const updated = await prisma.vehicleAgreement.findUnique({
+        where: { id: agreement.id },
+        include: { vehicle: true, token: true },
+      });
 
-      // Auto-send signed PDF on WhatsApp when completed via POLL_V33 (deduplicated against webhook!)
-      if (
-        (updated.agreementType === 'PURCHASE' || updated.agreementType === 'SALE') &&
-        updated.signerMobile &&
-        updated.vehicle &&
-        getWhatsAppCloudToken() &&
-        process.env.WHATSAPP_PHONE_NUMBER_ID
-      ) {
-        const mobile10 = cleanTenDigitMobile(updated.signerMobile);
-        if (mobile10) {
-          const alreadySent = await prisma.messageLog
-            .findFirst({
-              where: {
-                referenceId: updated.id,
-                channel: 'WHATSAPP',
-                eventType: updated.agreementType,
-                status: 'SENT',
-              },
-              select: { id: true },
-            })
-            .catch(() => null);
-          if (!alreadySent) {
-            const vehicleLabel = `${updated.vehicle.make || ''} ${updated.vehicle.model || ''}${
-              updated.vehicle.registration ? ` (${updated.vehicle.registration})` : ''
-            }`.trim();
+      if (claim.count > 0) {
+        if (!skipRevalidate) {
+          revalidatePath('/inventory');
+          revalidatePath('/agreements');
+          revalidatePath('/bill-desk');
+        }
+
+        // Auto-send signed PDF (PURCHASE/SALE, or BOOKING_TOKEN if template configured) with text fallback on WhatsApp
+        if (updated?.signerMobile && updated?.vehicle) {
+          const mobile10 = cleanTenDigitMobile(updated.signerMobile);
+          const vehicleLabel = `${updated.vehicle.make || ''} ${updated.vehicle.model || ''}${
+            updated.vehicle.registration ? ` (${updated.vehicle.registration})` : ''
+          }`.trim();
+          const notifyLang = process.env.AUTO_NOTIFY_LANG || 'EN';
+          const buildFallbackText = (lang) => {
+            if (updated.agreementType === 'BOOKING_TOKEN') {
+              return buildBookingTokenMessage({
+                customerName: updated.signerName,
+                vehicleLabel,
+                tokenAmount: updated.token?.amount || updated.dealAmount,
+                agreedSalePrice: updated.token?.agreedSalePrice,
+                lang,
+              });
+            }
+            if (updated.agreementType === 'PURCHASE') {
+              const pendingBalance = Math.max(0, Number(updated.vehicle.purchasePendingBalance || 0));
+              return buildPurchaseMessage({
+                sellerName: updated.signerName,
+                vehicleLabel,
+                purchasePrice: updated.dealAmount,
+                paidAmount: Math.max(0, Number(updated.dealAmount || 0) - pendingBalance),
+                pendingBalance,
+                lang,
+              });
+            }
+            return buildSaleMessage({
+              customerName: updated.signerName,
+              vehicleLabel,
+              salePrice: updated.dealAmount,
+              pendingBalance: updated.vehicle.salePendingBalance,
+              lang,
+            });
+          };
+
+          const templateCandidates =
+            updated.agreementType === 'PURCHASE' || updated.agreementType === 'SALE'
+              ? resolveSignedDocumentTemplateCandidates(updated.agreementType)
+              : [resolveWhatsAppTemplateName(updated.agreementType)].filter(Boolean);
+          const alreadySent = mobile10
+            ? await prisma.messageLog
+                .findFirst({
+                  where: {
+                    referenceId: updated.id,
+                    channel: 'WHATSAPP',
+                    eventType: updated.agreementType,
+                    status: 'SENT',
+                  },
+                  select: { id: true },
+                })
+                .catch(() => null)
+            : null;
+
+          let pdfSent = false;
+          if (
+            !alreadySent &&
+            mobile10 &&
+            templateCandidates.length > 0 &&
+            getWhatsAppCloudToken() &&
+            process.env.WHATSAPP_PHONE_NUMBER_ID
+          ) {
             const safeReg = String(updated.vehicle.registration || 'UNREG').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
             const fileName = `Hariram-${updated.agreementType}-${safeReg}-signed.pdf`;
-            const templateCandidates = resolveSignedDocumentTemplateCandidates(updated.agreementType);
-            const notifyLang = process.env.AUTO_NOTIFY_LANG || 'EN';
             const docBodyParams = buildSignedDocumentTemplateParams({
               signerName: updated.signerName,
               vehicleLabel,
             });
+            const tokenBodyParams = [
+              updated.signerName || 'Customer',
+              vehicleLabel,
+              Number(updated.token?.amount || updated.dealAmount || 0).toLocaleString('en-IN'),
+              Number(updated.token?.agreedSalePrice || updated.dealAmount || 0).toLocaleString('en-IN'),
+            ];
             let docRes = null;
             let usedTemplateName = templateCandidates[0];
             for (const candidateName of templateCandidates) {
               usedTemplateName = candidateName;
+              const isTwoParam =
+                candidateName === 'purchase_signed_document_v2' ||
+                candidateName === 'sell_signed_document_v2' ||
+                candidateName === 'signed_document' ||
+                candidateName === 'sell_signed_document';
               docRes = await sendMetaWhatsAppDocumentTemplate({
                 mobile: mobile10,
                 pdfBuffer: signedBuf,
                 fileName,
                 templateName: candidateName,
-                bodyParams: docBodyParams,
+                bodyParams: isTwoParam ? docBodyParams : tokenBodyParams,
                 lang: notifyLang,
               }).catch((err) => ({ success: false, error: err?.message || 'Document send failed' }));
               if (docRes?.success) break;
             }
+            pdfSent = Boolean(docRes?.success);
             await prisma.messageLog
               .create({
                 data: {
@@ -1025,18 +1118,37 @@ async function syncPendingAgreementFromProvider(agreement, { skipRevalidate = fa
               })
               .catch(() => {});
           }
+
+          if (!pdfSent && !alreadySent) {
+            await sendAutoDealNotification({
+              eventType: updated.agreementType,
+              mobile: updated.signerMobile,
+              referenceId: updated.id,
+              buildMessage: buildFallbackText,
+            }).catch(() => {});
+          }
         }
       }
 
-      return updated;
+      return { agreement: updated || agreement, syncMeta: { ...baseSyncMeta, justCompleted: claim.count > 0 } };
     }
 
-    if (['EXPIRED', 'REJECTED', 'FAILED', 'CANCELLED'].includes(pStatus)) {
+    if (
+      ['EXPIRED', 'REJECTED', 'FAILED', 'CANCELLED'].includes(pStatus) ||
+      inv?.anyExpired ||
+      inv?.anyRejected
+    ) {
+      const nextStatus = pStatus === 'EXPIRED' || inv?.anyExpired ? 'EXPIRED' : 'FAILED';
+      const reason = inv?.anyRejected
+        ? 'Customer rejected/declined signing session.'
+        : inv?.anyExpired || pStatus === 'EXPIRED'
+          ? 'Signing link expired. Tap Re-Send Signing Link.'
+          : `Provider status: ${pStatus}`;
       const updated = await prisma.vehicleAgreement.update({
         where: { id: agreement.id },
         data: {
-          status: pStatus === 'EXPIRED' ? 'EXPIRED' : 'FAILED',
-          failureReason: `Provider status: ${pStatus}`,
+          status: nextStatus,
+          failureReason: reason,
         },
         include: { vehicle: true },
       });
@@ -1044,15 +1156,41 @@ async function syncPendingAgreementFromProvider(agreement, { skipRevalidate = fa
         revalidatePath('/inventory');
         revalidatePath('/agreements');
       }
-      return updated;
+      return { agreement: updated, syncMeta: baseSyncMeta };
     }
+
+    // Backfill active signingUrl from Leegality invitationUrl if missing, and save latest check metadata
+    const prevTrail =
+      agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
+        ? agreement.auditTrail
+        : {};
+    const needUrlBackfill = !agreement.signingUrl && inv?.activeSignUrl;
+    const needExpiryUpdate = inv?.expiryDate && prevTrail.invitationExpiryDate !== inv.expiryDate;
+    if (needUrlBackfill || needExpiryUpdate) {
+      const patched = await prisma.vehicleAgreement.update({
+        where: { id: agreement.id },
+        data: {
+          ...(needUrlBackfill ? { signingUrl: inv.activeSignUrl } : {}),
+          auditTrail: sanitizeAuditObject({
+            ...prevTrail,
+            ...(inv?.expiryDate ? { invitationExpiryDate: inv.expiryDate } : {}),
+            lastProviderStatus: pStatus || 'SENT',
+            lastCheckedAt: baseSyncMeta.checkedAt,
+          }),
+        },
+        include: { vehicle: true },
+      });
+      return { agreement: patched, syncMeta: baseSyncMeta };
+    }
+
+    return { agreement, syncMeta: baseSyncMeta };
   } catch (syncErr) {
     console.error('Agreement live provider sync skipped:', syncErr?.message || syncErr);
+    return { agreement, syncMeta: { error: syncErr?.message || 'Sync error', checkedAt: new Date().toISOString() } };
   }
-  return agreement;
 }
 
-export async function getAgreementStatus(agreementId) {
+export async function getAgreementStatus(agreementId, options = {}) {
   try {
     await requireAdmin();
     let agreement = await prisma.vehicleAgreement.findUnique({
@@ -1062,8 +1200,11 @@ export async function getAgreementStatus(agreementId) {
     if (!agreement) {
       return { success: false, error: 'Agreement not found.' };
     }
-    agreement = await syncPendingAgreementFromProvider(agreement, { skipRevalidate: false });
-    return { success: true, agreement: serializeAgreement(agreement) };
+    const { agreement: synced, syncMeta } = await syncPendingAgreementFromProvider(agreement, {
+      skipRevalidate: false,
+      forceSync: Boolean(options?.forceSync),
+    });
+    return { success: true, agreement: serializeAgreement(synced), syncMeta };
   } catch (error) {
     console.error('Failed to fetch agreement status:', error);
     return { success: false, error: 'Failed to check agreement status.' };
@@ -1298,7 +1439,8 @@ export async function getAllAgreementsHub() {
       );
       const syncedById = new Map();
       synced.forEach((r) => {
-        if (r.status === 'fulfilled' && r.value?.id) syncedById.set(r.value.id, r.value);
+        const val = r.status === 'fulfilled' ? r.value?.agreement || r.value : null;
+        if (val?.id) syncedById.set(val.id, val);
       });
       for (let i = 0; i < agreements.length; i++) {
         const fresh = syncedById.get(agreements[i].id);

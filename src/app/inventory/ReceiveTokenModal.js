@@ -814,22 +814,29 @@ export default function ReceiveTokenModal({ isOpen, onClose, vehicle, inStock = 
 
               {currentStep === 3 && (
                 <div className="flex flex-col gap-4 py-1">
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                      <CheckCircle2 size={20} />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-black text-emerald-900 m-0">
-                        Advance Token Recorded!
-                      </h3>
-                      <p className="text-xs text-emerald-800/80 font-medium mt-1 m-0">
-                        ₹{Number(savedTokenInfo?.amount || 0).toLocaleString('en-IN')} from{' '}
-                        <strong>{savedTokenInfo?.customerName}</strong>
-                        {previewVehicleLabel ? ` for ${previewVehicleLabel}` : ''}.
-                        {savedTokenInfo?.docsCount > 0 ? ` ${savedTokenInfo.docsCount} doc(s) archived.` : ''}
-                      </p>
-                    </div>
-                  </div>
+                  {(() => {
+                    const isSignedToken = ['COMPLETED', 'OFFLINE_SIGNED'].includes(previewAgreement?.status);
+                    return (
+                      <div className={`rounded-2xl p-4 flex items-start gap-3 border ${isSignedToken ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-300'}`}>
+                        <div className={`w-10 h-10 rounded-full text-white flex items-center justify-center shrink-0 ${isSignedToken ? 'bg-emerald-600' : 'bg-amber-600'}`}>
+                          {isSignedToken ? <CheckCircle2 size={20} /> : <Fingerprint size={20} />}
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className={`text-sm font-black m-0 ${isSignedToken ? 'text-emerald-900' : 'text-amber-950'}`}>
+                            {isSignedToken
+                              ? 'Token Saved & e-Sign Verified!'
+                              : 'Token Saved — Customer e-Sign Pending!'}
+                          </h3>
+                          <p className={`text-xs font-medium mt-1 m-0 ${isSignedToken ? 'text-emerald-800/80' : 'text-amber-900'}`}>
+                            ₹{Number(savedTokenInfo?.amount || 0).toLocaleString('en-IN')} from{' '}
+                            <strong>{savedTokenInfo?.customerName}</strong>
+                            {previewVehicleLabel ? ` for ${previewVehicleLabel}` : ''}.
+                            {!isSignedToken && ' Receipt is NOT signed yet — complete Customer Aadhaar e-Sign below.'}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col gap-3 shadow-xs">
                     <div className="flex items-center justify-between gap-2 flex-wrap">

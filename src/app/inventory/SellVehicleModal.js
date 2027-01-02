@@ -1415,21 +1415,28 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
 
               {currentStep === 3 && (
                 <div className="flex flex-col gap-5 py-2">
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex items-start gap-4">
-                    <div className="w-11 h-11 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-                      <CheckCircle2 size={22} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-base font-black text-emerald-900">
-                        Sale Recorded Successfully!
-                      </h3>
-                      <p className="text-xs text-emerald-800/80 font-medium mt-1">
-                        {previewVehicleLabel} has been marked as SOLD to <strong>{savedSaleInfo?.customerName}</strong>
-                        {savedSaleInfo?.salePrice ? ` for ₹${Number(savedSaleInfo.salePrice).toLocaleString('en-IN')}` : ''}.
-                        {savedSaleInfo?.docsCount > 0 ? ` ${savedSaleInfo.docsCount} document(s) saved to vault.` : ''}
-                      </p>
-                    </div>
-                  </div>
+                  {(() => {
+                    const isSignedSale = ['COMPLETED', 'OFFLINE_SIGNED'].includes(previewAgreement?.status);
+                    return (
+                      <div className={`rounded-2xl p-5 flex items-start gap-4 border ${isSignedSale ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-300'}`}>
+                        <div className={`w-11 h-11 rounded-full text-white flex items-center justify-center shrink-0 shadow-sm ${isSignedSale ? 'bg-emerald-600' : 'bg-amber-600'}`}>
+                          {isSignedSale ? <CheckCircle2 size={22} /> : <Fingerprint size={22} />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className={`text-base font-black ${isSignedSale ? 'text-emerald-900' : 'text-amber-950'}`}>
+                            {isSignedSale
+                              ? 'Sale Completed & e-Sign Verified!'
+                              : 'Sale Saved — Customer e-Sign Pending!'}
+                          </h3>
+                          <p className={`text-xs font-medium mt-1 ${isSignedSale ? 'text-emerald-800/80' : 'text-amber-900'}`}>
+                            {previewVehicleLabel} is reserved as SOLD to <strong>{savedSaleInfo?.customerName}</strong>
+                            {savedSaleInfo?.salePrice ? ` for ₹${Number(savedSaleInfo.salePrice).toLocaleString('en-IN')}` : ''}.
+                            {!isSignedSale && ' Agreement is NOT signed yet — complete Aadhaar e-Sign below before handover so the signed PDF saves to Drive & auto-sends on WhatsApp.'}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
                     <div className="flex items-center justify-between gap-3 flex-wrap">

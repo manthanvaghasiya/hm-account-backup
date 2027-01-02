@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { verifyEsignWebhookSecret, fetchSignedArtifactFromProvider } from '@/lib/esign';
+import {
+  verifyEsignWebhookSecret,
+  fetchSignedArtifactFromProvider,
+  hasValidPdfSignature,
+  isAgreementTrulyCompleted,
+} from '@/lib/esign';
 import { buildAgreementPdfKey, uploadFileToR2, deleteFileFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
 import { driveConfigured, driveUploadVerified } from '@/lib/googleDrive';
 import { resolveCarFolderParts } from '@/lib/driveCarFolder';
@@ -131,6 +136,7 @@ export async function POST(request) {
       payload?.transactionId ||
       payload?.documentId ||
       payload?.data?.documentId ||
+      payload?.data?.document?.id ||
       payload?.result?.transactionId ||
       null;
     const agreementId =
@@ -138,6 +144,7 @@ export async function POST(request) {
       payload?.irn ||
       payload?.referenceId ||
       payload?.data?.irn ||
+      payload?.data?.document?.irn ||
       null;
 
     if (!transactionId && !agreementId) {
@@ -181,7 +188,8 @@ export async function POST(request) {
         payload?.event ||
         payload?.webhookType ||
         payload?.data?.status ||
-        (payload?.error ? 'FAILED' : 'COMPLETED')
+        payload?.data?.document?.status ||
+        (payload?.error ? 'FAILED' : '')
     ).toUpperCase();
 
     if (
@@ -196,8 +204,11 @@ export async function POST(request) {
       const safeReason = redactRawGovIds(
         payload?.reason || payload?.errorMessage || payload?.error || payload?.message || `Provider status: ${rawStatus}`
       );
-      await prisma.vehicleAgreement.update({
-        where: { id: agreement.id },
+      await prisma.vehicleAgreement.updateMany({
+        where: {
+          id: agreement.id,
+          status: { notIn: ['COMPLETED', 'OFFLINE_SIGNED'] },
+        },
         data: {
           status: nextStatus,
           failureReason: safeReason,
@@ -210,16 +221,39 @@ export async function POST(request) {
       return noStoreJson({ success: true, status: nextStatus });
     }
 
+    // Ignore non-terminal informational webhooks (SENT, VIEWED, OPENED, REMINDER, INVITEE_NOTIFIED, etc.)
+    // so an unsigned document is NEVER mistakenly marked COMPLETED.
+    const isNonTerminalEvent =
+      rawStatus &&
+      ['SENT', 'VIEWED', 'OPENED', 'CREATED', 'DRAFT', 'PENDING', 'REMINDER', 'NOTIFIED', 'INITIATED'].some((s) =>
+        rawStatus.includes(s)
+      ) &&
+      !['COMPLETED', 'SIGNED'].some((s) => rawStatus.includes(s));
+    if (isNonTerminalEvent) {
+      return noStoreJson({ success: true, ignored: true, status: agreement.status, event: rawStatus });
+    }
+
     const artifact = await resolveSignedArtifact(payload, agreement, transactionId);
     const signedBuffer = artifact?.pdfBuffer;
-    if (
-      !signedBuffer ||
-      signedBuffer.length < 100 ||
-      signedBuffer.subarray(0, 5).toString('ascii') !== '%PDF-'
-    ) {
+    const providerVerified = artifact?.providerStatus
+      ? isAgreementTrulyCompleted({
+          provider: agreement.esignProvider,
+          providerStatus: artifact.providerStatus,
+          invitationsSummary: artifact.invitationsSummary,
+          pdfBuffer: signedBuffer,
+        })
+      : hasValidPdfSignature(signedBuffer);
+
+    if (!providerVerified) {
       return noStoreJson(
-        { error: 'Valid signed PDF payload or URL could not be retrieved from webhook or provider API.' },
-        400
+        {
+          success: true,
+          pending: true,
+          status: agreement.status,
+          providerStatus: artifact?.providerStatus || rawStatus || 'PENDING',
+          note: 'Document does not have a completed cryptographic digital signature yet.',
+        },
+        200
       );
     }
 
@@ -329,8 +363,12 @@ export async function POST(request) {
       } catch {}
     }
 
-    const updated = await prisma.vehicleAgreement.update({
-      where: { id: agreement.id },
+    // Atomic completion claim: prevents webhook and POLL_V33 racing into duplicate Drive uploads or WhatsApp sends
+    const claim = await prisma.vehicleAgreement.updateMany({
+      where: {
+        id: agreement.id,
+        status: { notIn: ['COMPLETED', 'OFFLINE_SIGNED'] },
+      },
       data: {
         signedPdfKey,
         ...(cleanedUnsignedKey ? { unsignedPdfKey: null } : {}),
@@ -344,6 +382,15 @@ export async function POST(request) {
         },
       },
     });
+    if (claim.count === 0) {
+      return noStoreJson({
+        success: true,
+        alreadyCompleted: true,
+        agreementId: agreement.id,
+        status: 'COMPLETED',
+      });
+    }
+    const updated = await prisma.vehicleAgreement.findUnique({ where: { id: agreement.id } });
 
     // Best-effort automated deal confirmation (WhatsApp primary, SMS fallback, deduplicated)
     if (agreement.signerMobile && agreement.vehicle) {

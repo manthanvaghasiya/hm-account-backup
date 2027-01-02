@@ -40,6 +40,7 @@ import {
   saveOfflineSignedAgreement,
   cancelOfflineSignedAgreement,
   sendDealConfirmationNotification,
+  resendSignedAgreementPdf,
   createTermsConsentLink,
 } from '@/actions/agreements';
 
@@ -72,6 +73,9 @@ export default function AgreementPreviewModal({
   const [isCancellingOffline, setIsCancellingOffline] = useState(false);
   const [pendingOfflineFile, setPendingOfflineFile] = useState(null);
   const [isSendingConfirm, setIsSendingConfirm] = useState(false);
+  const [isSendingSignedPdf, setIsSendingSignedPdf] = useState(false);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [lastSyncNote, setLastSyncNote] = useState('');
   const [isPrinting, setIsPrinting] = useState(false);
   const [cacheBust, setCacheBust] = useState(0);
   const [prefs, updatePrefs] = usePreferences();
@@ -577,6 +581,56 @@ export default function AgreementPreviewModal({
       onCopiedFallback: () => toast.success('PDF share link copied'),
     });
 
+  const handleCheckStatusNow = async () => {
+    if (!agreement?.id || isCheckingStatus) return;
+    setIsCheckingStatus(true);
+    try {
+      const res = await getAgreementStatus(agreement.id, { forceSync: true });
+      if (res?.success && res.agreement) {
+        onAgreementUpdated?.(res.agreement);
+        if (['COMPLETED', 'OFFLINE_SIGNED'].includes(res.agreement.status)) {
+          setCacheBust((c) => c + 1);
+          setViewMode('PDF');
+          setMobileTab('PREVIEW');
+          setLastSyncNote('');
+          toast.success('Signature verified! Signed PDF saved & sent on WhatsApp.');
+        } else if (['FAILED', 'EXPIRED'].includes(res.agreement.status)) {
+          setLastSyncNote(res.agreement.failureReason || `Status: ${res.agreement.status}`);
+          toast.error(res.agreement.failureReason || `Signing session ${res.agreement.status.toLowerCase()}.`);
+        } else {
+          const pStat = res.syncMeta?.providerStatus || 'SENT';
+          const msg = res.syncMeta?.error
+            ? `Could not reach Leegality: ${res.syncMeta.error}`
+            : `Not signed yet — Leegality shows "${pStat}" (waiting for customer Aadhaar OTP).`;
+          setLastSyncNote(msg);
+          toast(msg, { icon: '⏳' });
+        }
+      } else {
+        toast.error(res?.error || 'Could not check status.');
+      }
+    } finally {
+      setIsCheckingStatus(false);
+    }
+  };
+
+  const handleSendSignedPdfMeta = async () => {
+    if (!agreement?.id || isSendingSignedPdf) return;
+    setIsSendingSignedPdf(true);
+    try {
+      const res = await resendSignedAgreementPdf(agreement.id, msgLang);
+      if (res?.success && !res?.isMock) {
+        toast.success(`Signed PDF sent to customer on WhatsApp (${res.fileName || 'PDF'})!`);
+      } else if (res?.fallbackUrl) {
+        window.open(res.fallbackUrl, '_blank', 'noopener,noreferrer');
+        toast.success(res?.error || 'Opened manual WhatsApp fallback.');
+      } else {
+        toast.error(res?.error || 'Could not send signed PDF on WhatsApp.');
+      }
+    } finally {
+      setIsSendingSignedPdf(false);
+    }
+  };
+
   const handleModalClose = () => {
     setPendingOfflineFile(null);
     setViewMode('PDF');
@@ -586,6 +640,10 @@ export default function AgreementPreviewModal({
     setRcEditedForId(null);
     setBillEditedForId(null);
     setCopiedLink(false);
+    setLastSyncNote('');
+    setDealerSignModeOverride('');
+    setSignMethod('aadhaar');
+    setVirtualEmail('');
     if (offlineInputRef.current) offlineInputRef.current.value = '';
     onClose?.();
   };
@@ -882,13 +940,29 @@ export default function AgreementPreviewModal({
             </div>
 
             {/* Viewer Frame */}
-            <div className="flex-1 min-h-0 p-2 sm:p-4">
+            <div className="flex-1 min-h-0 p-2 sm:p-4 flex flex-col gap-2">
               {showSignFrame ? (
-                <iframe
-                  src={agreement.signingUrl}
-                  title="In-App Aadhaar OTP e-Sign"
-                  className="w-full h-full rounded-2xl border-2 border-emerald-400/70 bg-white shadow-md"
-                />
+                <>
+                  <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-[11px] text-amber-900 font-semibold shrink-0">
+                    <span className="min-w-0 truncate">
+                      If Aadhaar OTP screen looks blank, open in a new tab or scan QR on customer&apos;s phone.
+                    </span>
+                    <a
+                      href={agreement.signingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] shrink-0 whitespace-nowrap"
+                    >
+                      Open in New Tab
+                    </a>
+                  </div>
+                  <iframe
+                    src={agreement.signingUrl}
+                    title="In-App Aadhaar OTP e-Sign"
+                    allow="camera; microphone; geolocation; clipboard-write; fullscreen"
+                    className="w-full flex-1 min-h-0 rounded-2xl border-2 border-emerald-400/70 bg-white shadow-md"
+                  />
+                </>
               ) : (
                 <iframe
                   ref={iframeRef}
@@ -988,12 +1062,28 @@ export default function AgreementPreviewModal({
 
                   <button
                     type="button"
-                    onClick={handleSharePdf}
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#25D366] hover:bg-[#1eb856] text-white text-xs font-bold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={isSendingSignedPdf || !agreement.signerMobile}
+                    onClick={handleSendSignedPdfMeta}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#25D366] hover:bg-[#1eb856] text-white text-xs font-bold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
-                    <MessageSquare size={14} />
-                    Share Signed PDF on WhatsApp
+                    {isSendingSignedPdf ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                    {isSendingSignedPdf ? 'Sending PDF via WhatsApp...' : 'Auto-Send Signed PDF on WhatsApp'}
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSharePdf}
+                    className="w-full py-2 px-4 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Share2 size={13} />
+                    Share PDF File (Phone Share Menu)
+                  </button>
+
+                  {agreement.auditTrail?.drivePath && (
+                    <div className="text-[10px] font-semibold text-teal-800 bg-white/80 border border-teal-200 rounded-lg px-2.5 py-1.5 break-all">
+                      Drive Archived: {agreement.auditTrail.drivePath}
+                    </div>
+                  )}
 
                   {agreement.status === 'OFFLINE_SIGNED' && (
                     <button
@@ -1116,10 +1206,52 @@ export default function AgreementPreviewModal({
                     )}
                   </div>
 
-                  {/* Hero Primary CTA */}
+                  {/* Live Pending Verification Banner (Prevents staff from thinking unsigned QR = done!) */}
+                  {agreement.status === 'PENDING_SIGN' && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 flex flex-col gap-2">
+                      <div className="flex items-start gap-2 text-[11px] font-bold text-amber-950">
+                        <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                        <span className="leading-snug">
+                          NOT Signed Yet — Waiting for customer Aadhaar OTP.
+                          {agreement.auditTrail?.invitationExpiryDate && (
+                            <span className="block text-[10px] font-semibold text-amber-800 mt-0.5">
+                              Link valid till: {agreement.auditTrail.invitationExpiryDate}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {lastSyncNote && (
+                        <div className="text-[10px] font-semibold text-amber-900 bg-white/80 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                          {lastSyncNote}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isCheckingStatus}
+                        onClick={handleCheckStatusNow}
+                        className="w-full py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+                      >
+                        <RefreshCw size={12} className={isCheckingStatus ? 'animate-spin' : ''} />
+                        <span>{isCheckingStatus ? 'Checking Leegality...' : 'Check e-Sign Status Now'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Hero Primary CTA (or Generate Draft PDF first when unsignedPdfKey is missing) */}
+                  {!agreement.unsignedPdfKey && !agreement.signedPdfKey ? (
+                    <button
+                      type="button"
+                      disabled={isRegenerating}
+                      onClick={handleRefreshPdf}
+                      className="w-full py-3.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer text-xs sm:text-sm font-black"
+                    >
+                      <RefreshCw size={16} className={isRegenerating ? 'animate-spin' : ''} />
+                      <span>{isRegenerating ? 'Generating Draft PDF...' : 'Generate Draft PDF First'}</span>
+                    </button>
+                  ) : (
                   <button
                     type="button"
-                    disabled={isStartingEsign || isResendingLink}
+                    disabled={isStartingEsign || isResendingLink || (!agreement.signingUrl && !/^[6-9]\d{9}$/.test(String(agreement.signerMobile || '').replace(/\D/g, '').slice(-10)))}
                     onClick={handleStartInAppEsign}
                     className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm shadow-emerald-600/20 transition-all flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
                   >
@@ -1143,6 +1275,13 @@ export default function AgreementPreviewModal({
                       </div>
                     </div>
                   </button>
+                  )}
+
+                  {!agreement.signingUrl && !/^[6-9]\d{9}$/.test(String(agreement.signerMobile || '').replace(/\D/g, '').slice(-10)) && (
+                    <div className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                      Valid 10-digit customer mobile number is required to start e-Sign. Edit the vehicle/deal details first.
+                    </div>
+                  )}
 
                   {/* 1-Tap Re-Send Banner for Failed / Expired / Rejected Sessions */}
                   {['FAILED', 'EXPIRED', 'REJECTED'].includes(agreement.status) && (
@@ -1220,10 +1359,10 @@ export default function AgreementPreviewModal({
                           <Image
                             src={qrDataUrl}
                             alt="Aadhaar e-Sign QR"
-                            width={84}
-                            height={84}
+                            width={116}
+                            height={116}
                             unoptimized
-                            className="w-[84px] h-[84px] rounded-xl border border-slate-200 bg-white p-1 shrink-0"
+                            className="w-[116px] h-[116px] rounded-xl border border-slate-200 bg-white p-1.5 shrink-0 shadow-2xs"
                           />
                           <div className="flex flex-col gap-2 min-w-0">
                             <p className="text-[11px] text-slate-600 leading-snug m-0">

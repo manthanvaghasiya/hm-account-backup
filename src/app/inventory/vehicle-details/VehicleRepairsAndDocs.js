@@ -382,8 +382,8 @@ export default function VehicleRepairsAndDocs({
                 Not Synced
               </span>
             ) : (
-              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-white text-slate-500 border border-slate-200 whitespace-nowrap">
-                Optional Backup
+              <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                Auto-Saves
               </span>
             )}
           </div>
@@ -409,7 +409,7 @@ export default function VehicleRepairsAndDocs({
           className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto h-10 sm:h-9 px-3 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold shadow-2xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 whitespace-nowrap active:scale-[0.98]"
         >
           {isMirroringDrive ? <Loader2 size={13} className="animate-spin shrink-0" /> : <Cloud size={13} className="shrink-0" />}
-          <span>{isMirroringDrive ? 'Syncing...' : 'Mirror to Drive'}</span>
+          <span>{isMirroringDrive ? 'Syncing...' : 'Re-Sync Drive'}</span>
         </button>
       </div>
 

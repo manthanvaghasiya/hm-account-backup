@@ -14,6 +14,7 @@ import { sendAutoDealNotification, buildPurchaseMessage, buildSaleMessage } from
 import { deleteFileFromR2, isSafeDocumentKey } from '@/lib/r2Storage';
 import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
 import { assertDayNotLocked } from '@/lib/dailyClosing';
+import { scheduleAutoDriveDocsMirror } from '@/lib/autoDriveSync';
 
 function safeParseJsonArray(raw) {
   if (!raw) return [];
@@ -718,6 +719,9 @@ export async function addVehicle(formData) {
 
     revalidatePath('/inventory');
     revalidatePath('/rojmel');
+    if (Array.isArray(uploadedDocs) && uploadedDocs.length > 0) {
+      scheduleAutoDriveDocsMirror(createdVehicleId, session?.name || session?.username || 'admin');
+    }
 
     // Non-blocking WhatsApp/SMS confirmation for Dealer/Legacy purchases (Customer deals trigger after e-Sign to avoid duplicates)
     if (sellerMobile && (purchasePartyType === 'DEALER' || isLegacy)) {
@@ -1129,6 +1133,9 @@ export async function sellVehicle(formData) {
     revalidatePath('/dashboard');
     revalidatePath('/rojmel');
     revalidatePath('/accounts');
+    if (Array.isArray(newSaleDocs) && newSaleDocs.length > 0) {
+      scheduleAutoDriveDocsMirror(vehicleId, session?.name || session?.username || 'admin');
+    }
 
     // Non-blocking WhatsApp/SMS confirmation for Dealer sales (Customer deals trigger after e-Sign to avoid duplicates)
     if (customerMobile && salePartyType === 'DEALER') {
@@ -1843,14 +1850,18 @@ export async function updateVehicleDocuments(vehicleId, receivedDocsArray) {
 
 export async function updateVehicleUploadedDocs(vehicleId, uploadedDocsArray) {
   try {
-    await requireAdmin();
+    const actor = await requireAdmin();
+    const cleanDocs = Array.isArray(uploadedDocsArray) ? uploadedDocsArray : [];
     await prisma.vehicle.update({
       where: { id: vehicleId },
       data: {
-        uploadedDocs: Array.isArray(uploadedDocsArray) ? uploadedDocsArray : [],
+        uploadedDocs: cleanDocs,
       }
     });
     revalidatePath('/inventory');
+    if (cleanDocs.length > 0) {
+      scheduleAutoDriveDocsMirror(vehicleId, actor?.name || actor?.username || 'admin');
+    }
     return { success: true };
   } catch (error) {
     console.error('Failed to update uploaded documents:', error);

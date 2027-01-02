@@ -8,6 +8,7 @@ import { sendAutoDealNotification, buildBookingTokenMessage } from '@/lib/messag
 import { markDraftAgreementsOutdated } from '@/lib/agreementStatus';
 import { toDecimal, math } from '@/lib/math';
 import { assertDayNotLocked } from '@/lib/dailyClosing';
+import { scheduleAutoDriveDocsMirror } from '@/lib/autoDriveSync';
 
 /**
  * Record a new Advance Booking Token
@@ -219,6 +220,9 @@ export async function addToken(formData) {
     revalidatePath('/dashboard');
 
     // Non-blocking WhatsApp/SMS confirmation for Dealer tokens (Customer deals trigger after e-Sign / wet-sign to avoid duplicates)
+    if (Array.isArray(uploadedDocs) && uploadedDocs.length > 0) {
+      scheduleAutoDriveDocsMirror(vehicleId, 'token-upload');
+    }
     if (customerMobile && partyType === 'DEALER') {
       const vehicleLabel = `${vehicle.make} ${vehicle.model}${
         vehicle.registration ? ` (${vehicle.registration})` : ''
@@ -451,6 +455,9 @@ export async function editToken(formData) {
     revalidatePath('/rojmel');
     revalidatePath('/dashboard');
     revalidatePath('/profit');
+    if (Array.isArray(uploadedDocs) && uploadedDocs.length > 0) {
+      scheduleAutoDriveDocsMirror(vehicleId, 'token-upload');
+    }
     return { success: true };
   } catch (error) {
     console.error('Failed to edit token:', error);

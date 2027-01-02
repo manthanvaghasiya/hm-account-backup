@@ -67,8 +67,6 @@ export default function AgreementPreviewModal({
   const [isStartingEsign, setIsStartingEsign] = useState(false);
   const [isResendingLink, setIsResendingLink] = useState(false);
   const [isSendingLink, setIsSendingLink] = useState(false);
-  const [signMethod, setSignMethod] = useState('aadhaar'); // 'aadhaar' | 'virtual'
-  const [virtualEmail, setVirtualEmail] = useState('');
   const [isUploadingOffline, setIsUploadingOffline] = useState(false);
   const [isCancellingOffline, setIsCancellingOffline] = useState(false);
   const [pendingOfflineFile, setPendingOfflineFile] = useState(null);
@@ -433,16 +431,10 @@ export default function AgreementPreviewModal({
       toast.error('You are offline. Reconnect before starting e-Sign.');
       return;
     }
-    if (signMethod === 'virtual' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(virtualEmail.trim())) {
-      toast.error('Enter a valid customer email address for Virtual e-Sign (Email OTP).');
-      return;
-    }
     setIsStartingEsign(true);
     try {
       const res = await initiateInAppEsign({
         agreementId: agreement.id,
-        signMethod,
-        signerEmail: virtualEmail.trim(),
       });
       if (res?.success && res.agreement) {
         onAgreementUpdated?.(res.agreement);
@@ -468,8 +460,6 @@ export default function AgreementPreviewModal({
         agreementId: agreement.id,
         channel,
         lang: msgLang,
-        signMethod,
-        signerEmail: virtualEmail.trim(),
       });
       if (res?.agreement) {
         onAgreementUpdated?.(res.agreement);
@@ -750,8 +740,6 @@ export default function AgreementPreviewModal({
     setCopiedLink(false);
     setLastSyncNote('');
     setWaLog(null);
-    setSignMethod('aadhaar');
-    setVirtualEmail('');
     if (offlineInputRef.current) offlineInputRef.current.value = '';
     onClose?.();
   };
@@ -1551,7 +1539,7 @@ export default function AgreementPreviewModal({
                       </span>
                     ) : (
                       <span className="text-[10px] font-semibold text-slate-400">
-                        {signMethod === 'virtual' ? 'Email OTP fallback' : 'No email needed'}
+                        Aadhaar / Virtual
                       </span>
                     )}
                   </div>
@@ -1607,50 +1595,13 @@ export default function AgreementPreviewModal({
                     </div>
                   </div>
 
-                  {/* Sign Method Switch: Aadhaar OTP vs Virtual Email OTP Fallback */}
-                  <div className="flex flex-col gap-2">
-                    <div className="grid grid-cols-2 rounded-xl bg-white border border-slate-200 p-1 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setSignMethod('aadhaar')}
-                        className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                          signMethod === 'aadhaar'
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        Aadhaar OTP
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSignMethod('virtual')}
-                        className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                          signMethod === 'virtual'
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        Email OTP (Virtual)
-                      </button>
-                    </div>
-                    {signMethod === 'virtual' && (
-                      <input
-                        type="email"
-                        value={virtualEmail}
-                        onChange={(e) => setVirtualEmail(e.target.value)}
-                        placeholder="Customer email for Virtual e-Sign OTP"
-                        className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                      />
-                    )}
-                  </div>
-
                   {/* Live Pending Verification Banner (Prevents staff from thinking unsigned QR = done!) */}
                   {agreement.status === 'PENDING_SIGN' && (
                     <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 flex flex-col gap-2">
                       <div className="flex items-start gap-2 text-[11px] font-bold text-amber-950">
                         <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
                         <span className="leading-snug">
-                          NOT Signed Yet — Waiting for customer Aadhaar OTP.
+                          NOT Signed Yet — Waiting for customer e-Sign verification.
                           {agreement.auditTrail?.invitationExpiryDate && (
                             <span className="block text-[10px] font-semibold text-amber-800 mt-0.5">
                               Link valid till: {agreement.auditTrail.invitationExpiryDate}
@@ -1715,15 +1666,11 @@ export default function AgreementPreviewModal({
                             {agreement.signingUrl
                               ? canEmbedSigningUrl
                                 ? 'Open Sandbox e-Sign Screen'
-                                : 'Open Aadhaar e-Sign (QR / Tab)'
-                              : signMethod === 'virtual'
-                                ? 'Start Virtual Email OTP e-Sign'
-                                : 'Start Aadhaar e-Sign'}
+                                : 'Open e-Sign (QR / Tab)'
+                              : 'Start e-Sign'}
                           </div>
                           <div className="text-[10px] font-medium text-emerald-100">
-                            {signMethod === 'virtual'
-                              ? 'Fallback when Aadhaar OTP is unavailable'
-                              : 'Opens big QR & verified Leegality tab'}
+                            Customer picks Aadhaar OTP or Virtual Sign on Leegality
                           </div>
                         </div>
                       </button>

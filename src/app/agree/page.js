@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, ShieldCheck, AlertTriangle, Loader2 } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, AlertTriangle, Loader2, ArrowRight, RefreshCw } from 'lucide-react';
 
 const TERMS_BY_TYPE = {
   PURCHASE: [
@@ -42,7 +42,31 @@ function AgreeContent() {
   const [error, setError] = useState(token ? '' : 'Missing consent link token. Please open the link sent by Hariram Motors.');
   const [summary, setSummary] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [agreedAt, setAgreedAt] = useState(null);
+
+  const loadSummary = async (showSpinner = false) => {
+    if (!token) return;
+    if (showSpinner) setRefreshing(true);
+    try {
+      const res = await fetch(`/api/agree?token=${encodeURIComponent(token)}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setError(data.error || 'This link is invalid or expired.');
+        return;
+      }
+      setSummary(data.summary);
+      if (data.summary?.agreed) {
+        setAgreedAt(data.summary.agreedAt || new Date().toISOString());
+      }
+    } catch {
+      if (showSpinner) {
+        setError('Could not connect. Please check your internet and try again.');
+      }
+    } finally {
+      if (showSpinner) setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     if (!token) return;
@@ -88,7 +112,17 @@ function AgreeContent() {
         return;
       }
       setAgreedAt(data.agreedAt || new Date().toISOString());
-      setSummary((prev) => (prev ? { ...prev, agreed: true, agreedAt: data.agreedAt } : prev));
+      setSummary((prev) =>
+        prev
+          ? {
+              ...prev,
+              agreed: true,
+              agreedAt: data.agreedAt,
+              signingUrl: data.signingUrl || prev.signingUrl || null,
+              isCompleted: Boolean(data.isCompleted ?? prev.isCompleted),
+            }
+          : prev
+      );
     } catch {
       setError('Network error. Please try again.');
     } finally {
@@ -195,6 +229,12 @@ function AgreeContent() {
                   <Loader2 className="w-5 h-5 animate-spin" />
                   Recording Consent...
                 </>
+              ) : summary.hasSigningUrl ? (
+                <>
+                  <ShieldCheck className="w-5 h-5" />
+                  I Agree &amp; Continue
+                  <ArrowRight className="w-5 h-5" />
+                </>
               ) : (
                 <>
                   <ShieldCheck className="w-5 h-5" />
@@ -210,24 +250,81 @@ function AgreeContent() {
         )}
 
         {!loading && !error && summary && agreedAt && (
-          <div className="py-4 text-center flex flex-col items-center gap-3">
+          <div className="py-4 text-center flex flex-col items-center gap-4">
+            <div className="flex items-center gap-2 text-[11px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                1. Terms Accepted
+              </span>
+              <span className="text-slate-500">→</span>
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border ${
+                  summary.isCompleted
+                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                    : 'bg-violet-500/20 border-violet-400/40 text-violet-200'
+                }`}
+              >
+                {summary.isCompleted ? <CheckCircle2 className="w-3.5 h-3.5" /> : null}
+                {summary.isCompleted ? '2. Signed ✓' : '2. e-Sign Next'}
+              </span>
+            </div>
+
             <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center">
               <CheckCircle2 className="w-9 h-9 text-emerald-400" />
             </div>
-            <h1 className="text-xl font-black text-white m-0">Terms Consent Recorded</h1>
-            <p className="text-sm text-slate-300 m-0 leading-relaxed">
-              Thank you, <strong className="text-white">{summary.signerName}</strong>. Your agreement for{' '}
-              <strong className="text-white">{summary.vehicleLabel}</strong>
-              {summary.registration ? ` (${summary.registration})` : ''} has been securely confirmed.
-            </p>
+
+            <div>
+              <h1 className="text-xl font-black text-white m-0">
+                {summary.isCompleted ? 'Agreement Fully Signed' : 'Terms Consent Recorded'}
+              </h1>
+              <p className="text-sm text-slate-300 m-0 mt-1.5 leading-relaxed">
+                Thank you, <strong className="text-white">{summary.signerName}</strong>. Your agreement for{' '}
+                <strong className="text-white">{summary.vehicleLabel}</strong>
+                {summary.registration ? ` (${summary.registration})` : ''} has been securely confirmed.
+              </p>
+            </div>
+
             {formattedTime && (
               <div className="text-xs font-bold text-violet-200 bg-violet-950/70 border border-violet-500/30 rounded-full px-3.5 py-1.5">
                 Confirmed at {formattedTime} IST
               </div>
             )}
-            <p className="text-xs text-slate-400 m-0 mt-1">
-              Hariram Motors will now proceed with Aadhaar OTP e-Sign on your phone. You may safely close this page.
-            </p>
+
+            {summary.isCompleted ? (
+              <p className="text-xs text-emerald-300 font-semibold m-0 mt-1">
+                Your digital e-Sign is complete. You may safely close this page.
+              </p>
+            ) : summary.signingUrl ? (
+              <div className="w-full flex flex-col gap-2.5 pt-1">
+                <a
+                  href={summary.signingUrl}
+                  rel="noopener noreferrer"
+                  className="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-base shadow-lg transition-all flex items-center justify-center gap-2 no-underline"
+                >
+                  <span>Next: Continue to e-Sign</span>
+                  <ArrowRight className="w-5 h-5" />
+                </a>
+                <p className="text-[11px] text-slate-400 m-0 leading-relaxed">
+                  On the next screen, choose <strong className="text-slate-200">Aadhaar eSign</strong> or{' '}
+                  <strong className="text-slate-200">Virtual Sign (Mobile OTP)</strong> to complete signing.
+                </p>
+              </div>
+            ) : (
+              <div className="w-full flex flex-col items-center gap-2.5 pt-1">
+                <p className="text-xs text-slate-300 m-0 leading-relaxed">
+                  Your e-Sign link is being prepared by Hariram Motors. Tap below to check again in a few seconds.
+                </p>
+                <button
+                  type="button"
+                  disabled={refreshing}
+                  onClick={() => loadSummary(true)}
+                  className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-bold flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  {refreshing ? 'Checking...' : 'Check for e-Sign Link'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

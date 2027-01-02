@@ -4,6 +4,14 @@ import prisma from '@/lib/prisma';
 import { verifyTermsConsentToken } from '@/lib/consentToken';
 import { logAuditEvent } from '@/lib/auditLog';
 
+function safeSigningUrl(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(trimmed)) return trimmed;
+  return null;
+}
+
 function getAgreementPublicSummary(agreement) {
   const prevTrail =
     agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
@@ -11,6 +19,8 @@ function getAgreementPublicSummary(agreement) {
       : {};
   const consent = prevTrail.termsConsent?.agreed ? prevTrail.termsConsent : null;
   const v = agreement.vehicle || {};
+  const isCompleted = ['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status);
+  const validSigningUrl = safeSigningUrl(agreement.signingUrl);
   return {
     agreementType: agreement.agreementType,
     status: agreement.status,
@@ -21,6 +31,10 @@ function getAgreementPublicSummary(agreement) {
     place: prevTrail.place || 'Surat, Gujarat',
     agreed: Boolean(consent),
     agreedAt: consent?.agreedAt || null,
+    isCompleted,
+    hasSigningUrl: Boolean(validSigningUrl),
+    // Security gate: only reveal the Leegality signing URL AFTER Terms are accepted
+    signingUrl: consent && !isCompleted ? validSigningUrl : null,
   };
 }
 
@@ -96,6 +110,7 @@ export async function GET(request) {
         status: true,
         signerName: true,
         dealAmount: true,
+        signingUrl: true,
         auditTrail: true,
         vehicle: {
           select: {
@@ -162,6 +177,7 @@ export async function POST(request) {
           status: true,
           signerName: true,
           dealAmount: true,
+          signingUrl: true,
           auditTrail: true,
           vehicle: {
             select: { make: true, model: true, year: true, registration: true },
@@ -174,11 +190,15 @@ export async function POST(request) {
         agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
           ? agreement.auditTrail
           : {};
+      const isCompleted = ['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status);
+      const validSigningUrl = !isCompleted ? safeSigningUrl(agreement.signingUrl) : null;
 
       if (prevTrail.termsConsent?.agreed) {
         return {
           alreadyAgreed: true,
           agreedAt: prevTrail.termsConsent.agreedAt,
+          signingUrl: validSigningUrl,
+          isCompleted,
         };
       }
 
@@ -202,7 +222,7 @@ export async function POST(request) {
         },
       });
 
-      return { alreadyAgreed: false, agreedAt, agreement };
+      return { alreadyAgreed: false, agreedAt, agreement, signingUrl: validSigningUrl, isCompleted };
     });
 
     if (txResult.notFound) {
@@ -215,10 +235,12 @@ export async function POST(request) {
         agreed: true,
         alreadyAgreed: true,
         agreedAt: txResult.agreedAt,
+        signingUrl: txResult.signingUrl || null,
+        isCompleted: Boolean(txResult.isCompleted),
       });
     }
 
-    const { agreement, agreedAt } = txResult;
+    const { agreement, agreedAt, signingUrl, isCompleted } = txResult;
 
     await prisma.auditLog
       .create({
@@ -243,7 +265,13 @@ export async function POST(request) {
       },
     });
 
-    return agreeJson({ ok: true, agreed: true, agreedAt });
+    return agreeJson({
+      ok: true,
+      agreed: true,
+      agreedAt,
+      signingUrl: signingUrl || null,
+      isCompleted: Boolean(isCompleted),
+    });
   } catch (err) {
     console.error('agree POST error:', err?.message);
     return agreeJson({ ok: false, error: 'Could not record agreement. Please try again.' }, 500);

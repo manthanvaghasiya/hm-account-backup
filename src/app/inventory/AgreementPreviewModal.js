@@ -631,21 +631,31 @@ export default function AgreementPreviewModal({
   };
 
   const handleTermsConsent = async (mode) => {
+    if (!guardPdfSaved()) return;
     if (!agreement?.id || termsBusy) return;
     setTermsBusy(true);
     try {
       const res = await createTermsConsentLink({ agreementId: agreement.id });
       if (!res?.success || !res.url) {
-        toast.error(res?.error || 'Could not create terms consent link.');
+        toast.error(res?.error || 'Could not create customer link.');
         return;
+      }
+      if (res.agreement) {
+        onAgreementUpdated?.(res.agreement);
       }
       if (mode === 'whatsapp' && res.whatsappUrl) {
         window.open(res.whatsappUrl, '_blank', 'noopener,noreferrer');
-        toast.success('Opened WhatsApp with Terms & Conditions consent link!');
+        toast.success(
+          res.hasSigningUrl
+            ? 'Opened WhatsApp with 1-link (Terms → e-Sign)!'
+            : 'Opened WhatsApp with Terms consent link!'
+        );
       } else if (navigator?.clipboard) {
         await navigator.clipboard.writeText(res.url);
         setCopiedTerms(true);
-        toast.success('Terms consent link copied!');
+        toast.success(
+          res.hasSigningUrl ? '1-Link (Terms → e-Sign) copied!' : 'Terms consent link copied!'
+        );
         setTimeout(() => setCopiedTerms(false), 2000);
       }
     } finally {
@@ -1548,7 +1558,7 @@ export default function AgreementPreviewModal({
                   <div className="rounded-xl bg-white border border-violet-200/80 p-3 flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-black uppercase tracking-wider text-violet-900">
-                        Terms &amp; Conditions Consent
+                        1-Link: Terms → e-Sign
                       </span>
                       {agreement.auditTrail?.termsConsent?.agreed ? (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
@@ -1556,7 +1566,7 @@ export default function AgreementPreviewModal({
                           Agreed
                         </span>
                       ) : (
-                        <span className="text-[10px] font-semibold text-slate-400">Optional pre-step</span>
+                        <span className="text-[10px] font-semibold text-violet-600">Single link</span>
                       )}
                     </div>
                     {agreement.auditTrail?.termsConsent?.agreedAt && (
@@ -1576,21 +1586,21 @@ export default function AgreementPreviewModal({
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
-                        disabled={termsBusy}
+                        disabled={mustSavePdfFirst || termsBusy}
                         onClick={() => handleTermsConsent('whatsapp')}
                         className="py-1.5 px-2.5 rounded-lg bg-[#25D366]/10 hover:bg-[#25D366]/20 border border-[#25D366]/30 text-emerald-800 text-[10px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer"
                       >
                         <MessageSquare size={11} />
-                        WhatsApp Terms
+                        Send 1-Link (WA)
                       </button>
                       <button
                         type="button"
-                        disabled={termsBusy}
+                        disabled={mustSavePdfFirst || termsBusy}
                         onClick={() => handleTermsConsent('copy')}
                         className="py-1.5 px-2.5 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-[10px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer"
                       >
                         {copiedTerms ? <Check size={11} /> : <Copy size={11} />}
-                        {copiedTerms ? 'Copied!' : 'Copy Link'}
+                        {copiedTerms ? 'Copied!' : 'Copy 1-Link'}
                       </button>
                     </div>
                   </div>

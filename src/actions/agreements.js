@@ -1744,6 +1744,29 @@ export async function createTermsConsentLink({ agreementId, ttlHours = 72 }) {
       return { success: false, error: 'Agreement not found.' };
     }
 
+    // Auto-prepare the Leegality e-Sign session (reusing existing active session!)
+    // so the single customer link seamlessly flows: Terms → Accept → Next → e-Sign.
+    let activeAgreement = agreement;
+    let serializedUpdated = null;
+    if (
+      agreement.partyType !== 'DEALER' &&
+      !['COMPLETED', 'OFFLINE_SIGNED'].includes(agreement.status) &&
+      !agreement.signingUrl &&
+      agreement.unsignedPdfKey &&
+      cleanTenDigitMobile(agreement.signerMobile)
+    ) {
+      const esignRes = await initiateInAppEsign({ agreementId: agreement.id });
+      if (esignRes?.success && esignRes.agreement) {
+        serializedUpdated = esignRes.agreement;
+        activeAgreement = {
+          ...agreement,
+          signingUrl: esignRes.signingUrl || esignRes.agreement.signingUrl,
+          status: esignRes.agreement.status,
+          auditTrail: esignRes.agreement.auditTrail,
+        };
+      }
+    }
+
     const { token, expiresAt } = signTermsConsentToken(agreement.id, ttlHours);
     let baseUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
     if (!baseUrl) {
@@ -1761,14 +1784,16 @@ export async function createTermsConsentLink({ agreementId, ttlHours = 72 }) {
     const vehicleLabel = [agreement.vehicle?.make, agreement.vehicle?.model, agreement.vehicle?.registration]
       .filter(Boolean)
       .join(' ');
-    const message = `Namaste ${agreement.signerName || 'Customer'}, please review and confirm the Terms & Conditions for your Hariram Motors deal (${vehicleLabel}) here: ${url}`;
+    const message = activeAgreement.signingUrl
+      ? `Namaste ${agreement.signerName || 'Customer'}, please accept the Terms & Conditions and complete e-Sign for your Hariram Motors deal (${vehicleLabel}) using this single link: ${url}`
+      : `Namaste ${agreement.signerName || 'Customer'}, please review and confirm the Terms & Conditions for your Hariram Motors deal (${vehicleLabel}) here: ${url}`;
     const whatsappUrl = mobile10
       ? `https://wa.me/91${mobile10}?text=${encodeURIComponent(message)}`
       : `https://wa.me/?text=${encodeURIComponent(message)}`;
 
     const prevTrail =
-      agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
-        ? agreement.auditTrail
+      activeAgreement.auditTrail && typeof activeAgreement.auditTrail === 'object' && !Array.isArray(activeAgreement.auditTrail)
+        ? activeAgreement.auditTrail
         : {};
 
     logAuditEvent({
@@ -1776,7 +1801,11 @@ export async function createTermsConsentLink({ agreementId, ttlHours = 72 }) {
       actor,
       target: `VehicleAgreement:${agreement.id}`,
       outcome: 'SUCCESS',
-      meta: { agreementType: agreement.agreementType, expiresAt },
+      meta: {
+        agreementType: agreement.agreementType,
+        expiresAt,
+        hasSigningUrl: Boolean(activeAgreement.signingUrl),
+      },
     });
 
     return {
@@ -1784,6 +1813,8 @@ export async function createTermsConsentLink({ agreementId, ttlHours = 72 }) {
       url,
       expiresAt,
       whatsappUrl,
+      hasSigningUrl: Boolean(activeAgreement.signingUrl),
+      agreement: serializedUpdated,
       agreed: Boolean(prevTrail.termsConsent?.agreed),
       agreedAt: prevTrail.termsConsent?.agreedAt || null,
     };

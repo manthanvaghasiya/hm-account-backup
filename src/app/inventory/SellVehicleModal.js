@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import VehicleSearchSelect from '@/components/VehicleSearchSelect';
 import PartyTypeToggle from '@/components/PartyTypeToggle';
 import DocumentUploader from '@/components/DocumentUploader';
+import AddressScanButton from '@/components/AddressScanButton';
 import DealProgressStepper from '@/components/DealProgressStepper';
 import { cleanupPendingUploads } from '@/lib/shareHelper';
 import { generateVehicleAgreement } from '@/actions/agreements';
@@ -879,9 +880,22 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
 
                     {salePartyType === 'CUSTOMER' && (
                       <div className="mt-3">
-                        <label className="text-[11px] uppercase font-bold text-slate-500 mb-2 block tracking-wider">
-                          Customer Full Address (Village / City) <span className="text-red-500">*</span>
-                        </label>
+                        <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                          <label className="text-[11px] uppercase font-bold text-slate-500 block tracking-wider">
+                            Customer Full Address (Village / City) <span className="text-red-500">*</span>
+                          </label>
+                          <AddressScanButton
+                            compact
+                            existingDocs={(uploadedDocs || []).filter((d) =>
+                              /aadhaa?r|rc\s*(back|front|book)/i.test(String(d?.docType || '')) &&
+                              !String(d?.mimeType || '').includes('pdf')
+                            )}
+                            onAddressCaptured={(addr) => {
+                              setBuyerAddress(addr);
+                              setBuyerCity(addr);
+                            }}
+                          />
+                        </div>
                         <input
                           type="text"
                           required
@@ -891,7 +905,7 @@ export default function SellVehicleModal({ inStock, accounts, initialOpen = fals
                             setBuyerCity(e.target.value);
                           }}
                           maxLength={140}
-                          placeholder="Type full address manually (Village / Area, City)"
+                          placeholder="Type full address or tap Scan Address (Aadhaar Back / RC)"
                           className="w-full p-4 rounded-xl border border-transparent bg-slate-100 shadow-inner text-[15px] font-semibold outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 transition-all text-slate-700"
                         />
                       </div>

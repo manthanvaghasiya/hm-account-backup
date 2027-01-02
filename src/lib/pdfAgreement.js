@@ -272,7 +272,6 @@ async function renderGujaratiSaleBillBookPdf({
   const dateDisplay = formatNumericDate(dealDate);
   const { weekday: dealDayEn, timeStr: dealTimeStr } = formatDayAndTime(dealDate, handoverTime);
   const resolvedSeller = sanitizeWinAnsi(sellerName || 'Hariram Motors') || 'Hariram Motors';
-  const resolvedSellerMobile = sanitizeWinAnsi(sellerMobile || '');
   // Single manually-typed address printed on the `રહેવાસી` line (no duplicate under customer name)
   const resolvedBuyerAddress = sanitizeWinAnsi(partyAddress || buyerCity || place || '').trim() || '-';
   const rc = rcDetails && typeof rcDetails === 'object' ? rcDetails : {};
@@ -283,11 +282,8 @@ async function renderGujaratiSaleBillBookPdf({
   const engineVal = sanitizeWinAnsi(rc.engineNumber || 'As per RC Book').trim() || 'As per RC Book';
   const colorVal = sanitizeWinAnsi(rc.color || '-').trim() || '-';
 
-  // Row 1: Mobiles
+  // Row 1: Buyer Mobile (seller mobile removed from SALE Bill-Book layout)
   drawFittedText(page, partyMobile || '-', S.buyerMobile, fontBold, 9.5, ink, { yOffsetPt: 3.5 });
-  if (resolvedSellerMobile) {
-    drawFittedText(page, resolvedSellerMobile, S.sellerMobile, fontBold, 9.5, ink, { yOffsetPt: 3.5 });
-  }
 
   // Row 2: Names — NO duplicate address below buyer name, so long customer names get full 2-line room!
   const buyerNameBox = pxBoxToPdfBox(S.buyerName);

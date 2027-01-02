@@ -23,6 +23,7 @@ import {
 import toast from 'react-hot-toast';
 import PartyTypeToggle from '@/components/PartyTypeToggle';
 import DocumentUploader from '@/components/DocumentUploader';
+import AddressScanButton from '@/components/AddressScanButton';
 import DealProgressStepper from '@/components/DealProgressStepper';
 import { cleanupPendingUploads } from '@/lib/shareHelper';
 import { generateVehicleAgreement } from '@/actions/agreements';
@@ -1158,9 +1159,22 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
 
                     {needsEsignStep && (
                       <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500">
-                          Seller Full Address (Village / City) <span className="text-red-500">*</span>
-                        </label>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500">
+                            Seller Full Address (Village / City) <span className="text-red-500">*</span>
+                          </label>
+                          <AddressScanButton
+                            compact
+                            existingDocs={(uploadedDocs || []).filter((d) =>
+                              /aadhaa?r|rc\s*(back|front|book)/i.test(String(d?.docType || '')) &&
+                              !String(d?.mimeType || '').includes('pdf')
+                            )}
+                            onAddressCaptured={(addr) => {
+                              setSellerAddress(addr);
+                              setSellerCity(addr);
+                            }}
+                          />
+                        </div>
                         <input
                           type="text"
                           required
@@ -1170,7 +1184,7 @@ export default function AddVehicleModal({ accounts, vehicleModels, addVehicleAct
                             setSellerCity(e.target.value);
                           }}
                           maxLength={140}
-                          placeholder="Type full address manually (Village / Area, City)"
+                          placeholder="Type full address or tap Scan Address (Aadhaar Back / RC)"
                           className="w-full p-3.5 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 font-semibold transition-all"
                         />
                       </div>

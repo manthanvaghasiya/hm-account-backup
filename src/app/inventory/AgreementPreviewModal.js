@@ -30,6 +30,7 @@ import toast from 'react-hot-toast';
 import { shareDocumentWithFallback } from '@/lib/shareHelper';
 import { usePreferences, hapticTap } from '@/lib/usePreferences';
 import { uploadDocumentToCloud } from '@/lib/uploadClient';
+import AddressScanButton from '@/components/AddressScanButton';
 import {
   generateVehicleAgreement,
   initiateInAppEsign,
@@ -41,6 +42,7 @@ import {
   sendDealConfirmationNotification,
   resendSignedAgreementPdf,
   createTermsConsentLink,
+  getVehicleAddressDocs,
 } from '@/actions/agreements';
 
 import {
@@ -92,15 +94,34 @@ export default function AgreementPreviewModal({
   const [rcEditedForId, setRcEditedForId] = useState(null);
   const [billForm, setBillForm] = useState({ partyAddress: '', handoverTime: '', commissionAmount: '', balanceDueDays: '' });
   const [billEditedForId, setBillEditedForId] = useState(null);
+  const [addressSourceDocs, setAddressSourceDocs] = useState([]);
 
   const agreementId = agreement?.id;
   const agreementStatus = agreement?.status;
+  const agreementVehicleId = agreement?.vehicleId;
+  const agreementTokenId = agreement?.tokenId;
   const agreementSigningUrl = agreement?.signingUrl;
   const isSigned = ['COMPLETED', 'OFFLINE_SIGNED'].includes(agreementStatus);
   const qrDataUrl =
     isOpen && !isSigned && agreementSigningUrl && qrState.url === agreementSigningUrl
       ? qrState.dataUrl
       : '';
+
+  // Load any already-uploaded Aadhaar / RC image refs for 1-tap address auto-capture
+  useEffect(() => {
+    if (!isOpen || !agreementVehicleId || isSigned) return;
+    let active = true;
+    getVehicleAddressDocs({ vehicleId: agreementVehicleId, tokenId: agreementTokenId || null })
+      .then((res) => {
+        if (active && Array.isArray(res?.docs)) {
+          setAddressSourceDocs(res.docs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, agreementVehicleId, agreementTokenId, isSigned]);
 
   useEffect(() => {
     let active = true;
@@ -227,6 +248,7 @@ export default function AgreementPreviewModal({
   })();
 
   const handlePrint = async () => {
+    if (!guardPdfSaved()) return;
     setIsPrinting(true);
     try {
       const res = await fetch(pdfUrl, { cache: 'no-store' });
@@ -310,8 +332,37 @@ export default function AgreementPreviewModal({
           balanceDueDays: savedBill.balanceDueDays || '',
         };
 
-  const hasAddress = Boolean(String(currentBill.partyAddress || '').trim());
+  const savedAddress = String(savedBill.partyAddress || '').trim();
+  const currentAddress = String(currentBill.partyAddress || '').trim();
+  const hasAddress = Boolean(currentAddress);
+  const isAddressSaved = Boolean(savedAddress);
   const isAddressRequired = isCustomerDeal && agreement.agreementType !== 'BOOKING_TOKEN';
+
+  const isPdfDetailsDirty =
+    !isSigned &&
+    (currentAddress !== savedAddress ||
+      String(currentRc.engineNumber || '').trim() !== String(savedRc.engineNumber || '').trim() ||
+      String(currentRc.chassisNumber || '').trim() !== String(savedRc.chassisNumber || '').trim() ||
+      String(currentRc.color || '').trim() !== String(savedRc.color || '').trim() ||
+      String(currentBill.handoverTime || '').trim() !== String(savedBill.handoverTime || '').trim() ||
+      String(currentBill.commissionAmount || '').trim() !==
+        String(savedBill.commissionAmount ? savedBill.commissionAmount : '').trim() ||
+      String(currentBill.balanceDueDays || '').trim() !== String(savedBill.balanceDueDays || '').trim());
+
+  const mustSavePdfFirst = !isSigned && ((isAddressRequired && (!hasAddress || !isAddressSaved)) || isPdfDetailsDirty);
+
+  const guardPdfSaved = () => {
+    if (!mustSavePdfFirst) return true;
+    setShowRcEditor(true);
+    setViewMode('PDF');
+    setMobileTab('ACTIONS');
+    if (isAddressRequired && !hasAddress) {
+      toast.error('Please enter or scan Customer Full Address first.');
+    } else {
+      toast.error('Click "Save & Regenerate PDF" first so your changes appear on the PDF.');
+    }
+    return false;
+  };
 
   const hasAnyRc = Boolean(
     currentRc.engineNumber ||
@@ -377,11 +428,7 @@ export default function AgreementPreviewModal({
   };
 
   const handleStartInAppEsign = async () => {
-    if (isAddressRequired && !String(currentBill.partyAddress || '').trim()) {
-      setShowRcEditor(true);
-      toast.error('Please enter Customer Full Address & click Save & Regenerate PDF first.');
-      return;
-    }
+    if (!guardPdfSaved()) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       toast.error('You are offline. Reconnect before starting e-Sign.');
       return;
@@ -410,6 +457,7 @@ export default function AgreementPreviewModal({
   };
 
   const handleResendFreshLink = async (channel = 'WHATSAPP') => {
+    if (!guardPdfSaved()) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       toast.error('You are offline. Reconnect before re-sending signing links.');
       return;
@@ -443,6 +491,7 @@ export default function AgreementPreviewModal({
   };
 
   const handleSendLink = async (channel) => {
+    if (!guardPdfSaved()) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       toast.error('You are offline. Reconnect before sending signing links.');
       return;
@@ -614,8 +663,9 @@ export default function AgreementPreviewModal({
     }
   };
 
-  const handleSharePdf = () =>
-    shareDocumentWithFallback({
+  const handleSharePdf = () => {
+    if (!guardPdfSaved()) return;
+    return shareDocumentWithFallback({
       fileUrl: pdfUrl,
       fileName: `${agreement.agreementType}-${agreement.id}.pdf`,
       mimeType: 'application/pdf',
@@ -624,6 +674,7 @@ export default function AgreementPreviewModal({
       recipientMobile: agreement.signerMobile || '',
       onCopiedFallback: () => toast.success('PDF share link copied'),
     });
+  };
 
   const handleCheckStatusNow = async () => {
     if (!agreement?.id || isCheckingStatus) return;
@@ -695,6 +746,7 @@ export default function AgreementPreviewModal({
     setShowRcEditor(true);
     setRcEditedForId(null);
     setBillEditedForId(null);
+    setAddressSourceDocs([]);
     setCopiedLink(false);
     setLastSyncNote('');
     setWaLog(null);
@@ -784,7 +836,9 @@ export default function AgreementPreviewModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode('SIGN')}
+                  onClick={() => {
+                    if (guardPdfSaved()) setViewMode('SIGN');
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
                     viewMode === 'SIGN'
                       ? 'bg-emerald-600 text-white shadow-sm'
@@ -1150,19 +1204,31 @@ export default function AgreementPreviewModal({
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4" style={{ scrollbarWidth: 'thin' }}>
               {/* EDIT PDF DETAILS (MOVED TO FIRST POSITION — SINGLE COMPULSORY ADDRESS, NO KM/FUEL) */}
               {!isSigned && (
-                <div className={`rounded-2xl border p-3.5 flex flex-col gap-2.5 ${isAddressRequired && !hasAddress ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50/60'}`}>
+                <div
+                  className={`rounded-2xl border p-3.5 flex flex-col gap-2.5 ${
+                    isAddressRequired && !hasAddress
+                      ? 'border-rose-300 bg-rose-50/40'
+                      : mustSavePdfFirst
+                        ? 'border-amber-400 bg-amber-50/50'
+                        : 'border-slate-200 bg-slate-50/60'
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => setShowRcEditor((prev) => !prev)}
                     className="flex items-center justify-between gap-2 text-left w-full"
                   >
                     <div className="min-w-0">
-                      <div className="text-[11px] uppercase font-black tracking-wider text-slate-700 flex items-center gap-1.5">
+                      <div className="text-[11px] uppercase font-black tracking-wider text-slate-700 flex items-center gap-1.5 flex-wrap">
                         <FileText size={13} className="text-amber-600" />
                         <span>Edit PDF Details</span>
                         {isAddressRequired && !hasAddress ? (
                           <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-bold normal-case tracking-normal">
                             Address Required
+                          </span>
+                        ) : mustSavePdfFirst ? (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-bold normal-case tracking-normal">
+                            Save Required
                           </span>
                         ) : hasAnyRc ? (
                           <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold normal-case tracking-normal">
@@ -1182,24 +1248,41 @@ export default function AgreementPreviewModal({
                   {showRcEditor && (
                     <div className="flex flex-col gap-2 pt-2 border-t border-slate-200/80">
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                          Customer Full Address (Village / City){isAddressRequired ? <span className="text-rose-600"> *</span> : null}
-                        </label>
+                        <div className="flex items-center justify-between gap-1.5 mb-1 flex-wrap">
+                          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                            Customer Full Address (Village / City){isAddressRequired ? <span className="text-rose-600"> *</span> : null}
+                          </label>
+                          <AddressScanButton
+                            compact
+                            existingDocs={addressSourceDocs}
+                            onAddressCaptured={(addr) => {
+                              updateBillField('partyAddress', addr);
+                            }}
+                          />
+                        </div>
                         <input
                           type="text"
                           required={isAddressRequired}
                           value={currentBill.partyAddress}
                           onChange={(e) => updateBillField('partyAddress', e.target.value)}
-                          placeholder="Type full address manually (Village / Area, City)"
+                          placeholder="Type address or tap Scan Address (Aadhaar Back / RC)"
                           className={`w-full px-2.5 py-2 rounded-lg bg-white border text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-500 ${
-                            isAddressRequired && !hasAddress ? 'border-rose-400 ring-1 ring-rose-200' : 'border-slate-200'
+                            isAddressRequired && !hasAddress
+                              ? 'border-rose-400 ring-1 ring-rose-200'
+                              : mustSavePdfFirst
+                                ? 'border-amber-400 ring-1 ring-amber-200'
+                                : 'border-slate-200'
                           }`}
                         />
-                        {isAddressRequired && !hasAddress && (
+                        {isAddressRequired && !hasAddress ? (
                           <p className="m-0 mt-1 text-[10px] font-semibold text-rose-600">
-                            Compulsory: enter customer address manually before saving PDF.
+                            Compulsory: type or scan customer address from Aadhaar Back / RC before saving PDF.
                           </p>
-                        )}
+                        ) : mustSavePdfFirst ? (
+                          <p className="m-0 mt-1 text-[10px] font-semibold text-amber-800">
+                            Click <strong>Save &amp; Regenerate PDF</strong> below to apply changes before e-Sign / Print.
+                          </p>
+                        ) : null}
                       </div>
                       <input
                         type="text"
@@ -1251,10 +1334,18 @@ export default function AgreementPreviewModal({
                         type="button"
                         disabled={isRegenerating}
                         onClick={handleRefreshPdf}
-                        className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                        className={`w-full py-2.5 rounded-lg text-white text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer transition-all ${
+                          mustSavePdfFirst && hasAddress
+                            ? 'bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-300 shadow-sm'
+                            : 'bg-indigo-600 hover:bg-indigo-700'
+                        }`}
                       >
                         <RefreshCw size={12} className={isRegenerating ? 'animate-spin' : ''} />
-                        {isRegenerating ? 'Updating PDF...' : 'Save & Regenerate PDF'}
+                        {isRegenerating
+                          ? 'Updating PDF...'
+                          : mustSavePdfFirst && hasAddress
+                            ? 'Save & Regenerate PDF (Required)'
+                            : 'Save & Regenerate PDF'}
                       </button>
                     </div>
                   )}
@@ -1596,34 +1687,47 @@ export default function AgreementPreviewModal({
                       <span>{isRegenerating ? 'Generating Draft PDF...' : 'Generate Draft PDF First'}</span>
                     </button>
                   ) : (
-                  <button
-                    type="button"
-                    disabled={isStartingEsign || isResendingLink || (!agreement.signingUrl && !/^[6-9]\d{9}$/.test(String(agreement.signerMobile || '').replace(/\D/g, '').slice(-10)))}
-                    onClick={handleStartInAppEsign}
-                    className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm shadow-emerald-600/20 transition-all flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
-                  >
-                    {isStartingEsign ? (
-                      <Loader2 size={18} className="animate-spin shrink-0" />
-                    ) : (
-                      <Fingerprint size={18} className="shrink-0" />
-                    )}
-                    <div className="text-left leading-tight">
-                      <div className="text-xs sm:text-sm font-black">
-                        {agreement.signingUrl
-                          ? canEmbedSigningUrl
-                            ? 'Open Sandbox e-Sign Screen'
-                            : 'Open Aadhaar e-Sign (QR / Tab)'
-                          : signMethod === 'virtual'
-                            ? 'Start Virtual Email OTP e-Sign'
-                            : 'Start Aadhaar e-Sign'}
-                      </div>
-                      <div className="text-[10px] font-medium text-emerald-100">
-                        {signMethod === 'virtual'
-                          ? 'Fallback when Aadhaar OTP is unavailable'
-                          : 'Opens big QR & verified Leegality tab'}
-                      </div>
-                    </div>
-                  </button>
+                    <>
+                      {mustSavePdfFirst && (
+                        <div className={`rounded-xl border px-3 py-2 text-[11px] font-bold flex items-start gap-2 ${isAddressRequired && !hasAddress ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-300 text-amber-900'}`}>
+                          <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                          <span>
+                            {isAddressRequired && !hasAddress
+                              ? 'Enter or scan Customer Full Address in "Edit PDF Details" above first.'
+                              : 'Changes not saved on PDF yet — tap "Save & Regenerate PDF" above to unlock e-Sign.'}
+                          </span>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={mustSavePdfFirst || isStartingEsign || isResendingLink || (!agreement.signingUrl && !/^[6-9]\d{9}$/.test(String(agreement.signerMobile || '').replace(/\D/g, '').slice(-10)))}
+                        onClick={handleStartInAppEsign}
+                        className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm shadow-emerald-600/20 transition-all flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
+                      >
+                        {isStartingEsign ? (
+                          <Loader2 size={18} className="animate-spin shrink-0" />
+                        ) : (
+                          <Fingerprint size={18} className="shrink-0" />
+                        )}
+                        <div className="text-left leading-tight">
+                          <div className="text-xs sm:text-sm font-black">
+                            {agreement.signingUrl
+                              ? canEmbedSigningUrl
+                                ? 'Open Sandbox e-Sign Screen'
+                                : 'Open Aadhaar e-Sign (QR / Tab)'
+                              : signMethod === 'virtual'
+                                ? 'Start Virtual Email OTP e-Sign'
+                                : 'Start Aadhaar e-Sign'}
+                          </div>
+                          <div className="text-[10px] font-medium text-emerald-100">
+                            {signMethod === 'virtual'
+                              ? 'Fallback when Aadhaar OTP is unavailable'
+                              : 'Opens big QR & verified Leegality tab'}
+                          </div>
+                        </div>
+                      </button>
+                    </>
                   )}
 
                   {!agreement.signingUrl && !/^[6-9]\d{9}$/.test(String(agreement.signerMobile || '').replace(/\D/g, '').slice(-10)) && (
@@ -1710,7 +1814,7 @@ export default function AgreementPreviewModal({
                 {isCustomerDeal && !isSigned ? (
                   <button
                     type="button"
-                    disabled={isSendingLink}
+                    disabled={mustSavePdfFirst || isSendingLink}
                     onClick={() => handleSendLink('WHATSAPP')}
                     className="w-full py-2.5 px-3.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                   >

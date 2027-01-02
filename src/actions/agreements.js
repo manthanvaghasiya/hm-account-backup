@@ -1792,3 +1792,78 @@ export async function createTermsConsentLink({ agreementId, ttlHours = 72 }) {
     return { success: false, error: 'Could not generate terms consent link.' };
   }
 }
+
+const ADDRESS_DOC_PRIORITY = [
+  'Aadhaar Back',
+  'Aadhaar Front',
+  'Aadhar Card',
+  'RC Back',
+  'RC Front',
+  'RC Book',
+];
+
+/**
+ * Returns safe image document references (Aadhaar / RC) already uploaded on a
+ * vehicle or token so the UI can extract the customer address client-side with
+ * 1 tap (zero re-snapping, zero server-side OCR, zero ID number storage).
+ */
+export async function getVehicleAddressDocs({ vehicleId, tokenId = null } = {}) {
+  try {
+    await requireAdmin();
+    if (!vehicleId || typeof vehicleId !== 'string') {
+      return { success: true, docs: [] };
+    }
+
+    const [vehicle, token] = await Promise.all([
+      prisma.vehicle.findUnique({
+        where: { id: vehicleId },
+        select: { uploadedDocs: true },
+      }),
+      tokenId
+        ? prisma.vehicleToken.findUnique({
+            where: { id: tokenId },
+            select: { uploadedDocs: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const rawDocs = [
+      ...(Array.isArray(token?.uploadedDocs) ? token.uploadedDocs : []),
+      ...(Array.isArray(vehicle?.uploadedDocs) ? vehicle.uploadedDocs : []),
+    ];
+
+    const safeImageDocs = rawDocs
+      .filter((d) => {
+        if (!d || typeof d !== 'object' || !d.fileKey) return false;
+        if (!isSafeDocumentKey(d.fileKey)) return false;
+        const mime = String(d.mimeType || '').toLowerCase();
+        const key = String(d.fileKey || '').toLowerCase();
+        if (mime === 'application/pdf' || key.endsWith('.pdf')) return false;
+        return ADDRESS_DOC_PRIORITY.some(
+          (p) => p.toLowerCase() === String(d.docType || '').trim().toLowerCase()
+        );
+      })
+      .map((d) => ({
+        docType: String(d.docType || 'Document').trim(),
+        fileKey: String(d.fileKey),
+      }))
+      .sort((a, b) => {
+        const ai = ADDRESS_DOC_PRIORITY.findIndex((p) => p.toLowerCase() === a.docType.toLowerCase());
+        const bi = ADDRESS_DOC_PRIORITY.findIndex((p) => p.toLowerCase() === b.docType.toLowerCase());
+        return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+      });
+
+    // Deduplicate by fileKey
+    const seen = new Set();
+    const docs = [];
+    for (const d of safeImageDocs) {
+      if (seen.has(d.fileKey)) continue;
+      seen.add(d.fileKey);
+      docs.push(d);
+    }
+    return { success: true, docs };
+  } catch (error) {
+    console.error('getVehicleAddressDocs error:', error?.message);
+    return { success: false, docs: [] };
+  }
+}

@@ -376,24 +376,19 @@ function buildHtml(logoDataUri) {
   </div>
   <span class="phone-cap right">Office / Inquiry</span>
   <div class="phone-pill right"></div>
-  <div class="mode-micro-pill">SALE / વેચાણ</div>
 
   <!-- Title Pill -->
   <div class="pill-title">વાહન વેચાણ ખત</div>
 
-  <!-- Row 1: Mobiles -->
+  <!-- Row 1: Buyer Mobile -->
   <div class="lbl" style="left:42px; top:139px;">લેનાર મો. :</div>
   <div class="line-slot" style="left:118px; top:158px; width:190px;"></div>
-  <div class="lbl" style="left:486px; top:139px;">વેચનાર મો. :</div>
-  <div class="line-slot" style="left:560px; top:158px; width:184px;"></div>
 
-  <!-- Row 2: Names & Address -->
+  <!-- Row 2: Names (open space below Buyer Name for long names) -->
   <div class="lbl" style="left:42px; top:173px;">વાહન લેનાર :</div>
   <div class="line-slot" style="left:126px; top:192px; width:272px;"></div>
   <div class="lbl" style="left:412px; top:173px;">વાહન વેચનાર :</div>
   <div class="line-slot" style="left:492px; top:192px; width:254px;"></div>
-  <div class="line-slot" style="left:42px; top:216px; width:356px;"></div>
-  <div class="line-slot" style="left:42px; top:239px; width:356px;"></div>
 
   <!-- Row 3: 3 Framed Metadata Pills -->
   <div class="framed-box" style="left:42px; top:248px; width:246px; height:26px;"></div>

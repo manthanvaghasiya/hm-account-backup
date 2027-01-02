@@ -212,6 +212,18 @@ export default function AgreementPreviewModal({
   const statusInfo = STATUS_CONFIG[agreement.status] || STATUS_CONFIG.DRAFT;
   const isCustomerDeal = agreement.partyType !== 'DEALER';
   const showSignFrame = viewMode === 'SIGN' && agreement.signingUrl && !isSigned;
+  // External providers like app1.leegality.com send `X-Frame-Options: SAMEORIGIN` + `SameSite=Strict`,
+  // which makes every browser show "refused to connect" inside a cross-origin iframe.
+  // Only iframe same-origin sandbox URLs; for live providers render our executive QR + New Tab Launchpad.
+  const canEmbedSigningUrl = (() => {
+    if (!agreement.signingUrl || typeof window === 'undefined') return false;
+    try {
+      const target = new URL(agreement.signingUrl, window.location.origin);
+      return target.origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  })();
 
   const handlePrint = async () => {
     setIsPrinting(true);
@@ -901,19 +913,12 @@ export default function AgreementPreviewModal({
             <div className="px-3 sm:px-4 py-2 bg-slate-100/90 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-[11px] font-bold text-slate-600 truncate">
-                  {showSignFrame ? 'Live In-App Aadhaar e-Sign Session' : 'A4 Agreement Preview'}
+                  {showSignFrame
+                    ? canEmbedSigningUrl
+                      ? 'Sandbox Aadhaar e-Sign Session'
+                      : 'Customer Aadhaar e-Sign Station'
+                    : 'A4 Agreement Preview'}
                 </span>
-                {showSignFrame && agreement.signingUrl && (
-                  <a
-                    href={agreement.signingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2 py-0.5 rounded-md transition-colors shrink-0"
-                  >
-                    <ExternalLink size={10} />
-                    Fullscreen
-                  </a>
-                )}
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
@@ -976,40 +981,97 @@ export default function AgreementPreviewModal({
             {/* Viewer Frame */}
             <div className="flex-1 min-h-0 p-2 sm:p-4 flex flex-col gap-2">
               {showSignFrame ? (
-                <>
-                  <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-[11px] text-amber-900 font-semibold shrink-0">
-                    <span className="min-w-0 truncate">
-                      Blank screen? Tap <strong>Open in New Tab</strong> or scan QR on customer&apos;s phone.
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setViewMode('PDF');
-                          setMobileTab('ACTIONS');
-                          setShowQr(true);
-                        }}
-                        className="lg:hidden px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold text-[10px] whitespace-nowrap"
-                      >
-                        Show QR
-                      </button>
-                      <a
-                        href={agreement.signingUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] whitespace-nowrap"
-                      >
-                        Open in New Tab
-                      </a>
-                    </div>
-                  </div>
+                canEmbedSigningUrl ? (
                   <iframe
                     src={agreement.signingUrl}
                     title="In-App Aadhaar OTP e-Sign"
                     allow="camera; microphone; geolocation; clipboard-write; fullscreen"
                     className="w-full flex-1 min-h-0 rounded-2xl border-2 border-emerald-400/70 bg-white shadow-md"
                   />
-                </>
+                ) : (
+                  <div className="w-full flex-1 min-h-0 overflow-y-auto rounded-2xl border-2 border-emerald-300 bg-white shadow-md p-5 sm:p-8 flex flex-col items-center justify-center text-center gap-5">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold">
+                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                      Listening live for Aadhaar OTP verification…
+                    </div>
+
+                    <div className="flex flex-col gap-1 max-w-md">
+                      <h3 className="m-0 text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+                        Complete Aadhaar e-Sign
+                      </h3>
+                      <p className="m-0 text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                        For UIDAI / Aadhaar security, Leegality opens in its own verified tab or directly on the customer&apos;s phone camera. This screen updates automatically the instant OTP is verified.
+                      </p>
+                    </div>
+
+                    {qrDataUrl && (
+                      <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 shadow-xs flex flex-col items-center gap-2">
+                        <Image
+                          src={qrDataUrl}
+                          alt="Scan to open Aadhaar e-Sign on customer phone"
+                          width={196}
+                          height={196}
+                          unoptimized
+                          className="w-[176px] h-[176px] sm:w-[196px] sm:h-[196px] rounded-xl bg-white p-2 border border-slate-200"
+                        />
+                        <span className="text-[11px] font-bold text-slate-700">
+                          Scan with Customer Phone Camera
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 w-full max-w-md">
+                      <a
+                        href={agreement.signingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-black shadow-sm transition-colors"
+                      >
+                        <ExternalLink size={16} />
+                        Open Aadhaar e-Sign Page
+                      </a>
+                      {isCustomerDeal && agreement.signerMobile && (
+                        <button
+                          type="button"
+                          disabled={isSendingLink}
+                          onClick={() => handleSendLink('WHATSAPP')}
+                          className="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#1eb856] text-white text-xs sm:text-sm font-bold shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
+                        >
+                          <Send size={15} />
+                          WhatsApp Link
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleCopySigningUrl}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                      >
+                        {copiedLink ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                        {copiedLink ? 'Link Copied!' : 'Copy Link'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isCheckingStatus}
+                        onClick={handleCheckStatusNow}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold disabled:opacity-60 cursor-pointer"
+                      >
+                        <RefreshCw size={12} className={isCheckingStatus ? 'animate-spin' : ''} />
+                        {isCheckingStatus ? 'Checking…' : 'Check Status Now'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('PDF')}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-bold cursor-pointer"
+                      >
+                        <FileText size={13} />
+                        Back to PDF
+                      </button>
+                    </div>
+                  </div>
+                )
               ) : (
                 <iframe
                   ref={iframeRef}
@@ -1350,15 +1412,17 @@ export default function AgreementPreviewModal({
                     <div className="text-left leading-tight">
                       <div className="text-xs sm:text-sm font-black">
                         {agreement.signingUrl
-                          ? 'Open In-App e-Sign Screen'
+                          ? canEmbedSigningUrl
+                            ? 'Open Sandbox e-Sign Screen'
+                            : 'Open Aadhaar e-Sign (QR / Tab)'
                           : signMethod === 'virtual'
                             ? 'Start Virtual Email OTP e-Sign'
-                            : 'Start In-App Aadhaar e-Sign'}
+                            : 'Start Aadhaar e-Sign'}
                       </div>
                       <div className="text-[10px] font-medium text-emerald-100">
                         {signMethod === 'virtual'
                           ? 'Fallback when Aadhaar OTP is unavailable'
-                          : 'Instant OTP right on this screen'}
+                          : 'Opens big QR & verified Leegality tab'}
                       </div>
                     </div>
                   </button>

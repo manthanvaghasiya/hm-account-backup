@@ -170,7 +170,8 @@ assert.ok(esignSrc.includes('item?.invitationUrl'), 'esign.js must extract Leega
 assert.ok(esignSrc.includes('readyToDownload'), 'esign.js must NOT download unsigned file while SENT');
 assert.ok(modalSrc.includes('Check e-Sign Status Now'), 'AgreementPreviewModal must provide manual force-sync button');
 assert.ok(modalSrc.includes('Auto-Send Signed PDF on WhatsApp'), 'AgreementPreviewModal must provide direct Meta WhatsApp PDF send');
-assert.ok(modalSrc.includes('allow="camera; microphone; geolocation; clipboard-write; fullscreen"'), 'iframe must allow KYC permissions');
+assert.ok(modalSrc.includes('canEmbedSigningUrl'), 'AgreementPreviewModal must NEVER iframe cross-origin SAMEORIGIN providers like app1.leegality.com');
+assert.ok(modalSrc.includes('Open Aadhaar e-Sign Page'), 'AgreementPreviewModal must provide direct new-tab e-Sign CTA');
 console.log('PASS 8: Static architecture guards verify every P0/P1 e-Sign safeguard');
 
 console.log('\nALL 8 E-SIGN END-TO-END REGRESSION TESTS PASSED!');

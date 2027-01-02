@@ -88,7 +88,7 @@ export default function AgreementPreviewModal({
   const [qrState, setQrState] = useState({ url: '', dataUrl: '' });
   const [copiedLink, setCopiedLink] = useState(false);
   const [termsBusy, setTermsBusy] = useState(false);
-  const [copiedTerms, setCopiedTerms] = useState(false);
+  const [unifiedLink, setUnifiedLink] = useState({ id: '', url: '', whatsappUrl: '' });
   const [showRcEditor, setShowRcEditor] = useState(true);
   const [rcForm, setRcForm] = useState({ engineNumber: '', chassisNumber: '', color: '' });
   const [rcEditedForId, setRcEditedForId] = useState(null);
@@ -102,10 +102,38 @@ export default function AgreementPreviewModal({
   const agreementTokenId = agreement?.tokenId;
   const agreementSigningUrl = agreement?.signingUrl;
   const isSigned = ['COMPLETED', 'OFFLINE_SIGNED'].includes(agreementStatus);
+  const hasSavedPartyAddress =
+    agreement?.agreementType === 'BOOKING_TOKEN' ||
+    Boolean(String(agreement?.auditTrail?.billBookDetails?.partyAddress || '').trim());
+  const unifiedLinkUrl =
+    unifiedLink.id === agreementId && unifiedLink.url ? unifiedLink.url : '';
+  // Main customer-facing link EVERYWHERE (QR, Open e-Sign Page, WhatsApp, Copy) is the
+  // unified 1-Link (/agree?token=...) when available, falling back to raw signingUrl only
+  // if the agreement doesn't yet have a saved address or token link.
+  const primaryCustomerUrl = unifiedLinkUrl || agreementSigningUrl || '';
   const qrDataUrl =
-    isOpen && !isSigned && agreementSigningUrl && qrState.url === agreementSigningUrl
+    isOpen && !isSigned && primaryCustomerUrl && qrState.url === primaryCustomerUrl
       ? qrState.dataUrl
       : '';
+
+  // Auto-prepare the unified 1-Link (/agree?token=...) whenever an unsigned agreement
+  // already has a live signingUrl (ZERO extra Leegality credit — strictly reuses it!).
+  useEffect(() => {
+    if (!isOpen || !agreementId || !agreementSigningUrl || isSigned || !hasSavedPartyAddress) return;
+    if (agreement?.partyType === 'DEALER') return;
+    if (unifiedLink.id === agreementId && unifiedLink.url) return;
+    let active = true;
+    createTermsConsentLink({ agreementId })
+      .then((res) => {
+        if (active && res?.success && res.url) {
+          setUnifiedLink({ id: agreementId, url: res.url, whatsappUrl: res.whatsappUrl || '' });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, agreementId, agreementSigningUrl, isSigned, hasSavedPartyAddress, agreement?.partyType, unifiedLink.id, unifiedLink.url]);
 
   // Load any already-uploaded Aadhaar / RC image refs for 1-tap address auto-capture
   useEffect(() => {
@@ -125,19 +153,19 @@ export default function AgreementPreviewModal({
 
   useEffect(() => {
     let active = true;
-    if (!isOpen || !agreementSigningUrl || isSigned) {
+    if (!isOpen || !primaryCustomerUrl || isSigned) {
       return () => {
         active = false;
       };
     }
-    QRCode.toDataURL(agreementSigningUrl, {
+    QRCode.toDataURL(primaryCustomerUrl, {
       width: 220,
       margin: 1,
       errorCorrectionLevel: 'M',
       color: { dark: '#0f172a', light: '#ffffff' },
     })
       .then((url) => {
-        if (active) setQrState({ url: agreementSigningUrl, dataUrl: url });
+        if (active) setQrState({ url: primaryCustomerUrl, dataUrl: url });
       })
       .catch(() => {
         if (active) setQrState({ url: '', dataUrl: '' });
@@ -145,7 +173,7 @@ export default function AgreementPreviewModal({
     return () => {
       active = false;
     };
-  }, [isOpen, agreementSigningUrl, isSigned]);
+  }, [isOpen, primaryCustomerUrl, isSigned]);
 
   // Fetch latest WhatsApp delivery status whenever a signed agreement opens
   useEffect(() => {
@@ -522,8 +550,13 @@ export default function AgreementPreviewModal({
 
   const handleCopySigningUrl = async () => {
     if (!guardPdfSaved()) return;
-    if (isStartingEsign) return;
-    let url = agreement.signingUrl;
+    if (isStartingEsign || termsBusy) return;
+    // Prefer the unified 1-Link (Terms → e-Sign) everywhere!
+    if (isCustomerDeal && !agreement.auditTrail?.termsConsent?.agreed) {
+      await handleTermsConsent('copy');
+      return;
+    }
+    let url = primaryCustomerUrl || agreement.signingUrl;
     if (!url) {
       setIsStartingEsign(true);
       try {
@@ -539,8 +572,38 @@ export default function AgreementPreviewModal({
     if (url && navigator?.clipboard) {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
-      toast.success('Signing link copied to clipboard');
+      toast.success('e-Sign link copied to clipboard');
       setTimeout(() => setCopiedLink(false), 2000);
+    }
+  };
+
+  const handleOpenDirectEsignWithoutTerms = async () => {
+    if (!guardPdfSaved()) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast.error('You are offline. Reconnect before opening e-Sign.');
+      return;
+    }
+    if (agreement.signingUrl) {
+      window.open(agreement.signingUrl, '_blank', 'noopener,noreferrer');
+      setViewMode('SIGN');
+      setMobileTab('PREVIEW');
+      return;
+    }
+    setIsStartingEsign(true);
+    try {
+      const res = await initiateInAppEsign({ agreementId: agreement.id });
+      if (res?.success && res.agreement) {
+        onAgreementUpdated?.(res.agreement);
+        if (res.signingUrl) {
+          window.open(res.signingUrl, '_blank', 'noopener,noreferrer');
+        }
+        setViewMode('SIGN');
+        setMobileTab('PREVIEW');
+      } else {
+        toast.error(res?.error || 'Failed to start direct e-Sign.');
+      }
+    } finally {
+      setIsStartingEsign(false);
     }
   };
 
@@ -647,6 +710,7 @@ export default function AgreementPreviewModal({
       if (res.agreement) {
         onAgreementUpdated?.(res.agreement);
       }
+      setUnifiedLink({ id: agreement.id, url: res.url, whatsappUrl: res.whatsappUrl || '' });
       if (res.esignError && !res.hasSigningUrl) {
         toast.error(`e-Sign link could not start yet: ${res.esignError}`);
       }
@@ -659,11 +723,11 @@ export default function AgreementPreviewModal({
         );
       } else if (navigator?.clipboard) {
         await navigator.clipboard.writeText(res.url);
-        setCopiedTerms(true);
+        setCopiedLink(true);
         toast.success(
           res.hasSigningUrl ? '1-Link (Terms → e-Sign) copied!' : 'Terms consent link copied!'
         );
-        setTimeout(() => setCopiedTerms(false), 2000);
+        setTimeout(() => setCopiedLink(false), 2000);
       }
     } finally {
       setTermsBusy(false);
@@ -770,6 +834,7 @@ export default function AgreementPreviewModal({
     setRcEditedForId(null);
     setBillEditedForId(null);
     setAddressSourceDocs([]);
+    setUnifiedLink({ id: '', url: '', whatsappUrl: '' });
     setCopiedLink(false);
     setLastSyncNote('');
     setWaLog(null);
@@ -1087,9 +1152,12 @@ export default function AgreementPreviewModal({
 
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 w-full max-w-md">
                       <a
-                        href={agreement.signingUrl}
+                        href={primaryCustomerUrl}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={(e) => {
+                          if (!guardPdfSaved()) e.preventDefault();
+                        }}
                         className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-black shadow-sm transition-colors"
                       >
                         <ExternalLink size={16} />
@@ -1098,8 +1166,8 @@ export default function AgreementPreviewModal({
                       {isCustomerDeal && agreement.signerMobile && (
                         <button
                           type="button"
-                          disabled={isSendingLink}
-                          onClick={() => handleSendLink('WHATSAPP')}
+                          disabled={mustSavePdfFirst || isSendingLink || termsBusy}
+                          onClick={() => handleTermsConsent('whatsapp')}
                           className="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#1eb856] text-white text-xs sm:text-sm font-bold shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
                         >
                           <Send size={15} />
@@ -1107,6 +1175,11 @@ export default function AgreementPreviewModal({
                         </button>
                       )}
                     </div>
+                    <p className="m-0 text-[10.5px] font-semibold text-slate-500">
+                      {unifiedLinkUrl
+                        ? 'Link includes Terms & Conditions → Next → Leegality e-Sign.'
+                        : 'Direct Leegality e-Sign link.'}
+                    </p>
 
                     <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                       <button
@@ -1590,66 +1663,23 @@ export default function AgreementPreviewModal({
                     <span className="text-[11px] uppercase font-black tracking-wider text-slate-600">
                       Get Customer Signature
                     </span>
-                    {agreement.status === 'PENDING_SIGN' ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-full">
-                        <Loader2 size={10} className="animate-spin" />
-                        Live
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-semibold text-slate-400">
-                        Aadhaar / Virtual
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Signed HMAC Terms Consent Card (Optional pre-eSign record in PostgreSQL) */}
-                  <div className="rounded-xl bg-white border border-violet-200/80 p-3 flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-violet-900">
-                        1-Link: Terms → e-Sign
-                      </span>
-                      {agreement.auditTrail?.termsConsent?.agreed ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                    <div className="flex items-center gap-1.5">
+                      {agreement.auditTrail?.termsConsent?.agreed && (
+                        <span className="inline-flex items-center gap-1 text-[9.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                           <CheckCircle2 size={10} />
-                          Agreed
+                          Terms ✓
+                        </span>
+                      )}
+                      {agreement.status === 'PENDING_SIGN' ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-full">
+                          <Loader2 size={10} className="animate-spin" />
+                          Live
                         </span>
                       ) : (
-                        <span className="text-[10px] font-semibold text-violet-600">Single link</span>
+                        <span className="text-[10px] font-semibold text-slate-400">
+                          Aadhaar / Virtual
+                        </span>
                       )}
-                    </div>
-                    {agreement.auditTrail?.termsConsent?.agreedAt && (
-                      <p className="m-0 text-[10px] font-semibold text-emerald-800">
-                        Customer accepted on{' '}
-                        {new Date(agreement.auditTrail.termsConsent.agreedAt).toLocaleString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          hour12: true,
-                          timeZone: 'Asia/Kolkata',
-                        })}{' '}
-                        IST
-                      </p>
-                    )}
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        disabled={mustSavePdfFirst || termsBusy}
-                        onClick={() => handleTermsConsent('whatsapp')}
-                        className="py-1.5 px-2.5 rounded-lg bg-[#25D366]/10 hover:bg-[#25D366]/20 border border-[#25D366]/30 text-emerald-800 text-[10px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer"
-                      >
-                        <MessageSquare size={11} />
-                        Send 1-Link (WA)
-                      </button>
-                      <button
-                        type="button"
-                        disabled={mustSavePdfFirst || termsBusy}
-                        onClick={() => handleTermsConsent('copy')}
-                        className="py-1.5 px-2.5 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-[10px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer"
-                      >
-                        {copiedTerms ? <Check size={11} /> : <Copy size={11} />}
-                        {copiedTerms ? 'Copied!' : 'Copy 1-Link'}
-                      </button>
                     </div>
                   </div>
 
@@ -1728,9 +1758,20 @@ export default function AgreementPreviewModal({
                               : 'Start e-Sign'}
                           </div>
                           <div className="text-[10px] font-medium text-emerald-100">
-                            Customer picks Aadhaar OTP or Virtual Sign on Leegality
+                            With Terms &amp; Conditions → Aadhaar / Virtual Sign
                           </div>
                         </div>
+                      </button>
+
+                      {/* Secondary bypass option: open raw Leegality link without Terms & Conditions */}
+                      <button
+                        type="button"
+                        disabled={mustSavePdfFirst || isStartingEsign || isResendingLink || (!agreement.signingUrl && !/^[6-9]\d{9}$/.test(String(agreement.signerMobile || '').replace(/\D/g, '').slice(-10)))}
+                        onClick={handleOpenDirectEsignWithoutTerms}
+                        className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+                      >
+                        <ExternalLink size={12} />
+                        <span>Direct e-Sign (Without Terms &amp; Conditions)</span>
                       </button>
                     </>
                   )}

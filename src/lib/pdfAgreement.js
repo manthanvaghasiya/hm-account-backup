@@ -87,9 +87,11 @@ async function loadSaleBgBytes() {
  */
 function drawDealerSealStamp(page, box, fontBold, fontRegular, stampColor = rgb(0.494, 0.122, 0.122)) {
   const isCompact = box.height < 60 || box.width < 160;
-  const r = isCompact ? 18 : 22;
-  const cx = box.x + box.width - r - (isCompact ? 8 : 14);
-  const cy = box.y + (isCompact ? box.height / 2 : box.height / 2 - 2);
+  const footerReserve = isCompact ? 11 : 14;
+  const usableH = Math.max(26, box.height - footerReserve);
+  const r = Math.min(isCompact ? 17.5 : 22, usableH * 0.44);
+  const cx = box.x + box.width / 2;
+  const cy = box.y + footerReserve + usableH / 2 - 1;
 
   page.drawCircle({
     x: cx,
@@ -158,24 +160,100 @@ function drawDealerSealStamp(page, box, fontBold, fontRegular, stampColor = rgb(
   });
 }
 
-function drawCustomerEsignGuide(page, box, fontRegular, inkColor = rgb(0.42, 0.46, 0.54)) {
+function drawCustomerEsignGuide(page, box, fontRegular, inkColor = rgb(0.06, 0.42, 0.30), fontBold = null) {
+  const bold = fontBold || fontRegular;
   const isCompact = box.height < 60 || box.width < 160;
-  const guideTxt = isCompact ? 'Aadhaar OTP e-Sign' : 'Digitally verified via Aadhaar OTP (Leegality)';
-  const size = isCompact ? 5.2 : 6.2;
-  page.drawText(guideTxt, {
-    x: box.x + (isCompact ? 5 : 8),
-    y: box.y + (isCompact ? box.height / 2 + 1 : box.height / 2 + 3),
-    size,
-    font: fontRegular,
-    color: inkColor,
-    opacity: 0.65,
+  const footerReserve = isCompact ? 11 : 14;
+  const usableH = Math.max(26, box.height - footerReserve);
+
+  // Executive double-bordered SQUARE Leegality e-Sign seal frame, perfectly centered
+  // in exact visual symmetry with the dealer's circular maroon stamp.
+  const stampW = isCompact ? Math.min(82, box.width - 18) : Math.min(108, box.width - 28);
+  const stampH = Math.min(isCompact ? 34 : 40, usableH - 5);
+  const sx = box.x + (box.width - stampW) / 2;
+  const sy = box.y + footerReserve + (usableH - stampH) / 2 - 1;
+  const emerald = rgb(0.055, 0.415, 0.295);
+  const mintFill = rgb(0.935, 0.985, 0.962);
+
+  // Soft mint card + crisp outer & inner square border
+  page.drawRectangle({
+    x: sx,
+    y: sy,
+    width: stampW,
+    height: stampH,
+    color: mintFill,
+    borderColor: emerald,
+    borderWidth: isCompact ? 1.1 : 1.3,
+    borderOpacity: 0.78,
+  });
+  page.drawRectangle({
+    x: sx + 2.2,
+    y: sy + 2.2,
+    width: stampW - 4.4,
+    height: stampH - 4.4,
+    borderColor: emerald,
+    borderWidth: 0.5,
+    borderOpacity: 0.52,
+  });
+
+  // Top & bottom subtle divider rules framing the middle headline
+  const divPad = 6;
+  page.drawLine({
+    start: { x: sx + divPad, y: sy + stampH * 0.67 },
+    end: { x: sx + stampW - divPad, y: sy + stampH * 0.67 },
+    thickness: 0.45,
+    color: emerald,
+    opacity: 0.45,
   });
   page.drawLine({
-    start: { x: box.x + (isCompact ? 5 : 8), y: box.y + (isCompact ? 13 : 20) },
-    end: { x: box.x + box.width - (isCompact ? 6 : 10), y: box.y + (isCompact ? 13 : 20) },
+    start: { x: sx + divPad, y: sy + stampH * 0.33 },
+    end: { x: sx + stampW - divPad, y: sy + stampH * 0.33 },
     thickness: 0.45,
-    color: inkColor,
-    opacity: 0.35,
+    color: emerald,
+    opacity: 0.45,
+  });
+
+  const cx = sx + stampW / 2;
+  const topTxt = 'LEEGALITY';
+  const topSize = isCompact ? 4.4 : 5.1;
+  page.drawText(topTxt, {
+    x: cx - bold.widthOfTextAtSize(topTxt, topSize) / 2,
+    y: sy + stampH * 0.76,
+    size: topSize,
+    font: bold,
+    color: emerald,
+    opacity: 0.85,
+  });
+
+  const midTxt = 'e-SIGN AREA';
+  const midSize = isCompact ? 5.6 : 6.6;
+  page.drawText(midTxt, {
+    x: cx - bold.widthOfTextAtSize(midTxt, midSize) / 2,
+    y: sy + stampH * 0.425,
+    size: midSize,
+    font: bold,
+    color: emerald,
+    opacity: 0.94,
+  });
+
+  const botTxt = 'AADHAAR / OTP';
+  const botSize = isCompact ? 4.0 : 4.7;
+  page.drawText(botTxt, {
+    x: cx - fontRegular.widthOfTextAtSize(botTxt, botSize) / 2,
+    y: sy + stampH * 0.13,
+    size: botSize,
+    font: fontRegular,
+    color: inkColor || emerald,
+    opacity: 0.78,
+  });
+
+  // Subtle baseline above customer name footer
+  page.drawLine({
+    start: { x: box.x + (isCompact ? 5 : 8), y: box.y + footerReserve - 1.5 },
+    end: { x: box.x + box.width - (isCompact ? 5 : 8), y: box.y + footerReserve - 1.5 },
+    thickness: 0.4,
+    color: emerald,
+    opacity: 0.25,
   });
 }
 
@@ -330,23 +408,25 @@ async function renderGujaratiSaleBillBookPdf({
   drawFittedText(page, dealDayEn, S.declDay, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
   drawFittedText(page, dealTimeStr, S.declTime, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
 
-  // Dealer box (TOP on SALE): vector Authorised Seal/Stamp; Customer box (BOTTOM): subtle e-Sign guide
+  // Dealer box (TOP on SALE): centered circular Authorised Seal; Customer box (BOTTOM): centered square Leegality e-Sign seal
   const sellerPdfBox = pxBoxToPdfBox(S.sellerSignBox);
   const buyerPdfBox = pxBoxToPdfBox(S.buyerSignBox);
   drawDealerSealStamp(page, sellerPdfBox, fontBold, fontRegular, maroon);
-  drawCustomerEsignGuide(page, buyerPdfBox, fontRegular, muted);
-  page.drawText(wrapText(resolvedSeller, fontRegular, 6.2, sellerPdfBox.width - 52)[0] || '', {
-    x: sellerPdfBox.x + 5,
-    y: sellerPdfBox.y + 4.5,
+  drawCustomerEsignGuide(page, buyerPdfBox, fontRegular, rgb(0.055, 0.415, 0.295), fontBold);
+  const sellerFooterTxt = wrapText(resolvedSeller, fontBold, 6.2, sellerPdfBox.width - 10)[0] || '';
+  page.drawText(sellerFooterTxt, {
+    x: sellerPdfBox.x + (sellerPdfBox.width - fontBold.widthOfTextAtSize(sellerFooterTxt, 6.2)) / 2,
+    y: sellerPdfBox.y + 3.2,
     size: 6.2,
-    font: fontRegular,
+    font: fontBold,
     color: muted,
   });
-  page.drawText(wrapText(partyName || 'Buyer', fontRegular, 6.2, buyerPdfBox.width - 10)[0] || '', {
-    x: buyerPdfBox.x + 5,
-    y: buyerPdfBox.y + 4.5,
+  const buyerFooterTxt = wrapText(partyName || 'Buyer', fontBold, 6.2, buyerPdfBox.width - 10)[0] || '';
+  page.drawText(buyerFooterTxt, {
+    x: buyerPdfBox.x + (buyerPdfBox.width - fontBold.widthOfTextAtSize(buyerFooterTxt, 6.2)) / 2,
+    y: buyerPdfBox.y + 3.2,
     size: 6.2,
-    font: fontRegular,
+    font: fontBold,
     color: muted,
   });
 
@@ -589,23 +669,25 @@ async function renderGujaratiPurchaseBillBookPdf({
   drawFittedText(page, dealDayEn, P.declDay, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
   drawFittedText(page, dealTimeStr, P.declTime, fontBold, 8.6, ink, { align: 'center', yOffsetPt: 3 });
 
-  // Customer box (TOP on PURCHASE): subtle e-Sign guide; Dealer box (BOTTOM): vector Authorised Seal/Stamp
+  // Customer box (TOP on PURCHASE): centered square Leegality e-Sign seal; Dealer box (BOTTOM): centered circular Authorised Seal
   const sellerPdfBox = pxBoxToPdfBox(P.sellerSignBox);
   const buyerPdfBox = pxBoxToPdfBox(P.buyerSignBox);
-  drawCustomerEsignGuide(page, sellerPdfBox, fontRegular, muted);
+  drawCustomerEsignGuide(page, sellerPdfBox, fontRegular, rgb(0.055, 0.415, 0.295), fontBold);
   drawDealerSealStamp(page, buyerPdfBox, fontBold, fontRegular, maroon);
-  page.drawText(wrapText(resolvedSeller, fontRegular, 6.2, sellerPdfBox.width - 10)[0] || '', {
-    x: sellerPdfBox.x + 5,
-    y: sellerPdfBox.y + 4.5,
+  const pSellerFooterTxt = wrapText(resolvedSeller, fontBold, 6.2, sellerPdfBox.width - 10)[0] || '';
+  page.drawText(pSellerFooterTxt, {
+    x: sellerPdfBox.x + (sellerPdfBox.width - fontBold.widthOfTextAtSize(pSellerFooterTxt, 6.2)) / 2,
+    y: sellerPdfBox.y + 3.2,
     size: 6.2,
-    font: fontRegular,
+    font: fontBold,
     color: muted,
   });
-  page.drawText(wrapText('Hariram Motors', fontRegular, 6.2, buyerPdfBox.width - 52)[0] || '', {
-    x: buyerPdfBox.x + 5,
-    y: buyerPdfBox.y + 4.5,
+  const pBuyerFooterTxt = 'Hariram Motors';
+  page.drawText(pBuyerFooterTxt, {
+    x: buyerPdfBox.x + (buyerPdfBox.width - fontBold.widthOfTextAtSize(pBuyerFooterTxt, 6.2)) / 2,
+    y: buyerPdfBox.y + 3.2,
     size: 6.2,
-    font: fontRegular,
+    font: fontBold,
     color: muted,
   });
 
@@ -1797,7 +1879,7 @@ export async function generateAgreementPdfBuffer({
     font: fontBold,
     color: lavenderDark,
   });
-  drawCustomerEsignGuide(page, pBox, fontRegular, slateMuted);
+  drawCustomerEsignGuide(page, pBox, fontRegular, rgb(0.055, 0.415, 0.295), fontBold);
   const clampedPartySignName =
     wrapText(`Name: ${sanitizeWinAnsi(partyName || 'Customer')}`, fontRegular, 7.9, pBox.width - 16)[0] ||
     'Name: Customer';

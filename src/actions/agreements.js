@@ -1610,9 +1610,19 @@ export async function resendSignedAgreementPdf(agreementId, lang = 'EN') {
             });
     const fallbackUrl = `https://wa.me/91${mobile10}?text=${encodeURIComponent(fallbackText)}`;
 
-    const pdfKey = agreement.signedPdfKey || agreement.unsignedPdfKey;
+    const isSignedImageFile = Boolean(agreement.signedPdfKey && /\.(webp|png|jpe?g)$/i.test(agreement.signedPdfKey));
+    const pdfKey = isSignedImageFile
+      ? agreement.unsignedPdfKey
+      : (agreement.signedPdfKey || agreement.unsignedPdfKey);
     if (!pdfKey || !isSafeDocumentKey(pdfKey)) {
       return { success: false, error: 'Signed PDF file is missing in storage.', fallbackUrl };
+    }
+    if (isSignedImageFile && !agreement.unsignedPdfKey) {
+      return {
+        success: false,
+        error: 'Uploaded copy is a photo, not a PDF. Share via Phone Share Menu or upload a PDF copy.',
+        fallbackUrl,
+      };
     }
 
     const templateCandidates =

@@ -45,14 +45,25 @@ export async function GET(request, context) {
     const { searchParams } = new URL(request.url);
     const isDownload = searchParams.get('download') === '1';
     const isAudit = searchParams.get('kind') === 'audit';
+    const isUnsigned = searchParams.get('kind') === 'unsigned';
 
     const auditKey = agreement.auditTrail && typeof agreement.auditTrail === 'object'
       ? agreement.auditTrail.auditTrailPdfKey
       : null;
-    const pdfKey = isAudit ? auditKey : (agreement.signedPdfKey || agreement.unsignedPdfKey);
+    const pdfKey = isAudit
+      ? auditKey
+      : isUnsigned
+        ? agreement.unsignedPdfKey
+        : (agreement.signedPdfKey || agreement.unsignedPdfKey);
     if (!pdfKey || !isSafeDocumentKey(pdfKey)) {
       return NextResponse.json(
-        { error: isAudit ? 'Audit trail PDF not available for this agreement.' : 'Agreement PDF not available yet.' },
+        {
+          error: isAudit
+            ? 'Audit trail PDF not available for this agreement.'
+            : isUnsigned
+              ? 'Original unsigned agreement PDF not available.'
+              : 'Agreement PDF not available yet.',
+        },
         { status: 404, headers: errHeaders }
       );
     }
@@ -61,9 +72,13 @@ export async function GET(request, context) {
     const regSlug = (agreement.vehicle?.registration || 'UNREG')
       .replace(/[^a-zA-Z0-9_-]/g, '')
       .toUpperCase();
+    const extMatch = pdfKey.match(/\.(pdf|webp|png|jpe?g)$/i);
+    const ext = isAudit ? 'pdf' : (extMatch ? extMatch[1].toLowerCase() : 'pdf');
     const filename = isAudit
       ? `Hariram-${agreement.agreementType}-${regSlug}-AUDIT.pdf`
-      : `Hariram-${agreement.agreementType}-${regSlug}.pdf`;
+      : isUnsigned
+        ? `Hariram-${agreement.agreementType}-${regSlug}-ORIGINAL.pdf`
+        : `Hariram-${agreement.agreementType}-${regSlug}.${ext}`;
 
     const headers = {
       'Content-Type': contentType || 'application/pdf',

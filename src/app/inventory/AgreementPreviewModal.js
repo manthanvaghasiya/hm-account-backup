@@ -60,7 +60,7 @@ export default function AgreementPreviewModal({
   const iframeRef = useRef(null);
   const offlineInputRef = useRef(null);
 
-  const [viewMode, setViewMode] = useState('PDF'); // 'PDF' | 'SIGN'
+  const [viewMode, setViewMode] = useState('PDF'); // 'PDF' | 'SIGN' | 'ORIGINAL'
   const [mobileTab, setMobileTab] = useState('ACTIONS'); // 'ACTIONS' | 'PREVIEW'
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isStartingEsign, setIsStartingEsign] = useState(false);
@@ -208,6 +208,12 @@ export default function AgreementPreviewModal({
   if (!isOpen || !agreement || typeof document === 'undefined') return null;
 
   const pdfUrl = `/api/agreements/${agreement.id}/pdf?v=${cacheBust}`;
+  const originalPdfUrl = `/api/agreements/${agreement.id}/pdf?kind=unsigned&v=${cacheBust}`;
+  const isSignedImage = Boolean(
+    agreement.signedPdfKey && /\.(webp|png|jpe?g)$/i.test(agreement.signedPdfKey)
+  );
+  const canShowOriginalPdf = Boolean(isSignedImage && agreement.unsignedPdfKey);
+  const activePreviewUrl = viewMode === 'ORIGINAL' && canShowOriginalPdf ? originalPdfUrl : pdfUrl;
   const label = TYPE_LABELS[agreement.agreementType] || 'Vehicle Agreement';
   const statusInfo = STATUS_CONFIG[agreement.status] || STATUS_CONFIG.DRAFT;
   const isCustomerDeal = agreement.partyType !== 'DEALER';
@@ -1072,6 +1078,38 @@ export default function AgreementPreviewModal({
                     </div>
                   </div>
                 )
+              ) : viewMode === 'ORIGINAL' && canShowOriginalPdf ? (
+                <iframe
+                  ref={iframeRef}
+                  src={originalPdfUrl}
+                  title={`${label} (Original A4 PDF)`}
+                  className="w-full h-full rounded-2xl border border-slate-300/90 bg-white shadow-md"
+                />
+              ) : isSignedImage ? (
+                <div className="w-full h-full rounded-2xl border border-slate-300/90 bg-white shadow-md p-3 flex flex-col gap-2 min-h-0">
+                  <div className="flex items-center justify-between gap-2 shrink-0 flex-wrap">
+                    <span className="text-[11px] font-bold text-slate-600">
+                      Uploaded Wet-Signed Copy / Photo
+                    </span>
+                    {canShowOriginalPdf && (
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('ORIGINAL')}
+                        className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-bold cursor-pointer"
+                      >
+                        View Original A4 Agreement PDF
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex-1 min-h-0 flex items-center justify-center bg-slate-50 rounded-xl overflow-auto p-2 border border-slate-200">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={activePreviewUrl}
+                      alt="Uploaded Wet-Signed Copy"
+                      className="max-w-full max-h-full object-contain rounded-lg"
+                    />
+                  </div>
+                </div>
               ) : (
                 <iframe
                   ref={iframeRef}
@@ -1231,6 +1269,33 @@ export default function AgreementPreviewModal({
                   {agreement.auditTrail?.drivePath && (
                     <div className="text-[10px] font-semibold text-teal-800 bg-white/80 border border-teal-200 rounded-lg px-2.5 py-1.5 break-all">
                       Drive Archived: {agreement.auditTrail.drivePath}
+                    </div>
+                  )}
+
+                  {canShowOriginalPdf && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => { setViewMode('ORIGINAL'); setMobileTab('PREVIEW'); }}
+                        className={`py-2 px-2.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                          viewMode === 'ORIGINAL'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                        }`}
+                      >
+                        Original A4 PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setViewMode('PDF'); setMobileTab('PREVIEW'); }}
+                        className={`py-2 px-2.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                          viewMode !== 'ORIGINAL'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+                        }`}
+                      >
+                        Uploaded Sign
+                      </button>
                     </div>
                   )}
 

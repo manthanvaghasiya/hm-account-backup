@@ -6,8 +6,17 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const root = process.cwd();
+const MOCK_MODULES = {
+  '@/lib/prisma': 'export default {};',
+};
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier in MOCK_MODULES) {
+      return {
+        url: `data:text/javascript;base64,${Buffer.from(MOCK_MODULES[specifier]).toString('base64')}`,
+        shortCircuit: true,
+      };
+    }
     if (specifier.startsWith('@/')) {
       const target = path.join(root, 'src', specifier.slice(2));
       const withExt = target.endsWith('.js') ? target : `${target}.js`;
@@ -174,4 +183,39 @@ assert.ok(modalSrc.includes('canEmbedSigningUrl'), 'AgreementPreviewModal must N
 assert.ok(modalSrc.includes('Open Aadhaar e-Sign Page'), 'AgreementPreviewModal must provide direct new-tab e-Sign CTA');
 console.log('PASS 8: Static architecture guards verify every P0/P1 e-Sign safeguard');
 
-console.log('\nALL 8 E-SIGN END-TO-END REGRESSION TESTS PASSED!');
+// 9. Prevent Meta #132000: text-only WhatsApp calls must NEVER use DOCUMENT-header signed PDF templates
+const prevSaleTpl = process.env.WHATSAPP_TEMPLATE_SALE;
+const prevPurchTpl = process.env.WHATSAPP_TEMPLATE_PURCHASE;
+try {
+  process.env.WHATSAPP_TEMPLATE_SALE = 'sell_signed_document_v2';
+  process.env.WHATSAPP_TEMPLATE_PURCHASE = 'purchase_signed_document_v2';
+  const msgMod = await load('src/lib/messaging.js');
+  assert.equal(
+    msgMod.resolveTextWhatsAppTemplateName('SALE'),
+    null,
+    'Text-only SALE call must NOT use DOCUMENT-header sell_signed_document_v2'
+  );
+  assert.equal(
+    msgMod.resolveTextWhatsAppTemplateName('PURCHASE'),
+    null,
+    'Text-only PURCHASE call must NOT use DOCUMENT-header purchase_signed_document_v2'
+  );
+  assert.deepEqual(
+    msgMod.resolveSignedDocumentTemplateCandidates('SALE')[0],
+    'sell_signed_document_v2',
+    'Document sender must STILL resolve sell_signed_document_v2'
+  );
+  assert.deepEqual(
+    msgMod.resolveSignedDocumentTemplateCandidates('PURCHASE')[0],
+    'purchase_signed_document_v2',
+    'Document sender must STILL resolve purchase_signed_document_v2'
+  );
+} finally {
+  if (prevSaleTpl === undefined) delete process.env.WHATSAPP_TEMPLATE_SALE;
+  else process.env.WHATSAPP_TEMPLATE_SALE = prevSaleTpl;
+  if (prevPurchTpl === undefined) delete process.env.WHATSAPP_TEMPLATE_PURCHASE;
+  else process.env.WHATSAPP_TEMPLATE_PURCHASE = prevPurchTpl;
+}
+console.log('PASS 9: Text-only WhatsApp calls never send DOCUMENT-header templates (Meta #132000 permanently fixed)');
+
+console.log('\nALL 9 E-SIGN END-TO-END REGRESSION TESTS PASSED!');

@@ -190,6 +190,27 @@ export function buildSignedDocumentTemplateParams({ signerName, vehicleLabel }) 
   return [safeName, safeVehicle];
 }
 
+export const SIGNED_DOC_HEADER_TEMPLATES = new Set([
+  'purchase_signed_document_v2',
+  'sell_signed_document_v2',
+  'signed_document',
+  'sell_signed_document',
+]);
+
+/**
+ * Resolves a WhatsApp template ONLY for text-only sends (`sendDealNotification`).
+ * Never returns a DOCUMENT-header signed-PDF template (which requires a PDF header
+ * + 2 body vars and fails with Meta #132000 on text-only 4-param calls).
+ */
+export function resolveTextWhatsAppTemplateName(eventType, explicitName = null) {
+  const candidate = resolveWhatsAppTemplateName(eventType, explicitName);
+  if (!candidate) return null;
+  if (SIGNED_DOC_HEADER_TEMPLATES.has(candidate.toLowerCase())) {
+    return null;
+  }
+  return candidate;
+}
+
 export function resolveWhatsAppTemplateName(eventType, explicitName = null) {
   if (explicitName) return String(explicitName).trim();
   const upper = String(eventType || '').toUpperCase();
@@ -565,7 +586,7 @@ export async function sendDealNotification({
 
     const resolvedTemplateName =
       normalizedChannel === 'WHATSAPP'
-        ? resolveWhatsAppTemplateName(eventType, templateName)
+        ? resolveTextWhatsAppTemplateName(eventType, templateName)
         : null;
 
     const result =

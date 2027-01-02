@@ -38,6 +38,8 @@ import {
   getAgreementStatus,
   sendEsignLinkToCustomer,
   saveOfflineSignedAgreement,
+  previewWetSignedAgreement,
+  discardPendingWetSignUpload,
   cancelOfflineSignedAgreement,
   sendDealConfirmationNotification,
   resendSignedAgreementPdf,
@@ -71,6 +73,24 @@ export default function AgreementPreviewModal({
   const [isUploadingOffline, setIsUploadingOffline] = useState(false);
   const [isCancellingOffline, setIsCancellingOffline] = useState(false);
   const [pendingOfflineFile, setPendingOfflineFile] = useState(null);
+  const [wetPreview, setWetPreview] = useState(null); // { uploadedFileKey, fileName, mode, isImageSource, hasBasePdf, blobUrl }
+  const [isConfirmingWet, setIsConfirmingWet] = useState(false);
+  const [isSwitchingWetMode, setIsSwitchingWetMode] = useState(false);
+  const wetPreviewRef = useRef(null);
+
+  useEffect(() => {
+    wetPreviewRef.current = wetPreview;
+  }, [wetPreview]);
+
+  useEffect(() => {
+    return () => {
+      if (wetPreviewRef.current?.blobUrl) {
+        try {
+          URL.revokeObjectURL(wetPreviewRef.current.blobUrl);
+        } catch {}
+      }
+    };
+  }, []);
   const [isSendingConfirm, setIsSendingConfirm] = useState(false);
   const [isSendingSignedPdf, setIsSendingSignedPdf] = useState(false);
   const [isRetryingDrive, setIsRetryingDrive] = useState(false);
@@ -607,24 +627,73 @@ export default function AgreementPreviewModal({
     }
   };
 
-  const handleOfflineFileSelected = (e) => {
+  const base64PdfToBlobUrl = (base64) => {
+    const binStr = atob(base64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) {
+      bytes[i] = binStr.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    return URL.createObjectURL(blob);
+  };
+
+  const clearWetPreview = ({ discardRemote = false } = {}) => {
+    const current = wetPreviewRef.current;
+    if (current?.blobUrl) {
+      try {
+        URL.revokeObjectURL(current.blobUrl);
+      } catch {}
+    }
+    if (discardRemote && current?.uploadedFileKey && agreement?.id) {
+      discardPendingWetSignUpload({
+        agreementId: agreement.id,
+        uploadedFileKey: current.uploadedFileKey,
+      }).catch(() => {});
+    }
+    setWetPreview(null);
+  };
+
+  const loadWetPreview = async ({ uploadedFileKey, fileName, mode = 'SIGNATURE_BOX' }) => {
+    const res = await previewWetSignedAgreement({
+      agreementId: agreement.id,
+      uploadedFileKey,
+      mode,
+    });
+    if (!res?.success || !res.previewPdfBase64) {
+      throw new Error(res?.error || 'Could not generate signed PDF preview.');
+    }
+    const prevBlob = wetPreviewRef.current?.blobUrl;
+    const blobUrl = base64PdfToBlobUrl(res.previewPdfBase64);
+    if (prevBlob) {
+      try {
+        URL.revokeObjectURL(prevBlob);
+      } catch {}
+    }
+    setWetPreview({
+      uploadedFileKey,
+      fileName: fileName || 'signature',
+      mode: res.appliedMode || mode,
+      isImageSource: Boolean(res.isImageSource),
+      hasBasePdf: Boolean(res.hasBasePdf),
+      blobUrl,
+    });
+    setViewMode('PDF');
+    setMobileTab('PREVIEW');
+  };
+
+  const handleOfflineFileSelected = async (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    setPendingOfflineFile(file);
-  };
-
-  const handleCancelPendingOffline = () => {
-    setPendingOfflineFile(null);
     if (offlineInputRef.current) offlineInputRef.current.value = '';
-  };
-
-  const handleConfirmOfflineUpload = async () => {
-    const file = pendingOfflineFile;
     if (!file) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      toast.error('You are offline. Reconnect before uploading the signed copy.');
+      toast.error('You are offline. Reconnect before uploading a signature.');
       return;
     }
+    // Discard any previous unconfirmed upload so R2 stays clean
+    if (wetPreviewRef.current?.uploadedFileKey) {
+      clearWetPreview({ discardRemote: true });
+    }
+    setPendingOfflineFile(file);
     setIsUploadingOffline(true);
     try {
       const { document: uploadedDoc } = await uploadDocumentToCloud({
@@ -634,25 +703,78 @@ export default function AgreementPreviewModal({
         preset: 'hd',
         stage: 'OFFLINE_SIGNED',
       });
+      await loadWetPreview({
+        uploadedFileKey: uploadedDoc.fileKey,
+        fileName: file.name,
+        mode: 'SIGNATURE_BOX',
+      });
+      setPendingOfflineFile(null);
+      toast.success('Preview ready! Check signature in PDF & click Confirm.');
+    } catch (err) {
+      setPendingOfflineFile(null);
+      toast.error(err?.message || 'Could not prepare wet-sign preview.');
+    } finally {
+      setIsUploadingOffline(false);
+    }
+  };
 
+  const handleSwitchWetPreviewMode = async (nextMode) => {
+    if (!wetPreview?.uploadedFileKey || isSwitchingWetMode || isConfirmingWet) return;
+    if (wetPreview.mode === nextMode) return;
+    setIsSwitchingWetMode(true);
+    try {
+      await loadWetPreview({
+        uploadedFileKey: wetPreview.uploadedFileKey,
+        fileName: wetPreview.fileName,
+        mode: nextMode,
+      });
+    } catch (err) {
+      toast.error(err?.message || 'Could not switch preview mode.');
+    } finally {
+      setIsSwitchingWetMode(false);
+    }
+  };
+
+  const handleCancelPendingOffline = () => {
+    setPendingOfflineFile(null);
+    clearWetPreview({ discardRemote: true });
+    if (offlineInputRef.current) offlineInputRef.current.value = '';
+    toast('Wet-sign preview cancelled. Deal is still open.', { icon: '↩️' });
+  };
+
+  const handleConfirmOfflineUpload = async () => {
+    if (!wetPreview?.uploadedFileKey || isConfirmingWet) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast.error('You are offline. Reconnect before confirming and saving to Drive.');
+      return;
+    }
+    setIsConfirmingWet(true);
+    try {
       const saveRes = await saveOfflineSignedAgreement({
         agreementId: agreement.id,
-        signedFileKey: uploadedDoc.fileKey,
+        signedFileKey: wetPreview.uploadedFileKey,
+        mode: wetPreview.mode === 'FULL_PAGE' ? 'FULL_PAGE' : 'SIGNATURE_BOX',
+        ownerConfirmed: true,
       });
       if (saveRes?.success && saveRes.agreement) {
+        clearWetPreview({ discardRemote: false });
         setPendingOfflineFile(null);
         onAgreementUpdated?.(saveRes.agreement);
         setCacheBust((c) => c + 1);
         setViewMode('PDF');
         setMobileTab('PREVIEW');
-        toast.success('Offline signed copy attached & archived!');
+        if (saveRes.agreement.auditTrail?.driveError) {
+          toast.error(`Saved PDF in app, but Drive failed: ${saveRes.agreement.auditTrail.driveError}`);
+        } else {
+          toast.success('Confirmed! Signed PDF saved to Google Drive & R2.');
+        }
       } else {
-        toast.error(saveRes?.error || 'Could not save offline signed agreement');
+        toast.error(saveRes?.error || 'Could not confirm & save wet-signed agreement.');
       }
     } catch (err) {
-      toast.error(err?.message || 'Upload failed');
+      toast.error(err?.message || 'Confirm & save failed');
     } finally {
-      setIsUploadingOffline(false);
+      setIsConfirmingWet(false);
       if (offlineInputRef.current) offlineInputRef.current.value = '';
     }
   };
@@ -754,7 +876,9 @@ export default function AgreementPreviewModal({
       const res = await retryAgreementDriveSync(agreement.id);
       if (res?.success) {
         if (res.agreement) onAgreementUpdated?.(res.agreement);
-        toast.success('Saved to Google Drive!');
+        setCacheBust((c) => c + 1);
+        setViewMode('PDF');
+        toast.success('Saved PDF to Google Drive!');
       } else {
         toast.error(res?.error || 'Could not sync to Google Drive.');
       }
@@ -827,6 +951,7 @@ export default function AgreementPreviewModal({
   };
 
   const handleModalClose = () => {
+    clearWetPreview({ discardRemote: true });
     setPendingOfflineFile(null);
     setViewMode('PDF');
     setMobileTab('ACTIONS');
@@ -1110,7 +1235,96 @@ export default function AgreementPreviewModal({
 
             {/* Viewer Frame */}
             <div className="flex-1 min-h-0 p-2 sm:p-4 flex flex-col gap-2">
-              {showSignFrame ? (
+              {wetPreview?.blobUrl ? (
+                <div className="w-full h-full flex flex-col gap-2 min-h-0">
+                  {/* Owner Confirmation Banner above Live Composited Signed PDF */}
+                  <div className="rounded-2xl bg-gradient-to-r from-emerald-50 to-amber-50 border-2 border-emerald-400 p-3 sm:p-3.5 shadow-sm flex flex-col gap-2.5 shrink-0">
+                    <div className="flex items-start justify-between gap-2 flex-wrap">
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-1.5">
+                          <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
+                          <span>Confirm Wet-Signed Agreement PDF?</span>
+                        </div>
+                        <p className="m-0 text-[11px] font-semibold text-slate-700 mt-0.5 leading-snug">
+                          {wetPreview.mode === 'SIGNATURE_BOX'
+                            ? `Check the customer signature placed inside the ${
+                                agreement.agreementType === 'PURCHASE' ? 'Seller (વાહન વેચનાર)' : 'Buyer (વાહન લેનાર)'
+                              } box below. Click Yes to close the deal & save PDF to Google Drive.`
+                            : 'Check this full-page signed agreement PDF below. Click Yes to close the deal & save PDF to Google Drive.'}
+                        </p>
+                      </div>
+                      {wetPreview.isImageSource && wetPreview.hasBasePdf && (
+                        <div className="inline-flex rounded-xl bg-white border border-slate-200 p-0.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isSwitchingWetMode || isConfirmingWet}
+                            onClick={() => handleSwitchWetPreviewMode('SIGNATURE_BOX')}
+                            className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
+                              wetPreview.mode === 'SIGNATURE_BOX'
+                                ? 'bg-emerald-600 text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            Signature Box
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSwitchingWetMode || isConfirmingWet}
+                            onClick={() => handleSwitchWetPreviewMode('FULL_PAGE')}
+                            className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
+                              wetPreview.mode === 'FULL_PAGE'
+                                ? 'bg-emerald-600 text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            Full Paper Page
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isConfirmingWet || isSwitchingWetMode}
+                        onClick={handleCancelPendingOffline}
+                        className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold transition-colors disabled:opacity-60 cursor-pointer"
+                      >
+                        Cancel / Re-upload
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isConfirmingWet || isSwitchingWetMode}
+                        onClick={handleConfirmOfflineUpload}
+                        className="flex-1 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-black shadow-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                      >
+                        {isConfirmingWet ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : (
+                          <CheckCircle2 size={15} />
+                        )}
+                        <span>
+                          {isConfirmingWet
+                            ? 'Saving Signed PDF to Drive...'
+                            : 'Yes, Confirm & Save to Drive'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="relative flex-1 min-h-0">
+                    {isSwitchingWetMode && (
+                      <div className="absolute inset-0 z-10 bg-white/75 backdrop-blur-[1px] rounded-2xl flex items-center justify-center gap-2 text-xs font-bold text-slate-700">
+                        <Loader2 size={16} className="animate-spin text-emerald-600" />
+                        Updating signed PDF preview...
+                      </div>
+                    )}
+                    <iframe
+                      src={wetPreview.blobUrl}
+                      title="Wet-Signed Agreement PDF Preview"
+                      className="w-full h-full rounded-2xl border-2 border-emerald-400 bg-white shadow-md"
+                    />
+                  </div>
+                </div>
+              ) : showSignFrame ? (
                 canEmbedSigningUrl ? (
                   <iframe
                     src={agreement.signingUrl}
@@ -1223,31 +1437,13 @@ export default function AgreementPreviewModal({
                       </button>
                     </div>
 
-                    {/* Pending Offline File Confirmation (shown right next to Wet-Sign Upload) */}
-                    {pendingOfflineFile && (
-                      <div className="w-full max-w-md rounded-xl bg-amber-50 border border-amber-200 p-3 flex flex-col gap-2 text-left">
-                        <div className="text-[11px] font-bold text-amber-900 truncate">
-                          Ready: {pendingOfflineFile.name} ({Math.max(1, Math.round(pendingOfflineFile.size / 1024))} KB)
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={isUploadingOffline}
-                            onClick={handleCancelPendingOffline}
-                            className="flex-1 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-bold hover:bg-slate-50 cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isUploadingOffline}
-                            onClick={handleConfirmOfflineUpload}
-                            className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            {isUploadingOffline ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
-                            {isUploadingOffline ? 'Uploading...' : 'Attach Signed Copy'}
-                          </button>
-                        </div>
+                    {/* Uploading status indicator while building merged PDF preview */}
+                    {isUploadingOffline && (
+                      <div className="w-full max-w-md rounded-xl bg-amber-50 border border-amber-200 p-3 flex items-center justify-center gap-2 text-[11px] font-bold text-amber-900">
+                        <Loader2 size={14} className="animate-spin" />
+                        <span>
+                          Placing signature inside agreement PDF{pendingOfflineFile ? ` (${pendingOfflineFile.name})` : ''}...
+                        </span>
                       </div>
                     )}
                   </div>
@@ -1940,30 +2136,40 @@ export default function AgreementPreviewModal({
                     </button>
                   </div>
                   <p className="m-0 text-[10px] text-amber-800/80 leading-snug">
-                    Use only if the customer cannot complete digital e-Sign and signed a printed copy by pen.
+                    Upload a customer signature photo (or signed PDF). You will preview it inside the{' '}
+                    <span className="font-bold">
+                      {agreement.agreementType === 'PURCHASE' ? 'Seller' : 'Buyer'} box
+                    </span>{' '}
+                    and confirm before saving to Google Drive.
                   </p>
-                  {pendingOfflineFile && (
-                    <div className="rounded-xl bg-white border border-amber-300 p-2.5 flex flex-col gap-2">
-                      <div className="text-[10.5px] font-bold text-amber-950 truncate">
-                        Ready: {pendingOfflineFile.name} ({Math.max(1, Math.round(pendingOfflineFile.size / 1024))} KB)
+                  {isUploadingOffline && (
+                    <div className="rounded-xl bg-white border border-amber-300 p-2.5 flex items-center gap-2 text-[10.5px] font-bold text-amber-900">
+                      <Loader2 size={13} className="animate-spin shrink-0" />
+                      <span>Preparing signed PDF preview...</span>
+                    </div>
+                  )}
+                  {wetPreview?.blobUrl && (
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-2.5 flex flex-col gap-2">
+                      <div className="text-[10.5px] font-bold text-emerald-900 leading-snug">
+                        Preview ready! Check signature on PDF &amp; confirm to close deal &amp; save to Drive.
                       </div>
                       <div className="flex gap-2">
                         <button
                           type="button"
-                          disabled={isUploadingOffline}
+                          disabled={isConfirmingWet || isSwitchingWetMode}
                           onClick={handleCancelPendingOffline}
-                          className="flex-1 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-200 cursor-pointer"
+                          className="flex-1 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-bold hover:bg-slate-50 cursor-pointer"
                         >
                           Cancel
                         </button>
                         <button
                           type="button"
-                          disabled={isUploadingOffline}
+                          disabled={isConfirmingWet || isSwitchingWetMode}
                           onClick={handleConfirmOfflineUpload}
                           className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                         >
-                          {isUploadingOffline ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
-                          {isUploadingOffline ? 'Uploading...' : 'Attach Signed Copy'}
+                          {isConfirmingWet ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                          {isConfirmingWet ? 'Saving...' : 'Confirm & Save'}
                         </button>
                       </div>
                     </div>

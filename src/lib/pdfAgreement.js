@@ -85,20 +85,21 @@ async function loadSaleBgBytes() {
  * Draws a crisp vector Hariram Motors Authorised Seal/Stamp inside the dealer box.
  * Drawn BEFORE sending to Leegality so Adobe Reader's cryptographic /ByteRange stays valid.
  */
-function drawDealerSealStamp(page, box, fontBold, fontRegular, stampColor = rgb(0.494, 0.122, 0.122)) {
+function drawDealerSealStamp(page, box, fontBold, fontRegular, stampColor = rgb(0.494, 0.122, 0.122), { topReserve = 0 } = {}) {
   const isCompact = box.height < 60 || box.width < 160;
-  const footerReserve = isCompact ? 11 : 14;
-  const usableH = Math.max(26, box.height - footerReserve);
-  const r = Math.min(isCompact ? 17.5 : 22, usableH * 0.44);
+  const smallSeal = isCompact || topReserve > 0;
+  const footerReserve = isCompact ? 11 : topReserve > 0 ? 18 : 14;
+  const usableH = Math.max(24, box.height - footerReserve - topReserve);
+  const r = Math.min(smallSeal ? 16.5 : 22, usableH * 0.48);
   const cx = box.x + box.width / 2;
-  const cy = box.y + footerReserve + usableH / 2 - 1;
+  const cy = box.y + footerReserve + usableH / 2 - (topReserve > 0 ? 0 : 1);
 
   page.drawCircle({
     x: cx,
     y: cy,
     size: r,
     borderColor: stampColor,
-    borderWidth: isCompact ? 1.15 : 1.35,
+    borderWidth: smallSeal ? 1.15 : 1.35,
     borderOpacity: 0.78,
   });
   page.drawCircle({
@@ -112,25 +113,25 @@ function drawDealerSealStamp(page, box, fontBold, fontRegular, stampColor = rgb(
 
   const lineHalf = r * 0.72;
   page.drawLine({
-    start: { x: cx - lineHalf, y: cy + (isCompact ? 4.8 : 6.0) },
-    end: { x: cx + lineHalf, y: cy + (isCompact ? 4.8 : 6.0) },
+    start: { x: cx - lineHalf, y: cy + (smallSeal ? 4.4 : 6.0) },
+    end: { x: cx + lineHalf, y: cy + (smallSeal ? 4.4 : 6.0) },
     thickness: 0.45,
     color: stampColor,
     opacity: 0.55,
   });
   page.drawLine({
-    start: { x: cx - lineHalf, y: cy - (isCompact ? 4.8 : 6.0) },
-    end: { x: cx + lineHalf, y: cy - (isCompact ? 4.8 : 6.0) },
+    start: { x: cx - lineHalf, y: cy - (smallSeal ? 4.4 : 6.0) },
+    end: { x: cx + lineHalf, y: cy - (smallSeal ? 4.4 : 6.0) },
     thickness: 0.45,
     color: stampColor,
     opacity: 0.55,
   });
 
   const topTxt = 'HARIRAM';
-  const topSize = isCompact ? 4.5 : 5.2;
+  const topSize = smallSeal ? 4.2 : 5.2;
   page.drawText(topTxt, {
     x: cx - fontBold.widthOfTextAtSize(topTxt, topSize) / 2,
-    y: cy + (isCompact ? 7.2 : 8.7),
+    y: cy + (smallSeal ? 6.6 : 8.7),
     size: topSize,
     font: fontBold,
     color: stampColor,
@@ -138,10 +139,10 @@ function drawDealerSealStamp(page, box, fontBold, fontRegular, stampColor = rgb(
   });
 
   const midTxt = 'AUTHORISED';
-  const midSize = isCompact ? 4.1 : 4.8;
+  const midSize = smallSeal ? 3.9 : 4.8;
   page.drawText(midTxt, {
     x: cx - fontBold.widthOfTextAtSize(midTxt, midSize) / 2,
-    y: cy - (isCompact ? 1.4 : 1.6),
+    y: cy - (smallSeal ? 1.3 : 1.6),
     size: midSize,
     font: fontBold,
     color: stampColor,
@@ -149,10 +150,10 @@ function drawDealerSealStamp(page, box, fontBold, fontRegular, stampColor = rgb(
   });
 
   const botTxt = 'SURAT';
-  const botSize = isCompact ? 4.3 : 5.0;
+  const botSize = smallSeal ? 4.0 : 5.0;
   page.drawText(botTxt, {
     x: cx - fontRegular.widthOfTextAtSize(botTxt, botSize) / 2,
-    y: cy - (isCompact ? 10.6 : 12.6),
+    y: cy - (smallSeal ? 9.8 : 12.6),
     size: botSize,
     font: fontRegular,
     color: stampColor,
@@ -160,18 +161,18 @@ function drawDealerSealStamp(page, box, fontBold, fontRegular, stampColor = rgb(
   });
 }
 
-function drawCustomerEsignGuide(page, box, fontRegular, inkColor = rgb(0.06, 0.42, 0.30), fontBold = null) {
+function drawCustomerEsignGuide(page, box, fontRegular, inkColor = rgb(0.06, 0.42, 0.30), fontBold = null, { topReserve = 0 } = {}) {
   const bold = fontBold || fontRegular;
   const isCompact = box.height < 60 || box.width < 160;
-  const footerReserve = isCompact ? 11 : 14;
-  const usableH = Math.max(26, box.height - footerReserve);
+  const footerReserve = isCompact ? 11 : topReserve > 0 ? 18 : 14;
+  const usableH = Math.max(24, box.height - footerReserve - topReserve);
 
   // Executive double-bordered SQUARE Leegality e-Sign seal frame, perfectly centered
   // in exact visual symmetry with the dealer's circular maroon stamp.
   const stampW = isCompact ? Math.min(82, box.width - 18) : Math.min(108, box.width - 28);
-  const stampH = Math.min(isCompact ? 34 : 40, usableH - 5);
+  const stampH = Math.min(isCompact ? 34 : topReserve > 0 ? 31 : 40, usableH - 3);
   const sx = box.x + (box.width - stampW) / 2;
-  const sy = box.y + footerReserve + (usableH - stampH) / 2 - 1;
+  const sy = box.y + footerReserve + (usableH - stampH) / 2 - (topReserve > 0 ? 0 : 1);
   const emerald = rgb(0.055, 0.415, 0.295);
   const mintFill = rgb(0.935, 0.985, 0.962);
 
@@ -1879,7 +1880,7 @@ export async function generateAgreementPdfBuffer({
     font: fontBold,
     color: lavenderDark,
   });
-  drawCustomerEsignGuide(page, pBox, fontRegular, rgb(0.055, 0.415, 0.295), fontBold);
+  drawCustomerEsignGuide(page, pBox, fontRegular, rgb(0.055, 0.415, 0.295), fontBold, { topReserve: 16 });
   const clampedPartySignName =
     wrapText(`Name: ${sanitizeWinAnsi(partyName || 'Customer')}`, fontRegular, 7.9, pBox.width - 16)[0] ||
     'Name: Customer';
@@ -1908,7 +1909,7 @@ export async function generateAgreementPdfBuffer({
     font: fontBold,
     color: obsidian,
   });
-  drawDealerSealStamp(page, dBox, fontBold, fontRegular, obsidian);
+  drawDealerSealStamp(page, dBox, fontBold, fontRegular, obsidian, { topReserve: 16 });
   page.drawLine({
     start: { x: dBox.x + 8, y: dBox.y + 20 },
     end: { x: dBox.x + dBox.width - 66, y: dBox.y + 20 },

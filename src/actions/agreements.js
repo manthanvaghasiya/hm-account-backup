@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/authGuard';
 import { revalidatePath } from 'next/cache';
 import { generateAgreementPdfBuffer } from '@/lib/pdfAgreement';
+import { normalizeUploadedAgreementToPdf, isPdfBuffer } from '@/lib/wetSignPdf';
 import {
   buildAgreementPdfKey,
   uploadFileToR2,
@@ -455,16 +456,148 @@ export async function getVehicleAgreements(vehicleId) {
   }
 }
 
-export async function saveOfflineSignedAgreement({ agreementId, signedFileKey }) {
+/**
+ * Generates a LIVE merged PDF preview for a wet-sign upload WITHOUT closing the deal,
+ * writing to Google Drive, sending WhatsApp, or changing agreement status.
+ * Owners inspect the customer signature inside `વાહન લેનાર` (or `વાહન વેચનાર`)
+ * before clicking "Yes, Confirm & Save to Drive".
+ */
+export async function previewWetSignedAgreement({
+  agreementId,
+  uploadedFileKey,
+  mode = 'SIGNATURE_BOX',
+}) {
+  try {
+    await requireAdmin();
+    if (!agreementId || !isSafeDocumentKey(uploadedFileKey)) {
+      return { success: false, error: 'Invalid agreement or uploaded file.' };
+    }
+    const agreement = await prisma.vehicleAgreement.findUnique({
+      where: { id: agreementId },
+      select: {
+        id: true,
+        status: true,
+        agreementType: true,
+        unsignedPdfKey: true,
+        vehicleId: true,
+      },
+    });
+    if (!agreement) {
+      return { success: false, error: 'Agreement not found.' };
+    }
+    if (agreement.status === 'COMPLETED') {
+      return { success: false, error: 'Cannot overwrite an already Aadhaar e-Signed legal agreement.' };
+    }
+    if (
+      !uploadedFileKey.startsWith(`vehicles/${agreement.vehicleId}/`) &&
+      !uploadedFileKey.startsWith('vehicles/pending/')
+    ) {
+      return { success: false, error: 'Uploaded file does not belong to this vehicle.' };
+    }
+
+    const { buffer: uploadedBuf } = await getFileBufferFromR2(uploadedFileKey);
+    if (!uploadedBuf || !uploadedBuf.length) {
+      return { success: false, error: 'Could not read uploaded signature file.' };
+    }
+
+    let basePdfBuffer = null;
+    if (
+      !isPdfBuffer(uploadedBuf) &&
+      agreement.unsignedPdfKey &&
+      isSafeDocumentKey(agreement.unsignedPdfKey)
+    ) {
+      basePdfBuffer = await getFileBufferFromR2(agreement.unsignedPdfKey)
+        .then((r) => r.buffer)
+        .catch(() => null);
+    }
+
+    const safeMode = mode === 'FULL_PAGE' ? 'FULL_PAGE' : 'SIGNATURE_BOX';
+    const { pdfBuffer, appliedMode, isImageSource } = await normalizeUploadedAgreementToPdf({
+      fileBuffer: uploadedBuf,
+      basePdfBuffer,
+      agreementType: agreement.agreementType,
+      signedAt: new Date(),
+      mode: safeMode,
+    });
+
+    if (!isPdfBuffer(pdfBuffer)) {
+      return { success: false, error: 'Could not build signed PDF preview.' };
+    }
+    if (pdfBuffer.length > 10 * 1024 * 1024) {
+      return { success: false, error: 'Signed PDF preview is too large (>10 MB). Use a smaller image.' };
+    }
+
+    return {
+      success: true,
+      previewPdfBase64: pdfBuffer.toString('base64'),
+      appliedMode,
+      isImageSource,
+      hasBasePdf: isPdfBuffer(basePdfBuffer),
+      sizeBytes: pdfBuffer.length,
+    };
+  } catch (error) {
+    console.error('Failed to preview wet-signed agreement:', error);
+    return {
+      success: false,
+      error: error?.message || 'Could not generate wet-sign PDF preview.',
+    };
+  }
+}
+
+/**
+ * Safely deletes an unconfirmed temporary wet-sign upload from R2 when the owner cancels.
+ */
+export async function discardPendingWetSignUpload({ agreementId, uploadedFileKey }) {
+  try {
+    await requireAdmin();
+    if (!agreementId || !isSafeDocumentKey(uploadedFileKey)) {
+      return { success: false };
+    }
+    const agreement = await prisma.vehicleAgreement.findUnique({
+      where: { id: agreementId },
+      select: { vehicleId: true, signedPdfKey: true, unsignedPdfKey: true },
+    });
+    if (!agreement) return { success: false };
+    if (
+      uploadedFileKey === agreement.signedPdfKey ||
+      uploadedFileKey === agreement.unsignedPdfKey
+    ) {
+      return { success: false };
+    }
+    if (
+      !uploadedFileKey.startsWith(`vehicles/${agreement.vehicleId}/`) &&
+      !uploadedFileKey.startsWith('vehicles/pending/')
+    ) {
+      return { success: false };
+    }
+    await deleteFileFromR2(uploadedFileKey).catch(() => {});
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}
+
+export async function saveOfflineSignedAgreement({
+  agreementId,
+  signedFileKey,
+  mode = 'SIGNATURE_BOX',
+  ownerConfirmed = false,
+}) {
   try {
     const actor = await requireAdmin();
     if (!agreementId || !isSafeDocumentKey(signedFileKey)) {
       return { success: false, error: 'Invalid agreement or uploaded file key.' };
     }
+    if (ownerConfirmed !== true) {
+      return {
+        success: false,
+        error: 'Please review the signed PDF preview and click Confirm before closing the deal.',
+      };
+    }
 
     const existingBefore = await prisma.vehicleAgreement.findUnique({
       where: { id: agreementId },
-      select: { status: true },
+      include: { vehicle: true, token: true },
     });
     if (!existingBefore) {
       return { success: false, error: 'Agreement not found.' };
@@ -472,6 +605,65 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
     if (existingBefore.status === 'COMPLETED') {
       return { success: false, error: 'Cannot overwrite an already Aadhaar e-Signed legal agreement.' };
     }
+    if (
+      !signedFileKey.startsWith(`vehicles/${existingBefore.vehicleId}/`) &&
+      !signedFileKey.startsWith('vehicles/pending/')
+    ) {
+      return { success: false, error: 'Uploaded file does not belong to this vehicle.' };
+    }
+
+    // Build a real, Google-Drive-safe `%PDF-` with the customer signature placed right inside
+    // `વાહન લેનાર` (SALE) / `વાહન વેચનાર` (PURCHASE) — NEVER save raw `.webp`/`.png` to Drive!
+    const { buffer: uploadedBuf } = await getFileBufferFromR2(signedFileKey);
+    if (!uploadedBuf || !uploadedBuf.length) {
+      return { success: false, error: 'Could not read uploaded wet-sign file from storage.' };
+    }
+    let basePdfBuffer = null;
+    if (
+      !isPdfBuffer(uploadedBuf) &&
+      existingBefore.unsignedPdfKey &&
+      isSafeDocumentKey(existingBefore.unsignedPdfKey)
+    ) {
+      basePdfBuffer = await getFileBufferFromR2(existingBefore.unsignedPdfKey)
+        .then((r) => r.buffer)
+        .catch(() => null);
+    }
+
+    const signedAt = new Date();
+    const safeMode = mode === 'FULL_PAGE' ? 'FULL_PAGE' : 'SIGNATURE_BOX';
+    const { pdfBuffer: finalPdfBuf, appliedMode } = await normalizeUploadedAgreementToPdf({
+      fileBuffer: uploadedBuf,
+      basePdfBuffer,
+      agreementType: existingBefore.agreementType,
+      signedAt,
+      mode: safeMode,
+    });
+    if (!isPdfBuffer(finalPdfBuf)) {
+      return { success: false, error: 'Failed to assemble valid signed PDF document.' };
+    }
+
+    const finalPdfKey = buildAgreementPdfKey({
+      vehicleId: existingBefore.vehicleId,
+      agreementId: `${existingBefore.id}-wet-${Date.now()}`,
+      signed: true,
+    });
+    await uploadFileToR2({
+      buffer: finalPdfBuf,
+      key: finalPdfKey,
+      contentType: 'application/pdf',
+      metadata: {
+        agreementId: existingBefore.id,
+        agreementType: existingBefore.agreementType,
+        wetSignMode: appliedMode,
+      },
+    });
+
+    const prevTrailBefore =
+      existingBefore.auditTrail &&
+      typeof existingBefore.auditTrail === 'object' &&
+      !Array.isArray(existingBefore.auditTrail)
+        ? existingBefore.auditTrail
+        : {};
 
     // Atomic guard: NEVER overwrite a concurrently COMPLETED Aadhaar e-Signed agreement
     const claimOffline = await prisma.vehicleAgreement.updateMany({
@@ -480,33 +672,46 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
         status: { not: 'COMPLETED' },
       },
       data: {
-        signedPdfKey: signedFileKey,
+        signedPdfKey: finalPdfKey,
         esignProvider: 'OFFLINE',
         status: 'OFFLINE_SIGNED',
-        signedAt: new Date(),
+        signedAt,
         signingUrl: null,
         failureReason: null,
+        auditTrail: sanitizeAuditObject({
+          ...prevTrailBefore,
+          wetSignMode: appliedMode,
+          ownerConfirmedAt: signedAt.toISOString(),
+          ownerConfirmedBy: actor?.name || actor?.username || 'Admin',
+        }),
       },
     });
     if (claimOffline.count === 0) {
+      await deleteFileFromR2(finalPdfKey).catch(() => {});
       return { success: false, error: 'Cannot overwrite an already completed e-Signed legal agreement.' };
     }
+
+    // Remove raw temporary upload (.webp/.png/temp pdf) so R2 stays clean & under free tier
+    if (
+      signedFileKey !== finalPdfKey &&
+      signedFileKey !== existingBefore.unsignedPdfKey
+    ) {
+      await deleteFileFromR2(signedFileKey).catch(() => {});
+    }
+
     let updated = await prisma.vehicleAgreement.findUnique({
       where: { id: agreementId },
       include: { vehicle: true, token: true },
     });
 
-    // Archive wet-signed copy strictly into the deal's year-wise Google Drive folder.
+    // Archive real `.pdf` strictly into the deal's year-wise Google Drive folder.
     // KEEP unsignedPdfKey intact so "Revert to Unsigned Draft" always has a valid PDF!
     if (driveConfigured() && updated.vehicle?.registration) {
       try {
-        const { buffer: wetBuf } = await getFileBufferFromR2(signedFileKey);
-        const extMatch = String(signedFileKey).toLowerCase().match(/\.(pdf|jpg|jpeg|png|webp)$/);
-        const fileExt = extMatch ? extMatch[1] : 'pdf';
         const driveRes = await archiveAgreementToDrive({
           agreement: updated,
-          pdfBuffer: wetBuf,
-          fileExt,
+          pdfBuffer: finalPdfBuf,
+          fileExt: 'pdf',
           variant: 'WET-SIGNED',
         });
         const prevTrail =
@@ -615,7 +820,13 @@ export async function saveOfflineSignedAgreement({ agreementId, signedFileKey })
     }
 
     revalidatePath('/inventory');
-    logAuditEvent({ event: 'AGREEMENT_OFFLINE_SIGNED', actor, target: agreementId, meta: { agreementType: updated.agreementType } });
+    revalidatePath('/agreements');
+    logAuditEvent({
+      event: 'AGREEMENT_OFFLINE_SIGNED',
+      actor,
+      target: agreementId,
+      meta: { agreementType: updated.agreementType, wetSignMode: appliedMode },
+    });
     return {
       success: true,
       agreement: serializeAgreement(updated),
@@ -2069,7 +2280,7 @@ export async function retryAgreementDriveSync(agreementId) {
       return { success: false, error: 'No stored agreement file found in R2 to upload.' };
     }
 
-    const { buffer } = await getFileBufferFromR2(sourceKey);
+    let { buffer } = await getFileBufferFromR2(sourceKey);
     const prevTrail =
       agreement.auditTrail && typeof agreement.auditTrail === 'object' && !Array.isArray(agreement.auditTrail)
         ? agreement.auditTrail
@@ -2081,8 +2292,41 @@ export async function retryAgreementDriveSync(agreementId) {
         .catch(() => null);
     }
 
-    const extMatch = String(sourceKey).toLowerCase().match(/\.(pdf|jpg|jpeg|png|webp)$/);
-    const fileExt = extMatch ? extMatch[1] : 'pdf';
+    // Auto-repair legacy non-PDF wet-signed images (.webp/.png/.jpg) into a real composited `.pdf`
+    // so Google Drive Apps Script never rejects with `200 bad_file` AND preview shows the real PDF!
+    let nextSignedPdfKey = null;
+    let fileExt = 'pdf';
+    if (!isPdfBuffer(buffer)) {
+      let basePdfBuffer = null;
+      if (agreement.unsignedPdfKey && isSafeDocumentKey(agreement.unsignedPdfKey)) {
+        basePdfBuffer = await getFileBufferFromR2(agreement.unsignedPdfKey)
+          .then((r) => r.buffer)
+          .catch(() => null);
+      }
+      const repaired = await normalizeUploadedAgreementToPdf({
+        fileBuffer: buffer,
+        basePdfBuffer,
+        agreementType: agreement.agreementType,
+        signedAt: agreement.signedAt || new Date(),
+        mode: prevTrail.wetSignMode === 'FULL_PAGE' ? 'FULL_PAGE' : 'SIGNATURE_BOX',
+      });
+      buffer = repaired.pdfBuffer;
+      if (agreement.status === 'OFFLINE_SIGNED') {
+        const repairedKey = buildAgreementPdfKey({
+          vehicleId: agreement.vehicleId,
+          agreementId: `${agreement.id}-wet-${Date.now()}`,
+          signed: true,
+        });
+        await uploadFileToR2({
+          buffer,
+          key: repairedKey,
+          contentType: 'application/pdf',
+          metadata: { agreementId: agreement.id, wetSignMode: repaired.appliedMode, repaired: 'true' },
+        });
+        nextSignedPdfKey = repairedKey;
+      }
+    }
+
     const variant =
       agreement.status === 'COMPLETED'
         ? 'SIGNED'
@@ -2104,15 +2348,20 @@ export async function retryAgreementDriveSync(agreementId) {
       await prisma.vehicleAgreement.update({
         where: { id: agreement.id },
         data: {
+          ...(nextSignedPdfKey ? { signedPdfKey: nextSignedPdfKey } : {}),
           auditTrail: sanitizeAuditObject({ ...prevTrail, driveError: driveRes.error || 'Drive sync failed.' }),
         },
       });
+      if (nextSignedPdfKey && sourceKey !== nextSignedPdfKey && sourceKey !== agreement.unsignedPdfKey) {
+        await deleteFileFromR2(sourceKey).catch(() => {});
+      }
       return { success: false, error: driveRes.error || 'Google Drive upload failed.' };
     }
 
     const updated = await prisma.vehicleAgreement.update({
       where: { id: agreement.id },
       data: {
+        ...(nextSignedPdfKey ? { signedPdfKey: nextSignedPdfKey } : {}),
         auditTrail: sanitizeAuditObject({
           ...prevTrail,
           drivePath: driveRes.drivePath,
@@ -2122,6 +2371,9 @@ export async function retryAgreementDriveSync(agreementId) {
         }),
       },
     });
+    if (nextSignedPdfKey && sourceKey !== nextSignedPdfKey && sourceKey !== agreement.unsignedPdfKey) {
+      await deleteFileFromR2(sourceKey).catch(() => {});
+    }
     revalidatePath('/inventory');
     revalidatePath('/agreements');
     return {

@@ -83,7 +83,14 @@ async function appsScriptCall(action, payload, timeoutMs = 30000) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok || data.ok !== true) throw new Error(`Google Drive Apps Script failed (${r.status}${data.error ? ' ' + String(data.error).slice(0, 60) : ''}).`);
+  if (!r.ok || data.ok !== true) {
+    const errTag = data.error ? ' ' + String(data.error).slice(0, 60) : '';
+    const fileHint =
+      data.error === 'bad_file' && payload?.fileName
+        ? ` [${String(payload.fileName).slice(0, 60)}]`
+        : '';
+    throw new Error(`Google Drive Apps Script failed (${r.status}${errTag})${fileHint}.`);
+  }
   return data;
 }
 const appsScriptConfigured = () => { const a = appsScriptEnv(); return Boolean(a.url && a.secret); };
@@ -182,7 +189,10 @@ async function downloadById(token, fileId, expectedSize) {
   return Buffer.from(await r.arrayBuffer());
 }
 const mimeFor = (fileName) => (/\.pdf$/i.test(fileName) ? 'application/pdf'
-  : /\.jpe?g$/i.test(fileName) ? 'image/jpeg' : 'application/octet-stream');
+  : /\.jpe?g$/i.test(fileName) ? 'image/jpeg'
+  : /\.png$/i.test(fileName) ? 'image/png'
+  : /\.webp$/i.test(fileName) ? 'image/webp'
+  : 'application/octet-stream');
 
 const MAX_DRIVE_UPLOAD_BYTES = 15 * 1024 * 1024; // Protect 30 GB Google Drive quota
 

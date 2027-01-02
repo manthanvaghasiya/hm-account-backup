@@ -305,7 +305,7 @@ async function renderGujaratiSaleBillBookPdf({
     if (nameLines[1]) {
       page.drawText(nameLines[1], {
         x: buyerSpaceBox.x + 2,
-        y: buyerSpaceBox.y + buyerSpaceBox.height - 13,
+        y: buyerSpaceBox.y + 3.5,
         size: 9.0,
         font: fontBold,
         color: ink,

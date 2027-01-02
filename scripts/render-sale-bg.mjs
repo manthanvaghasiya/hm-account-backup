@@ -390,45 +390,45 @@ function buildHtml(logoDataUri) {
   <div class="lbl" style="left:412px; top:173px;">વાહન વેચનાર :</div>
   <div class="line-slot" style="left:492px; top:192px; width:254px;"></div>
 
-  <!-- Row 3: 3 Framed Metadata Pills -->
-  <div class="framed-box" style="left:42px; top:248px; width:246px; height:26px;"></div>
-  <div class="framed-lbl" style="left:42px; top:248px; width:82px; height:26px;">રજી. નંબર</div>
+  <!-- Row 3: 3 Framed Metadata Pills (balanced directly below Row 2) -->
+  <div class="framed-box" style="left:42px; top:216px; width:246px; height:26px;"></div>
+  <div class="framed-lbl" style="left:42px; top:216px; width:82px; height:26px;">રજી. નંબર</div>
 
-  <div class="framed-box" style="left:298px; top:248px; width:158px; height:26px;"></div>
-  <div class="framed-lbl" style="left:298px; top:248px; width:74px; height:26px;">મોડલ</div>
+  <div class="framed-box" style="left:298px; top:216px; width:158px; height:26px;"></div>
+  <div class="framed-lbl" style="left:298px; top:216px; width:74px; height:26px;">મોડલ</div>
 
-  <div class="framed-box" style="left:466px; top:248px; width:280px; height:26px;"></div>
-  <div class="framed-lbl" style="left:466px; top:248px; width:76px; height:26px;">તારીખ</div>
+  <div class="framed-box" style="left:466px; top:216px; width:280px; height:26px;"></div>
+  <div class="framed-lbl" style="left:466px; top:216px; width:76px; height:26px;">તારીખ</div>
 
-  <!-- Sale Declaration Section -->
-  <div class="lbl" style="left:42px; top:283px; font-size:11.5px;">આથી હું મારી પોતાની માલિકીનું વાહન કે જે —</div>
+  <!-- Sale Declaration Section (evenly paced down to signature boxes) -->
+  <div class="lbl" style="left:42px; top:262px; font-size:11.8px;">આથી હું મારી પોતાની માલિકીનું વાહન કે જે —</div>
 
-  <div class="lbl" style="left:42px; top:307px; font-size:11.5px;">મેઈક :</div>
-  <div class="line-slot" style="left:84px; top:323px; width:282px;"></div>
-  <div class="lbl" style="left:386px; top:307px; font-size:11.5px;">ચેસીસ નંબર :</div>
-  <div class="line-slot" style="left:466px; top:323px; width:280px;"></div>
+  <div class="lbl" style="left:42px; top:290px; font-size:11.5px;">મેઈક :</div>
+  <div class="line-slot" style="left:84px; top:306px; width:282px;"></div>
+  <div class="lbl" style="left:386px; top:290px; font-size:11.5px;">ચેસીસ નંબર :</div>
+  <div class="line-slot" style="left:466px; top:306px; width:280px;"></div>
 
-  <div class="lbl" style="left:42px; top:332px; font-size:11.5px;">કલર :</div>
-  <div class="line-slot" style="left:84px; top:348px; width:282px;"></div>
-  <div class="lbl" style="left:386px; top:332px; font-size:11.5px;">એન્જીન નંબર :</div>
-  <div class="line-slot" style="left:466px; top:348px; width:280px;"></div>
+  <div class="lbl" style="left:42px; top:319px; font-size:11.5px;">કલર :</div>
+  <div class="line-slot" style="left:84px; top:335px; width:282px;"></div>
+  <div class="lbl" style="left:386px; top:319px; font-size:11.5px;">એન્જીન નંબર :</div>
+  <div class="line-slot" style="left:466px; top:335px; width:280px;"></div>
 
-  <div class="lbl" style="left:42px; top:357px; font-size:11.5px;">તે હું રાજીખુશીથી ભાઈશ્રી / શ્રી</div>
-  <div class="line-slot" style="left:188px; top:373px; width:522px;"></div>
+  <div class="lbl" style="left:42px; top:348px; font-size:11.5px;">તે હું રાજીખુશીથી ભાઈશ્રી / શ્રી</div>
+  <div class="line-slot" style="left:188px; top:364px; width:522px;"></div>
 
-  <div class="lbl" style="left:42px; top:382px; font-size:11.5px;">રહેવાસી</div>
-  <div class="line-slot" style="left:96px; top:398px; width:530px;"></div>
-  <div class="lbl" style="left:634px; top:382px; font-size:11.5px;">ને વેચાણથી આપું છું.</div>
+  <div class="lbl" style="left:42px; top:377px; font-size:11.5px;">રહેવાસી</div>
+  <div class="line-slot" style="left:96px; top:393px; width:530px;"></div>
+  <div class="lbl" style="left:634px; top:377px; font-size:11.5px;">ને વેચાણથી આપું છું.</div>
 
-  <div class="lbl" style="left:42px; top:407px; font-size:11.3px;">આ વાહનનો કબજો આજરોજ તા.</div>
-  <div class="line-slot" style="left:262px; top:423px; width:132px;"></div>
-  <div class="lbl" style="left:402px; top:407px; font-size:11.3px;">વાર</div>
-  <div class="line-slot" style="left:430px; top:423px; width:120px;"></div>
-  <div class="lbl" style="left:558px; top:407px; font-size:11.3px;">સમય</div>
-  <div class="line-slot" style="left:596px; top:423px; width:120px;"></div>
-  <div class="lbl" style="left:722px; top:407px; font-size:11.3px;">એ</div>
+  <div class="lbl" style="left:42px; top:406px; font-size:11.3px;">આ વાહનનો કબજો આજરોજ તા.</div>
+  <div class="line-slot" style="left:262px; top:422px; width:132px;"></div>
+  <div class="lbl" style="left:402px; top:406px; font-size:11.3px;">વાર</div>
+  <div class="line-slot" style="left:430px; top:422px; width:120px;"></div>
+  <div class="lbl" style="left:558px; top:406px; font-size:11.3px;">સમય</div>
+  <div class="line-slot" style="left:596px; top:422px; width:120px;"></div>
+  <div class="lbl" style="left:722px; top:406px; font-size:11.3px;">એ</div>
 
-  <div class="decl" style="top:430px; font-size:10.6px; line-height:19px;">
+  <div class="decl" style="top:432px; font-size:10.8px; line-height:20px;">
     સોંપેલ છે. તે સમય સુધીની મોટર વ્હીકલ એક્ટના નિયમ-કાયદા અને R.T.O. ટેક્ષ, વીમા તેમજ ટ્રાફિક દંડની જવાબદારી મારી રહે છે.
     આજરોજ આ વાહનના દરેક પેપર્સ તમોએ ચકાસી જોયા છે. ચેસીસ તથા એન્જીન નંબર R.C. બુક મુજબ વાહનમાં તમોએ ચેક કરેલ છે.
     વાહન તમોએ જોઈ-ચકાસી સમજીને ચાલુ સ્થિતિમાં લીધેલ છે અને કબજો સંભાળેલ છે. આજ પછી આ વાહનની દરેક જાતની સંપૂર્ણ જવાબદારી લેનારની રહેશે.

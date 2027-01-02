@@ -121,24 +121,24 @@ export const SALE_PX_SLOTS = {
   buyerName: { x: 128, y: 170, w: 268, h: 22 },
   sellerName: { x: 500, y: 170, w: 246, h: 22 },
 
-  // Row 3: Buyer Multi-line Address
-  buyerAddress: { x: 44, y: 196, w: 350, h: 44 },
+  // Row 3: Reserved space below buyerName for 2nd line of long customer names
+  buyerAddress: { x: 128, y: 194, w: 268, h: 18 },
 
-  // Row 4: 3 Framed Pills (Reg No, Model Year, Date)
-  regNo: { x: 126, y: 248, w: 160, h: 24 },
-  modelYear: { x: 374, y: 248, w: 80, h: 24 },
-  dealDate: { x: 546, y: 248, w: 196, h: 24 },
+  // Row 4: 3 Framed Pills (Reg No, Model Year, Date) — tightened cleanly below Row 2
+  regNo: { x: 126, y: 216, w: 160, h: 24 },
+  modelYear: { x: 374, y: 216, w: 80, h: 24 },
+  dealDate: { x: 546, y: 216, w: 196, h: 24 },
 
-  // Sale Declaration Dynamic Slots
-  make: { x: 84, y: 304, w: 280, h: 20 },
-  chassisNo: { x: 468, y: 304, w: 274, h: 20 },
-  color: { x: 84, y: 329, w: 280, h: 20 },
-  engineNo: { x: 468, y: 329, w: 274, h: 20 },
-  declBuyerName: { x: 192, y: 354, w: 514, h: 20 },
-  declBuyerCity: { x: 100, y: 379, w: 522, h: 20 },
-  declDate: { x: 264, y: 404, w: 128, h: 20 },
-  declDay: { x: 432, y: 404, w: 118, h: 20 },
-  declTime: { x: 598, y: 404, w: 118, h: 20 },
+  // Sale Declaration Dynamic Slots (evenly balanced spacing down to signature boxes at y=504)
+  make: { x: 84, y: 287, w: 280, h: 20 },
+  chassisNo: { x: 468, y: 287, w: 274, h: 20 },
+  color: { x: 84, y: 316, w: 280, h: 20 },
+  engineNo: { x: 468, y: 316, w: 274, h: 20 },
+  declBuyerName: { x: 192, y: 345, w: 514, h: 20 },
+  declBuyerCity: { x: 100, y: 374, w: 522, h: 20 },
+  declDate: { x: 264, y: 403, w: 128, h: 20 },
+  declDay: { x: 432, y: 403, w: 118, h: 20 },
+  declTime: { x: 598, y: 403, w: 118, h: 20 },
 
   // 3-Column Center Section
   // LEFT: Stacked Signature Boxes (TOP = Seller, BOTTOM = Buyer)

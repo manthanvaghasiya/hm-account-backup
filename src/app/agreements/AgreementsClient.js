@@ -19,6 +19,7 @@ import {
 import toast from 'react-hot-toast';
 import {
   getAllAgreementsHub,
+  createTermsConsentLink,
   sendEsignLinkToCustomer,
   sendDealConfirmationNotification,
   resendSignedAgreementPdf,
@@ -227,13 +228,38 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
       toast.error('No mobile number on this agreement.');
       return;
     }
+    const isSigned = ['COMPLETED', 'OFFLINE_SIGNED'].includes(agr.status);
+    const isAddressReq = agr.partyType !== 'DEALER' && agr.agreementType !== 'BOOKING_TOKEN';
+    const savedAddress = String(agr?.auditTrail?.billBookDetails?.partyAddress || '').trim();
+    if (!isSigned && isAddressReq && !savedAddress) {
+      setActiveAgreement(agr);
+      toast.error('Please add & save Customer Full Address before sending the link.');
+      return;
+    }
     setBusyId(agr.id);
     try {
-      const isSigned = ['COMPLETED', 'OFFLINE_SIGNED'].includes(agr.status);
-      const res =
-        !isSigned && agr.partyType !== 'DEALER'
-          ? await sendEsignLinkToCustomer({ agreementId: agr.id, channel: 'WHATSAPP', lang: 'EN' })
-          : await sendDealConfirmationNotification({ agreementId: agr.id, channel: 'WHATSAPP', lang: 'EN' });
+      let res;
+      if (!isSigned && agr.partyType !== 'DEALER') {
+        const agreedAlready = Boolean(agr?.auditTrail?.termsConsent?.agreed);
+        if (!agreedAlready) {
+          res = await createTermsConsentLink({ agreementId: agr.id });
+          if (res?.agreement) handleAgreementUpdated(res.agreement);
+          if (res?.success && res?.whatsappUrl) {
+            window.open(res.whatsappUrl, '_blank', 'noopener,noreferrer');
+            toast.success(
+              res.hasSigningUrl
+                ? 'Opened WhatsApp with 1-link (Terms → e-Sign)!'
+                : 'Opened WhatsApp with Terms consent link!'
+            );
+            return;
+          }
+          toast.error(res?.error || 'Could not create customer link');
+          return;
+        }
+        res = await sendEsignLinkToCustomer({ agreementId: agr.id, channel: 'WHATSAPP', lang: 'EN' });
+      } else {
+        res = await sendDealConfirmationNotification({ agreementId: agr.id, channel: 'WHATSAPP', lang: 'EN' });
+      }
 
       if (res?.agreement) handleAgreementUpdated(res.agreement);
       if (res?.success && !res?.isMock) {
@@ -320,7 +346,7 @@ export default function AgreementsClient({ initialAgreements = [], initialSummar
               Agreements &amp; e-Sign Hub
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium m-0 mt-0.5">
-              Track every Purchase, Sale &amp; Token PDF, Aadhaar OTP status, and delivery message in one place.
+              Track every Purchase, Sale &amp; Token PDF, e-Sign status, and delivery message in one place.
             </p>
           </div>
         </div>

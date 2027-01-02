@@ -518,6 +518,7 @@ export default function AgreementPreviewModal({
   };
 
   const handleCopySigningUrl = async () => {
+    if (!guardPdfSaved()) return;
     if (isStartingEsign) return;
     let url = agreement.signingUrl;
     if (!url) {
@@ -977,8 +978,8 @@ export default function AgreementPreviewModal({
                 <span className="text-[11px] font-bold text-slate-600 truncate">
                   {showSignFrame
                     ? canEmbedSigningUrl
-                      ? 'Sandbox Aadhaar e-Sign Session'
-                      : 'Customer Aadhaar e-Sign Station'
+                      ? 'Sandbox e-Sign Session'
+                      : 'Customer e-Sign Station'
                     : 'A4 Agreement Preview'}
                 </span>
               </div>
@@ -988,6 +989,9 @@ export default function AgreementPreviewModal({
                   href={pdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => {
+                    if (!guardPdfSaved()) e.preventDefault();
+                  }}
                   title="Open PDF in New Tab"
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
                 >
@@ -996,6 +1000,9 @@ export default function AgreementPreviewModal({
                 </a>
                 <a
                   href={`${pdfUrl}&download=1`}
+                  onClick={(e) => {
+                    if (!guardPdfSaved()) e.preventDefault();
+                  }}
                   title="Download PDF"
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
                 >
@@ -1044,7 +1051,7 @@ export default function AgreementPreviewModal({
                       <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 shadow-xs flex flex-col items-center gap-2">
                         <Image
                           src={qrDataUrl}
-                          alt="Scan to open Aadhaar e-Sign on customer phone"
+                          alt="Scan to open e-Sign on customer phone"
                           width={196}
                           height={196}
                           unoptimized
@@ -1064,7 +1071,7 @@ export default function AgreementPreviewModal({
                         className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-black shadow-sm transition-colors"
                       >
                         <ExternalLink size={16} />
-                        Open Aadhaar e-Sign Page
+                        Open e-Sign Page
                       </a>
                       {isCustomerDeal && agreement.signerMobile && (
                         <button
@@ -1771,12 +1778,20 @@ export default function AgreementPreviewModal({
                 {isCustomerDeal && !isSigned ? (
                   <button
                     type="button"
-                    disabled={mustSavePdfFirst || isSendingLink}
-                    onClick={() => handleSendLink('WHATSAPP')}
-                    className="w-full py-2.5 px-3.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                    disabled={mustSavePdfFirst || isSendingLink || termsBusy}
+                    onClick={() =>
+                      agreement.auditTrail?.termsConsent?.agreed
+                        ? handleSendLink('WHATSAPP')
+                        : handleTermsConsent('whatsapp')
+                    }
+                    className="w-full py-2.5 px-3.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                   >
-                    {isSendingLink ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                    <span>Send e-Sign Link on WhatsApp ({msgLang})</span>
+                    {isSendingLink || termsBusy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                    <span>
+                      {agreement.auditTrail?.termsConsent?.agreed
+                        ? `Send e-Sign Link on WhatsApp (${msgLang})`
+                        : 'Send 1-Link (Terms → e-Sign) on WhatsApp'}
+                    </span>
                   </button>
                 ) : (
                   <button

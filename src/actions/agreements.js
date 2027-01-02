@@ -1000,6 +1000,7 @@ async function syncPendingAgreementFromProvider(
           revalidatePath('/inventory');
           revalidatePath('/agreements');
           revalidatePath('/bill-desk');
+          revalidatePath('/profit');
         }
 
         // Auto-send signed PDF (PURCHASE/SALE, or BOOKING_TOKEN if template configured) with text fallback on WhatsApp

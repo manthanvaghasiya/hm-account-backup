@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import prisma from '@/lib/prisma';
 import {
   verifyEsignWebhookSecret,
@@ -391,6 +392,12 @@ export async function POST(request) {
       });
     }
     const updated = await prisma.vehicleAgreement.findUnique({ where: { id: agreement.id } });
+    try {
+      revalidatePath('/inventory');
+      revalidatePath('/agreements');
+      revalidatePath('/bill-desk');
+      revalidatePath('/profit');
+    } catch {}
 
     // Best-effort automated deal confirmation (WhatsApp primary, SMS fallback, deduplicated)
     if (agreement.signerMobile && agreement.vehicle) {

@@ -180,7 +180,13 @@ assert.ok(esignSrc.includes('readyToDownload'), 'esign.js must NOT download unsi
 assert.ok(modalSrc.includes('Check e-Sign Status Now'), 'AgreementPreviewModal must provide manual force-sync button');
 assert.ok(modalSrc.includes('Auto-Send Signed PDF on WhatsApp'), 'AgreementPreviewModal must provide direct Meta WhatsApp PDF send');
 assert.ok(modalSrc.includes('canEmbedSigningUrl'), 'AgreementPreviewModal must NEVER iframe cross-origin SAMEORIGIN providers like app1.leegality.com');
-assert.ok(modalSrc.includes('Open Aadhaar e-Sign Page'), 'AgreementPreviewModal must provide direct new-tab e-Sign CTA');
+assert.ok(modalSrc.includes('Open e-Sign Page'), 'AgreementPreviewModal must provide direct new-tab e-Sign CTA');
+assert.ok(webhookSrc.includes('revalidatePath('), 'Webhook must revalidate cached Next.js pages on completion');
+const agreeRouteSrc = fs.readFileSync(path.join(root, 'src/app/api/agree/route.js'), 'utf8');
+assert.ok(
+  agreeRouteSrc.includes('consent && !isCompleted ? validSigningUrl : null'),
+  '/api/agree GET must NEVER expose signingUrl before customer accepts Terms'
+);
 console.log('PASS 8: Static architecture guards verify every P0/P1 e-Sign safeguard');
 
 // 9. Prevent Meta #132000: text-only WhatsApp calls must NEVER use DOCUMENT-header signed PDF templates
